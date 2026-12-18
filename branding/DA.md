@@ -4,7 +4,7 @@
 **GulOS** (*Gulo gulo*, le carcajou : petit, tenace, plus fort que sa taille) porte une identité visuelle **racée, unifiée et riche en couleurs**, entièrement propre à son univers nordique.
 
 - **Forme unique, 6 personnalités chromatiques** : les 6 éditions partagent exactement la même silhouette trois-quarts pure du Carcajou géométrique (zéro accessoire externe), tout en affirmant chacune une **palette franche** et un **traitement interne** propre à sa discipline.
-- **Fonds d'écran signature GulOS (sans hexagones)** : composition originale associant **strates & crêtes facettées 3D mates** (en écho direct aux facettes du Carcajou), **courbes de niveau topographiques boréales** et **3 faisceaux diagonaux de lumière rasante**, déclinée dans les couleurs de chaque édition. Chaque wallpaper affiche simplement **GulOS** et le nom de l'édition (`Den`, `Frenzy`, `Hunter`, `Ghost`, `Kit`, `Master`).
+- **Fonds d'écran signature « Lames d'Obsidienne & Aurore Boréale »** : sculpture minérale mate anodisée en lames anguleuses et ruban lumineux d'aurore boréale soyeux (tiers gauche calme pour les icônes, point focal droit sous le Carcajou, 100 % original sans hexagones), déclinée sur les 6 éditions. Chaque wallpaper affiche simplement **GulOS** et le nom de l'édition (`Den`, `Frenzy`, `Hunter`, `Ghost`, `Kit`, `Master`).
 - **Expérience de démarrage GRUB2 (style Garuda)** : panneau sombre teinté semi-transparent 9-slice, grand emblème centré en tête, barre de sélection accentuée à liseré latéral `4 px`, icônes vectorielles `28×28` par classe (`--class`), barre de progression intégrée et bandeau raccourcis discret, compatible `800×600` à `4K`.
 
 ---

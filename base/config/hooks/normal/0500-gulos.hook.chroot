@@ -29,6 +29,8 @@ x=/usr/share/backgrounds/xfce/xfce-x.svg
 if [ -e "$x" ]; then
 	dpkg-divert --local --rename --add "$x"
 	cp /usr/share/gulos/wallpaper.svg "$x"
+	# Les réglages du bureau listent ce dossier : le fond sans logo ni nom y apparaît à côté.
+	ln -s /usr/share/gulos/wallpaper-sans-logo.jpg /usr/share/backgrounds/xfce/gulos-sans-logo.jpg
 fi
 
 # Écran de chargement : le thème « spinner » avec notre logo à la place de celui de Debian.

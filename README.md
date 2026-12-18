@@ -2,7 +2,7 @@
 
 Famille de systèmes Linux basés sur Debian 13, démarrables en live et installables.
 
-**État : phase 1 en cours.** Kit se construit, démarre en live (BIOS, UEFI, Secure Boot) et s'installe, en clair ou chiffrée, sous QEMU. Restent le matériel réel, la mise à jour du noyau et l'ISO avec Brave.
+**État : phase 1 en cours.** Kit se construit, démarre en live (BIOS, UEFI, Secure Boot) et s'installe avec Brave sous QEMU. Reste à faire et mode d'emploi pour reprendre : [docs/REPRISE.md](docs/REPRISE.md).
 
 | Édition | Usage | Phase |
 |---|---|---|
@@ -23,5 +23,5 @@ Sous Debian 13 (WSL2 ou VM) :
 ```bash
 tools/setup-build-env.sh                        # une seule fois
 ./build.sh kit                                  # ISO dans out/
-tests/boot.sh out/gulos-kit-0.1.0-amd64.iso     # live en BIOS, UEFI et Secure Boot
+tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso     # live en BIOS, UEFI et Secure Boot
 ```

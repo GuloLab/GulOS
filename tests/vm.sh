@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# VM de test pour l'installation (UEFI, Secure Boot, disque virtuel de 40 Go), à lancer en root.
+#   tests/vm.sh install <nom> <iso> [luks] [hors]   efface la VM <nom>, démarre l'ISO, déroule l'installateur
+#   tests/vm.sh fin <nom>                           attend l'étape « Terminer » de l'installateur
+#   tests/vm.sh start <nom> [iso] [hors]            démarre sur le disque, ou sur l'ISO ; hors = câble débranché
+#   tests/vm.sh login <nom>                         ouvre la session test et affiche le rapport de gulos-selftest
+#   tests/vm.sh act <nom> <action...>               c:x,y clic, D:x,y double-clic, k:touche, t:texte, s:secondes
+#   tests/vm.sh net <nom> on|off                    branche ou débranche le câble réseau
+#   tests/vm.sh stop <nom>
+# « install » crée le compte test / testgulos ; avec luks, il s'arrête à la page de chiffrement.
+# Écran : <dossier de la VM>/s.png ; trafic : net-*.pcap. Positions calées sur un écran de 1280x800.
+set -uo pipefail
+cmd=${1:-} n=${2:-}
+[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 64; }
+shift 2
+d=${GULOS_WORK:-/srv/gulos-work}/vm-$n; mkdir -p "$d"
+
+mon() { echo "$1" | socat - "unix-connect:$d/mon" > /dev/null 2>&1; sleep 0.15; }
+shot() { mon "screendump $d/s.png -f png"; sleep 1; stat -c %s "$d/s.png" 2>/dev/null || echo 0; }
+
+click() { # x y nombre ; coordonnées absolues via QMP, la souris relative dérive
+  { echo '{"execute":"qmp_capabilities"}'; sleep .2
+    echo '{"execute":"input-send-event","arguments":{"events":[{"type":"abs","data":{"axis":"x","value":'$(($1 * 32767 / 1280))'}},{"type":"abs","data":{"axis":"y","value":'$(($2 * 32767 / 800))'}}]}}'; sleep .5
+    for ((b = 0; b < $3; b++)); do for v in true false; do
+      echo '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":'$v',"button":"left"}}]}}'; sleep .12
+    done; done; sleep .3
+  } | socat - "unix-connect:$d/qmp" | grep -i error
+}
+
+key() { # QEMU envoie des touches physiques (QWERTY) ; l'invité est en AZERTY
+  local c=$1
+  case $c in
+    a) c=q ;; q) c=a ;; z) c=w ;; w) c=z ;; m) c=semicolon ;; [0-9]) c=shift-$c ;;
+    -) c=6 ;; .) c=shift-comma ;; /) c=shift-dot ;; :) c=dot ;; ' ') c=spc ;;
+  esac
+  mon "sendkey $c"
+}
+
+act() {
+  local a v i
+  for a in "$@"; do
+    v=${a#*:}
+    case $a in
+      k:*) mon "sendkey $v" ;;
+      s:*) sleep "$v" ;;
+      c:*) click "${v%,*}" "${v#*,}" 1 ;;
+      D:*) click "${v%,*}" "${v#*,}" 2 ;;
+      t:*) for ((i = 0; i < ${#v}; i++)); do key "${v:i:1}"; done ;;
+    esac
+  done
+}
+
+start() { # [iso] [hors]
+  local iso='' cable=on a accel=(-accel tcg,thread=multi -cpu max) usb=()
+  for a in "$@"; do if [[ $a == hors ]]; then cable=off; else iso=$a; fi; done
+  [[ ! -w /dev/kvm ]] || accel=(-enable-kvm -cpu host)
+  [[ -z $iso ]] || usb=(-drive "if=none,id=usb,format=raw,snapshot=on,file=$iso" -device usb-storage,drive=usb,bootindex=1)
+  [[ -f $d/disk.qcow2 ]] || qemu-img create -q -f qcow2 "$d/disk.qcow2" 40G
+  [[ -f $d/vars ]] || cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$d/vars"
+  rm -f "$d/serial.log"
+  setsid qemu-system-x86_64 "${accel[@]}" -machine q35,smm=on -smp 8 -m 6144 \
+    -global driver=cfi.pflash01,property=secure,value=on \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
+    -drive "if=pflash,format=raw,file=$d/vars" -device qemu-xhci -device usb-tablet "${usb[@]}" \
+    -drive "if=none,id=hd,format=qcow2,file=$d/disk.qcow2" -device virtio-blk-pci,drive=hd,bootindex=2 \
+    -vga std -display none -nic user,id=n0,model=virtio-net-pci \
+    -object "filter-dump,id=f0,netdev=n0,file=$d/net-$(date +%H%M%S).pcap" \
+    -serial "file:$d/serial.log" -monitor "unix:$d/mon,server,nowait" -qmp "unix:$d/qmp,server,nowait" \
+    -smbios type=11,value=io.systemd.credential:gulos.selftest=1 > "$d/qemu.log" 2>&1 < /dev/null &
+  sleep 3
+  [[ $cable == on ]] || mon "set_link n0 off"
+}
+
+report() { # secondes
+  local i
+  for ((i = 0; i < $1; i += 3)); do grep -q GULOS-END "$d/serial.log" 2>/dev/null && break; sleep 3; done
+  tr -d '\r' < "$d/serial.log" | sed -n '/GULOS-BEGIN/,/GULOS-END/p'
+}
+
+case $cmd in
+  start) start "$@" ;;
+  act) act "$@"; shot ;;
+  net) mon "set_link n0 ${1:?on ou off}" ;;
+  stop) mon quit ;;
+  login) # attendre d'abord que l'écran de connexion soit affiché (act <nom> s:0, puis s.png)
+    act c:689,406 s:1 t:testgulos s:1 k:ret; report 90; shot ;;
+  install)
+    iso=${1:?iso manquante}; shift; luks=0 cable=()
+    for a in "$@"; do case $a in luks) luks=1 ;; hors) cable=(hors) ;; esac; done
+    rm -f "$d/disk.qcow2" "$d/vars"
+    start "$iso" "${cable[@]}"; report 700 | grep -E '^(os|failed)='; sleep 15
+    act D:60,370 s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
+    if ((luks)); then act c:338,505 s:3; shot; exit; fi
+    act c:1011,691 s:8 c:430,161 t:test s:2 c:430,341 t:testgulos c:637,341 t:testgulos s:3
+    act c:1011,691 s:8 c:1011,741 s:5 c:806,429 s:20; shot ;;
+  fin) # la ligne « Terminer » prend la couleur d'accent au point 145,465
+    for ((t = SECONDS; SECONDS - t < 1800; )); do
+      sleep 5; mon "screendump $d/f.ppm"; sleep 1
+      z=$(stat -c %s "$d/f.ppm" 2>/dev/null || echo 0); ((z > 3000000)) || continue
+      read -r r g b < <(od -An -tu1 -j $((z - 1280 * 800 * 3 + (465 * 1280 + 145) * 3)) -N3 "$d/f.ppm")
+      ((r > 140 || g > 140 || b > 140)) && { echo "terminé"; exit 0; }
+    done
+    echo "délai dépassé" >&2; exit 1 ;;
+esac

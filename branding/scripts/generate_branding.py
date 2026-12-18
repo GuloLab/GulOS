@@ -23,7 +23,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
 BRANDING = ROOT / "branding"
@@ -493,20 +493,62 @@ def build_gulos_field(width: int, height: int, cfg: dict,
     return Image.fromarray(img_arr, "RGB")
 
 
+def load_edition_backdrop(edition: str, width: int, height: int, cfg: dict,
+                          center_dim: float = 0.0, hero_dim: bool = False) -> Image.Image:
+    """Charge le fond d'édition 'Lames d'Obsidienne & Aurore Boréale' (ou fallback procédural)."""
+    bg_key = "den" if edition == "base" else edition
+    raw_path = RAW_DIR / f"bg-{bg_key}.jpg"
+    if not raw_path.exists():
+        raw_path = RAW_DIR / f"bg-{bg_key}.png"
+    if not raw_path.exists():
+        return build_gulos_field(width, height, cfg=cfg, accent_x=0.69 if not center_dim else 0.50,
+                                 accent_y=0.44 if not center_dim else 0.18, center_dim=center_dim)
+
+    raw_img = Image.open(raw_path).convert("RGB")
+    fitted = ImageOps.fit(raw_img, (width, height), method=Image.Resampling.LANCZOS)
+    arr = np.asarray(fitted, dtype=np.float32)
+
+    ys = np.arange(height, dtype=np.float32)[:, None]
+    xs = np.arange(width, dtype=np.float32)[None, :]
+    xn = xs / float(width)
+    yn = ys / float(height)
+    c_base = np.array(hex_rgb(cfg["bg_base"]), dtype=np.float32)
+
+    if hero_dim:
+        # Légère ombre ambiante derrière la zone titre/logo à droite pour un contraste net sur l'aurore
+        d_hero = np.sqrt(((xn - 0.68) / 0.22) ** 2 + ((yn - 0.44) / 0.30) ** 2)
+        h_mask = np.clip(1.0 - d_hero ** 2, 0.0, 1.0) * 0.26
+        arr = arr * (1.0 - h_mask[:, :, None]) + c_base[None, None, :] * h_mask[:, :, None]
+
+    if center_dim > 0.0:
+        d_menu = np.sqrt(((xn - 0.50) / 0.42) ** 2 + ((yn - 0.54) / 0.40) ** 2)
+        dim_mask = np.clip(1.0 - d_menu ** 2, 0.0, 1.0) * center_dim
+        arr = arr * (1.0 - dim_mask[:, :, None]) + (c_base * 0.65)[None, None, :] * dim_mask[:, :, None]
+
+    return Image.fromarray(np.clip(arr, 0.0, 255.0).astype(np.uint8), "RGB")
+
+
+def save_plain_wallpaper(edition: str) -> None:
+    """Même fond que wallpaper.png, sans logo ni nom ; proposé en choix dans les réglages du bureau."""
+    plain = load_edition_backdrop(edition, 1920, 1080, cfg=EDITIONS[edition])
+    plain.save(EDITIONS_DIR / edition / "wallpaper-sans-logo.jpg", quality=95, optimize=True)
+
+
 def compose_wallpaper(edition: str, logo_rgba: Image.Image) -> tuple[Image.Image, Image.Image, Image.Image]:
     cfg = EDITIONS[edition]
-    base_field = build_gulos_field(1920, 1080, cfg=cfg, accent_x=0.69, accent_y=0.44)
+    base_field = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.0, hero_dim=True)
     wp = base_field.convert("RGBA")
 
     cx = 1310
-    logo_size = 290
-    logo_y = 190
+    logo_size = 286
+    logo_y = 172
 
     c_bg = hex_rgb(cfg["bg_base"])
     shadow_layer = Image.new("RGBA", wp.size, (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow_layer)
-    sd.ellipse([cx - 195, logo_y - 26, cx + 195, logo_y + logo_size + 46], fill=c_bg + (195,))
-    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(40))
+    sd.ellipse([cx - 210, logo_y - 26, cx + 210, logo_y + logo_size + 55], fill=c_bg + (185,))
+    sd.ellipse([cx - 250, 460, cx + 250, 710], fill=c_bg + (165,))
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(46))
     wp.alpha_composite(shadow_layer)
 
     logo_scaled = logo_rgba.resize((logo_size, logo_size), Image.Resampling.LANCZOS)
@@ -524,39 +566,39 @@ def compose_wallpaper(edition: str, logo_rgba: Image.Image) -> tuple[Image.Image
     w_right = draw.textlength(txt_right, font=f_bold)
     total_w = w_left + w_right
     tx = cx - total_w / 2.0
-    ty = 502
+    ty = 480
 
-    draw.text((tx, ty + 3), txt_left + txt_right, font=f_bold, fill=c_bg + (190,))
-    draw.text((tx, ty), txt_left, font=f_bold, fill=(246, 248, 252, 255))
-    draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=hex_rgb(cfg["rim_tint"]) + (248,))
+    draw.text((tx, ty + 3), txt_left + txt_right, font=f_bold, fill=c_bg + (210,))
+    draw.text((tx, ty), txt_left, font=f_bold, fill=(248, 250, 252, 255))
+    draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=hex_rgb(cfg["rim_tint"]) + (252,))
 
-    line_y = 630
+    line_y = 608
     rule_w = max(440, int(total_w) + 72)
     rx0 = cx - rule_w // 2
     rx1 = cx + rule_w // 2
-    acc_rgba = hex_rgb(cfg["accent"]) + (252,)
+    acc_rgba = hex_rgb(cfg["accent"]) + (255,)
     draw.rectangle([rx0, line_y, rx0 + 96, line_y + 4], fill=acc_rgba)
-    draw.rectangle([rx0 + 102, line_y + 1, rx1, line_y + 3], fill=hex_rgb(cfg["rim_tint"]) + (145,))
+    draw.rectangle([rx0 + 102, line_y + 1, rx1, line_y + 3], fill=hex_rgb(cfg["rim_tint"]) + (165,))
 
     # Affiche simplement le nom de la distribution (Den, Frenzy, Hunter, Ghost, Kit, Master)
     if cfg["tagline"]:
         ed_txt = cfg["tagline"].upper()
-        sub_y = 656
+        sub_y = 634
         tracking = 11.0
         chars = list(ed_txt)
         widths = [draw.textlength(c, font=f_ed) for c in chars]
         ed_total_w = sum(widths) + tracking * max(0, len(chars) - 1)
         cur_x = cx - ed_total_w / 2.0
-        col = hex_rgb(cfg["rim_tint"]) + (245,)
+        col = hex_rgb(cfg["rim_tint"]) + (250,)
         for idx, ch in enumerate(chars):
-            draw.text((cur_x, sub_y + 2), ch, font=f_ed, fill=c_bg + (165,))
+            draw.text((cur_x, sub_y + 2), ch, font=f_ed, fill=c_bg + (195,))
             draw.text((cur_x, sub_y), ch, font=f_ed, fill=col)
             cur_x += widths[idx] + tracking
 
     wp.alpha_composite(overlay)
 
-    grub_1080 = build_gulos_field(1920, 1080, cfg=cfg, accent_x=0.50, accent_y=0.18, center_dim=0.34)
-    grub_800 = build_gulos_field(800, 600, cfg=cfg, accent_x=0.50, accent_y=0.18, center_dim=0.34)
+    grub_1080 = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.45, hero_dim=False)
+    grub_800 = load_edition_backdrop(edition, 800, 600, cfg=cfg, center_dim=0.45, hero_dim=False)
     return wp.convert("RGB"), grub_1080, grub_800
 
 
@@ -1086,6 +1128,7 @@ def main() -> None:
         print(f"[branding] Génération fonds d'écran & GRUB pour {ed}...")
         wp, g1080, g800 = compose_wallpaper(ed, emblem)
         wp.save(ed_dir / "wallpaper.png", optimize=True)
+        save_plain_wallpaper(ed)
         g1080.save(ed_dir / "grub-bg.png", optimize=True)
         g800.save(ed_dir / "grub-bg-800x600.png", optimize=True)
         (ed_dir / "wallpaper.svg").write_text(make_svg_wrapper(wp, 1920, 1080), encoding="utf-8", newline="\n")
@@ -1107,6 +1150,7 @@ def main() -> None:
 
     shutil.copy2(EDITIONS_DIR / "base" / "logo.svg", BRANDING / "logo.svg")
     shutil.copy2(EDITIONS_DIR / "base" / "wallpaper.svg", BRANDING / "wallpaper.svg")
+    shutil.copy2(EDITIONS_DIR / "base" / "wallpaper-sans-logo.jpg", BRANDING / "wallpaper-sans-logo.jpg")
     shutil.copy2(EDITIONS_DIR / "base" / "theme.conf", BRANDING / "theme.conf")
     shutil.copy2(EDITIONS_DIR / "base" / "grub-bg.png", GRUB_THEME_DIR / "background.png")
     shutil.copy2(EDITIONS_DIR / "base" / "grub-logo.png", GRUB_THEME_DIR / "logo.png")
