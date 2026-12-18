@@ -50,9 +50,8 @@ Limites connues :
 - « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
 
-## Décisions en attente
+## Décision en attente
 
-- **Noyau :** recommandation, Debian pour Kit et les éditions générales, Ubuntu en option pour Frenzy. Le shim d'Ubuntu n'est signé que par l'autorité Microsoft de 2011, celui de Debian par celles de 2011 et 2023. Voir [ADR 0003](adr/0003-fraicheur-materielle.md). Une fois validée, mettre à jour les ADR 0003, 0004 et 0006 et `versions.md`.
 - **Licences :** redistribution des binaires de Canonical et de Brave dans une ISO publique non établie. Voir [licenses.md](licenses.md).
 
 ## Règles du projet

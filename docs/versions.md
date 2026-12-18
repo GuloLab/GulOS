@@ -23,6 +23,9 @@ Sources : API madison de Debian, fichiers `Release` et `Packages` des dépôts c
 | guymager | 0.8.13 | absent | non relevé |
 | plaso | 20241006 | absent | non relevé |
 
+Noyau retenu (ADR 0003) : celui de trixie-backports, pour toutes les éditions. Option réservée à Frenzy, Ubuntu
+26.04 LTS : noyau 7.0.0-48 (base 7.0.14), shim 15.8, modules NVIDIA ouverts signés 620.73.04.
+
 Introuvables sous ces noms : `grub-btrfs`, `scx-scheds`, `volatility3`, `heroic`, `winehq-stable`
 (les deux derniers et `scx-scheds` cherchés dans trixie et backports au moins).
 
