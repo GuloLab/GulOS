@@ -20,7 +20,7 @@ strings:
   knownIssuesUrl: ""
   releaseNotesUrl: ""
 images:
-  productIcon: "logo.png"
+  productIcon: "icone.png"
   productLogo: "logo.png"
   productWelcome: "logo.png"
 style:

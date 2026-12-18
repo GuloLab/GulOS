@@ -3,6 +3,6 @@ Type=Application
 Name=Install GulOS
 Name[fr]=Installer GulOS
 Exec=/usr/lib/gulos/start-installer
-Icon=/usr/share/gulos/logo.png
+Icon=/usr/share/gulos/icone.png
 Categories=System;
 Terminal=false

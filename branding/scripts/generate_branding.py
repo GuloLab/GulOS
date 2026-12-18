@@ -48,7 +48,7 @@ EDITIONS = {
     "base": {
         "name": "GulOS",
         "raw": "den.jpg",
-        "key": "cobalt",
+        "key": "green",
         "accent": "#F59E0B",
         "accent_bar": "#B87206",
         "tagline": "",
@@ -59,18 +59,12 @@ EDITIONS = {
         "glow_tint": "#F59E0B",
         "glow_strength": 0.24,
         "grain": 1.05,
-        "recolor": {
-            "shadow": "#0B1C36",
-            "mid": "#1E4273",
-            "high": "#3B6CA8",
-            "white": "#FFFBEB",
-            "accent_boost": "#F59E0B",
-        },
+        "recolor": None,
     },
     "den": {
         "name": "GulOS Den",
         "raw": "den.jpg",
-        "key": "cobalt",
+        "key": "green",
         "accent": "#F59E0B",
         "accent_bar": "#B87206",
         "tagline": "Den",
@@ -81,18 +75,12 @@ EDITIONS = {
         "glow_tint": "#F59E0B",
         "glow_strength": 0.24,
         "grain": 1.05,
-        "recolor": {
-            "shadow": "#0B1C36",
-            "mid": "#1E4273",
-            "high": "#3B6CA8",
-            "white": "#FFFBEB",
-            "accent_boost": "#F59E0B",
-        },
+        "recolor": None,
     },
     "frenzy": {
         "name": "GulOS Frenzy",
         "raw": "frenzy.jpg",
-        "key": "cobalt",
+        "key": "green",
         "accent": "#FF5A00",
         "accent_bar": "#C94100",
         "tagline": "Frenzy",
@@ -103,18 +91,12 @@ EDITIONS = {
         "glow_tint": "#FF5A00",
         "glow_strength": 0.28,
         "grain": 1.05,
-        "recolor": {
-            "shadow": "#180710",
-            "mid": "#421426",
-            "high": "#75243A",
-            "white": "#FFF4E8",
-            "accent_boost": "#FF5A00",
-        },
+        "recolor": None,
     },
     "hunter": {
         "name": "GulOS Hunter",
         "raw": "hunter.jpg",
-        "key": "cobalt",
+        "key": "green",
         "accent": "#00E5FF",
         "accent_bar": "#008FA3",
         "tagline": "Hunter",
@@ -125,18 +107,12 @@ EDITIONS = {
         "glow_tint": "#00E5FF",
         "glow_strength": 0.25,
         "grain": 1.05,
-        "recolor": {
-            "shadow": "#071733",
-            "mid": "#133C75",
-            "high": "#276AB0",
-            "white": "#F0FAFF",
-            "accent_boost": "#00E5FF",
-        },
+        "recolor": None,
     },
     "ghost": {
         "name": "GulOS Ghost",
         "raw": "ghost.jpg",
-        "key": "cobalt",
+        "key": "green",
         "accent": "#8B5CF6",
         "accent_bar": "#6333CC",
         "tagline": "Ghost",
@@ -147,18 +123,12 @@ EDITIONS = {
         "glow_tint": "#D946EF",
         "glow_strength": 0.24,
         "grain": 1.10,
-        "recolor": {
-            "shadow": "#110726",
-            "mid": "#34166E",
-            "high": "#6331B5",
-            "white": "#E6DEFF",
-            "accent_boost": "#A855F7",
-        },
+        "recolor": None,
     },
     "kit": {
         "name": "GulOS Kit",
         "raw": "kit.jpg",
-        "key": "cobalt",
+        "key": "magenta",
         "accent": "#10B981",
         "accent_bar": "#0B825B",
         "tagline": "Kit",
@@ -169,18 +139,12 @@ EDITIONS = {
         "glow_tint": "#2DD4BF",
         "glow_strength": 0.23,
         "grain": 0.90,
-        "recolor": {
-            "shadow": "#06362A",
-            "mid": "#0D6E55",
-            "high": "#1CB88E",
-            "white": "#F0FDF4",
-            "accent_boost": "#2DD4BF",
-        },
+        "recolor": None,
     },
     "master": {
         "name": "GulOS Master",
         "raw": "master_edition.jpg",
-        "key": "cobalt",
+        "key": "green",
         "accent": "#FACC15",
         "accent_bar": "#B58E09",
         "tagline": "Master",
@@ -191,13 +155,23 @@ EDITIONS = {
         "glow_tint": "#FACC15",
         "glow_strength": 0.24,
         "grain": 1.05,
-        "recolor": {
-            "shadow": "#111538",
-            "mid": "#262D66",
-            "high": "#4B56A8",
-            "white": "#F8FAFC",
-            "accent_boost": "#FACC15",
-        },
+        "recolor": None,
+    },
+    "burrow": {
+        "name": "GulOS Burrow",
+        "raw": "burrow.jpg",
+        "key": "green",
+        "accent": "#D96B43",
+        "accent_bar": "#A84E2C",
+        "tagline": "Burrow",
+        "bg_base": "#0B0F14",
+        "bg_mid": "#161E28",
+        "bg_high": "#2B3644",
+        "rim_tint": "#F2C4AD",
+        "glow_tint": "#D96B43",
+        "glow_strength": 0.24,
+        "grain": 1.05,
+        "recolor": None,
     },
 }
 
@@ -206,17 +180,23 @@ EDITIONS = {
 # 1. Détourage chroma-key chirurgical
 # ---------------------------------------------------------------------------
 def cutout_chromakey(src_path: Path, key_mode: str = "cobalt") -> Image.Image:
-    """Détoure proprement le fond bleu cobalt (#0044FF) et normalise dans un carré 1024x1024."""
+    """Détoure proprement un fond chroma-key (cobalt, green, magenta) et normalise en 1024x1024."""
     img = Image.open(src_path).convert("RGB")
     arr = np.asarray(img, dtype=np.float32)
     h, w, _ = arr.shape
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
 
-    if key_mode != "cobalt":
+    if key_mode == "cobalt":
+        excess = b - np.maximum(r, g)
+        bg_candidate = (r < 55.0) & (g < 120.0) & (b > 170.0) & (excess > 70.0)
+    elif key_mode == "green":
+        excess = g - np.maximum(r, b)
+        bg_candidate = (g > 155.0) & (r < 120.0) & (b < 120.0) & (excess > 65.0)
+    elif key_mode == "magenta":
+        excess = np.minimum(r, b) - g
+        bg_candidate = (r > 155.0) & (b > 155.0) & (g < 120.0) & (excess > 65.0)
+    else:
         raise ValueError(f"Mode chroma-key non supporté : {key_mode}")
-
-    excess = b - np.maximum(r, g)
-    bg_candidate = (r < 55.0) & (g < 120.0) & (b > 170.0) & (excess > 70.0)
 
     visited = np.zeros((h, w), dtype=bool)
     q: collections.deque[tuple[int, int]] = collections.deque()
@@ -242,6 +222,30 @@ def cutout_chromakey(src_path: Path, key_mode: str = "cobalt") -> Image.Image:
                 visited[ny, nx] = True
                 q.append((ny, nx))
 
+    # Pour green / magenta, retirer aussi les poches internes fermées de fond pur (ex. entre les pattes)
+    if key_mode in ("green", "magenta"):
+        rem = bg_candidate & ~visited
+        seen = np.zeros((h, w), dtype=bool)
+        ys_r, xs_r = np.where(rem)
+        for sy, sx in zip(ys_r, xs_r):
+            if seen[sy, sx]:
+                continue
+            comp: list[tuple[int, int]] = []
+            qq: collections.deque[tuple[int, int]] = collections.deque([(int(sy), int(sx))])
+            seen[sy, sx] = True
+            exc_sum = 0.0
+            while qq:
+                cy, cx = qq.popleft()
+                comp.append((cy, cx))
+                exc_sum += float(excess[cy, cx])
+                for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                    if 0 <= ny < h and 0 <= nx < w and not seen[ny, nx] and rem[ny, nx]:
+                        seen[ny, nx] = True
+                        qq.append((ny, nx))
+            if len(comp) >= 12 and (exc_sum / len(comp)) > 85.0:
+                for cy, cx in comp:
+                    visited[cy, cx] = True
+
     alpha = np.where(visited, 0.0, 255.0).astype(np.float32)
 
     bg_img = Image.fromarray((visited * 255).astype(np.uint8))
@@ -249,17 +253,38 @@ def cutout_chromakey(src_path: Path, key_mode: str = "cobalt") -> Image.Image:
     dilated_2 = np.asarray(bg_img.filter(ImageFilter.MaxFilter(5))) > 0
     edge_band = dilated_2 & ~visited
 
-    t = np.clip((excess - 16.0) / 56.0, 0.0, 1.0)
-    edge_hit = edge_band & (r < 65.0) & (excess > 24.0)
-    alpha = np.where(edge_hit, (1.0 - t) * 255.0, alpha)
-    alpha = np.where(dilated_1 & ~visited & (r < 60.0) & (excess > 35.0), alpha * 0.35, alpha)
+    r_clean, g_clean, b_clean = r.copy(), g.copy(), b.copy()
+    if key_mode == "cobalt":
+        t = np.clip((excess - 16.0) / 56.0, 0.0, 1.0)
+        edge_hit = edge_band & (r < 65.0) & (excess > 24.0)
+        alpha = np.where(edge_hit, (1.0 - t) * 255.0, alpha)
+        alpha = np.where(dilated_1 & ~visited & (r < 60.0) & (excess > 35.0), alpha * 0.35, alpha)
 
-    cap_b = np.maximum(r, g) + 6.0
-    despill = edge_band & (r < 65.0) & (excess > 35.0)
-    spill = np.maximum(0.0, b - cap_b)
-    b_clean = np.where(despill, np.minimum(b, cap_b), b)
-    r_clean = np.where(despill, np.clip(r - spill * 0.12, 0.0, 255.0), r)
-    g_clean = np.where(despill, np.clip(g - spill * 0.18, 0.0, 255.0), g)
+        cap_b = np.maximum(r, g) + 6.0
+        despill = edge_band & (r < 65.0) & (excess > 35.0)
+        spill = np.maximum(0.0, b - cap_b)
+        b_clean = np.where(despill, np.minimum(b, cap_b), b)
+        r_clean = np.where(despill, np.clip(r - spill * 0.12, 0.0, 255.0), r)
+        g_clean = np.where(despill, np.clip(g - spill * 0.18, 0.0, 255.0), g)
+    elif key_mode == "green":
+        t = np.clip((excess - 14.0) / 52.0, 0.0, 1.0)
+        edge_hit = edge_band & (excess > 18.0)
+        alpha = np.where(edge_hit, (1.0 - t) * 255.0, alpha)
+        alpha = np.where(dilated_1 & ~visited & (excess > 28.0), alpha * 0.30, alpha)
+
+        cap_g = np.maximum(r, b) + 4.0
+        despill = edge_band & (excess > 22.0)
+        g_clean = np.where(despill, np.minimum(g, cap_g), g)
+    else:  # magenta
+        t = np.clip((excess - 14.0) / 52.0, 0.0, 1.0)
+        edge_hit = edge_band & (excess > 18.0)
+        alpha = np.where(edge_hit, (1.0 - t) * 255.0, alpha)
+        alpha = np.where(dilated_1 & ~visited & (excess > 28.0), alpha * 0.30, alpha)
+
+        cap_rb = g + 6.0
+        despill = edge_band & (excess > 22.0)
+        r_clean = np.where(despill, np.minimum(r, cap_rb), r)
+        b_clean = np.where(despill, np.minimum(b, cap_rb), b)
 
     rgba = np.stack([r_clean, g_clean, b_clean, alpha], axis=-1)
     out = Image.fromarray(np.clip(np.round(rgba), 0, 255).astype(np.uint8), "RGBA")
@@ -271,7 +296,7 @@ def cutout_chromakey(src_path: Path, key_mode: str = "cobalt") -> Image.Image:
     cropped = out.crop(bbox)
     cw, ch = cropped.size
     canvas_size = 1024
-    target = int(canvas_size * 0.80)
+    target = int(canvas_size * 0.86)
     scale = min(target / cw, target / ch)
     nw, nh = max(1, round(cw * scale)), max(1, round(ch * scale))
     resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
@@ -534,68 +559,409 @@ def save_plain_wallpaper(edition: str) -> None:
     plain.save(EDITIONS_DIR / edition / "wallpaper-sans-logo.jpg", quality=95, optimize=True)
 
 
+POSTURE_CFG = {
+    "base":   {"area": 58000, "max_w": 390, "max_h": 285, "dy": 0,   "shadow_blur": 8,  "shadow_op": 0.76, "reflect": True,  "fade_bot": 0},
+    "den":    {"area": 58000, "max_w": 390, "max_h": 285, "dy": 0,   "shadow_blur": 8,  "shadow_op": 0.76, "reflect": True,  "fade_bot": 0},
+    "hunter": {"area": 58000, "max_w": 420, "max_h": 280, "dy": 0,   "shadow_blur": 9,  "shadow_op": 0.76, "reflect": True,  "fade_bot": 0},
+    "kit":    {"area": 54000, "max_w": 435, "max_h": 250, "dy": 0,   "shadow_blur": 8,  "shadow_op": 0.78, "reflect": True,  "fade_bot": 0},
+    "burrow": {"area": 58000, "max_w": 415, "max_h": 275, "dy": 0,   "shadow_blur": 8,  "shadow_op": 0.78, "reflect": True,  "fade_bot": 0},
+    "master": {"area": 60000, "max_w": 375, "max_h": 285, "dy": 2,   "shadow_blur": 10, "shadow_op": 0.72, "reflect": True,  "fade_bot": 10},
+    "frenzy": {"area": 56000, "max_w": 430, "max_h": 280, "dy": -22, "shadow_blur": 16, "shadow_op": 0.60, "reflect": False, "fade_bot": 0},
+    "ghost":  {"area": 54000, "max_w": 430, "max_h": 265, "dy": -6,  "shadow_blur": 14, "shadow_op": 0.45, "reflect": False, "fade_bot": 0},
+}
+
+
+def _rgb_to_hsv(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+    cmax = np.maximum(np.maximum(r, g), b)
+    cmin = np.minimum(np.minimum(r, g), b)
+    delta = cmax - cmin
+    h = np.zeros_like(cmax)
+    mask = delta > 1e-6
+    rm = mask & (cmax == r)
+    gm = mask & (cmax == g)
+    bm = mask & (cmax == b)
+    h[rm] = ((g[rm] - b[rm]) / delta[rm]) % 6.0
+    h[gm] = ((b[gm] - r[gm]) / delta[gm]) + 2.0
+    h[bm] = ((r[bm] - g[bm]) / delta[bm]) + 4.0
+    h = (h * 60.0) % 360.0
+    s = np.where(cmax > 1e-6, delta / cmax, 0.0)
+    return h, s, cmax
+
+
+def _hsv_to_rgb(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
+    c = v * s
+    x = c * (1.0 - np.abs(((h / 60.0) % 2.0) - 1.0))
+    m = v - c
+    hp = h / 60.0
+    z = np.zeros_like(c)
+    r = np.select([hp < 1, hp < 2, hp < 3, hp < 4, hp < 5, hp >= 5], [c, x, z, z, x, c])
+    g = np.select([hp < 1, hp < 2, hp < 3, hp < 4, hp < 5, hp >= 5], [x, c, c, x, z, z])
+    b = np.select([hp < 1, hp < 2, hp < 3, hp < 4, hp < 5, hp >= 5], [z, z, x, c, c, x])
+    return np.stack([r + m, g + m, b + m], axis=-1)
+
+
+def _hex_hue_deg(hex_color: str) -> float:
+    c = np.array(hex_rgb(hex_color), dtype=np.float32).reshape(1, 1, 3) / 255.0
+    h, _, _ = _rgb_to_hsv(c)
+    return float(h[0, 0])
+
+
+def _hue_dist(h: np.ndarray, target_deg: float) -> np.ndarray:
+    return np.abs(((h - target_deg + 180.0) % 360.0) - 180.0)
+
+
+def crop_tight_rgba(logo_rgba: Image.Image) -> Image.Image:
+    mask = logo_rgba.getchannel("A").point(lambda p: 255 if p > 20 else 0)
+    bbox = mask.getbbox()
+    return logo_rgba.crop(bbox) if bbox else logo_rgba
+
+
+def scale_by_optical_mass(logo_rgba: Image.Image, target_area: float,
+                          max_w: int, max_h: int) -> Image.Image:
+    tight = crop_tight_rgba(logo_rgba)
+    a = np.asarray(tight.getchannel("A"), dtype=np.float32) / 255.0
+    area = float(np.sum(a > 0.25))
+    scale_area = float(np.sqrt(target_area / max(area, 1.0)))
+    tw, th = tight.size
+    scale_box = min(max_w / max(tw, 1), max_h / max(th, 1))
+    scale = min(scale_area, scale_box)
+    nw, nh = max(1, round(tw * scale)), max(1, round(th * scale))
+    return tight.resize((nw, nh), Image.Resampling.LANCZOS)
+
+
+def _fade_bottom(logo_rgba: Image.Image, px: int) -> Image.Image:
+    if px <= 0:
+        return logo_rgba
+    arr = np.asarray(logo_rgba, dtype=np.float32)
+    h = arr.shape[0]
+    px = min(px, h // 4)
+    ramp = np.linspace(1.0, 0.0, px, dtype=np.float32)[:, None]
+    arr[h - px:, :, 3] *= ramp
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
+
+def _add_aurora_backlight(canvas: Image.Image, cx: int, cy: int,
+                          rx: int, ry: int, cfg: dict, opacity: float = 0.20) -> None:
+    cw, ch = canvas.size
+    layer = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    c_glow = hex_rgb(cfg["glow_tint"])
+    c_rim = hex_rgb(cfg["rim_tint"])
+    d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=c_glow + (int(255 * opacity),))
+    d.ellipse([cx - int(rx * 0.55) + 28, cy - int(ry * 0.60) - 8,
+               cx + int(rx * 0.55) + 28, cy + int(ry * 0.60) - 8],
+              fill=c_rim + (int(255 * opacity * 0.55),))
+    layer = layer.filter(ImageFilter.GaussianBlur(58))
+    bg_arr = np.asarray(canvas, dtype=np.float32) / 255.0
+    ly_arr = np.asarray(layer, dtype=np.float32) / 255.0
+    la = ly_arr[:, :, 3:4]
+    screened = 1.0 - (1.0 - bg_arr[:, :, :3]) * (1.0 - ly_arr[:, :, :3] * la)
+    out = np.dstack([np.clip(screened * 255.0, 0, 255), np.full((ch, cw, 1), 255.0, dtype=np.float32)]).astype(np.uint8)
+    canvas.paste(Image.fromarray(out, "RGBA"))
+
+
+def _make_contact_shadow(logo_rgba: Image.Image, cfg: dict, y_scale: float = 0.22,
+                         blur_r: float = 9.0, opacity: float = 0.72,
+                         spread_x: float = 1.0) -> Image.Image:
+    a = logo_rgba.getchannel("A")
+    w, h = a.size
+    foot_h = max(6, int(h * 0.16))
+    strip = a.crop((0, h - foot_h, w, h))
+    sh_w = max(1, int(w * spread_x))
+    sh_h = max(4, int(foot_h * y_scale * 2.2))
+    flat = strip.resize((sh_w, sh_h), Image.Resampling.LANCZOS)
+    pad = int(blur_r * 3)
+    buf = Image.new("RGBA", (sh_w + pad * 2, sh_h + pad * 2), (0, 0, 0, 0))
+    c_dark = tuple(max(0, v // 4) for v in hex_rgb(cfg["bg_base"]))
+    sh_fill = Image.new("RGBA", (sh_w, sh_h), c_dark + (int(255 * opacity),))
+    sh_fill.putalpha(flat.point(lambda p: int(p * opacity)))
+    buf.alpha_composite(sh_fill, (pad, pad))
+    return buf.filter(ImageFilter.GaussianBlur(blur_r))
+
+
+def grade_emblem_to_backdrop(logo_rgba: Image.Image, bg_patch_rgb: np.ndarray,
+                             cfg: dict, edition: str) -> Image.Image:
+    """VFX v2 anti-autocollant (exclusivement pour les wallpapers)."""
+    arr = np.asarray(logo_rgba, dtype=np.float32)
+    rgb = arr[:, :, :3] / 255.0
+    a = arr[:, :, 3] / 255.0
+    h, w = a.shape
+    bg = np.clip(bg_patch_rgb.astype(np.float32) / 255.0, 0.0, 1.0)
+
+    c_base = np.array(hex_rgb(cfg["bg_base"]), dtype=np.float32) / 255.0
+    c_acc = np.array(hex_rgb(cfg["accent"]), dtype=np.float32) / 255.0
+    c_rim = np.array(hex_rgb(cfg["rim_tint"]), dtype=np.float32) / 255.0
+    c_glow = np.array(hex_rgb(cfg["glow_tint"]), dtype=np.float32) / 255.0
+
+    xs = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :]
+    ys = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+
+    # Couleur ambiante floutee locale (reference pour point noir, contours et Soft Light)
+    bg_img = Image.fromarray((bg * 255.0).astype(np.uint8), "RGB")
+    amb = np.asarray(bg_img.filter(ImageFilter.GaussianBlur(42.0)), dtype=np.float32) / 255.0
+    bg_local_sm = np.asarray(bg_img.filter(ImageFilter.GaussianBlur(10.0)), dtype=np.float32) / 255.0
+    bg_lum = 0.2126 * bg[:, :, 0] + 0.7152 * bg[:, :, 1] + 0.0722 * bg[:, :, 2]
+
+    # --- Passe 1 : Point noir, dissolution feutre noir externe & blancs nocturnes ---
+    pct12 = float(np.percentile(bg_lum, 12.0))
+    low_px = bg[bg_lum <= pct12 + 1e-4]
+    local_sh = np.median(low_px, axis=0) if len(low_px) > 0 else c_base
+    shadow_col = 0.50 * local_sh + 0.50 * c_base
+
+    lum = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+    w_black = np.clip((0.24 - lum) / 0.24, 0.0, 1.0) ** 1.35 * 0.62
+    rgb = rgb * (1.0 - w_black[:, :, None]) + shadow_col[None, None, :] * w_black[:, :, None]
+
+    # Dissoudre le contour externe noir "feutre" (bande 5px) vers la couleur locale du fond
+    a_img = Image.fromarray((np.clip(a, 0.0, 1.0) * 255.0).astype(np.uint8), "L")
+    er_out = np.asarray(a_img.filter(ImageFilter.MinFilter(11)).filter(ImageFilter.GaussianBlur(2.0)), dtype=np.float32) / 255.0
+    edge_outline = a * np.clip(1.0 - er_out, 0.0, 1.0)
+    bg_local_dark = np.minimum(amb, bg_local_sm)
+    w_out = edge_outline * np.clip((0.18 - lum) / 0.18, 0.0, 1.0) * 0.72
+    rgb = rgb * (1.0 - w_out[:, :, None]) + bg_local_dark * w_out[:, :, None]
+
+    # Blancs du masque facial ramenes dans la dynamique nocturne (seuil 0.78 -> plafond 0.85 + 14% rim_tint)
+    w_hi = np.clip((lum - 0.78) / 0.22, 0.0, 1.0)
+    hi_target = np.minimum(rgb, 0.85) * 0.86 + c_rim[None, None, :] * 0.14
+    rgb = rgb * (1.0 - w_hi[:, :, None]) + hi_target * w_hi[:, :, None]
+
+    # --- Passe 2 : Matite minerale anodisee (desaturation selective continue, zero bruit) ---
+    hh, ss, vv = _rgb_to_hsv(np.clip(rgb, 0.0, 1.0))
+    h_acc = _hex_hue_deg(cfg["accent"])
+    h_glow = _hex_hue_deg(cfg["glow_tint"])
+    h_dist = np.minimum(_hue_dist(hh, h_acc), _hue_dist(hh, h_glow))
+    w_hue = np.clip((40.0 - h_dist) / 18.0, 0.0, 1.0)
+    w_sat = np.clip((ss - 0.40) / 0.18, 0.0, 1.0)
+    w_acc = w_hue * w_sat
+    if edition == "hunter":
+        w_red = np.clip((26.0 - _hue_dist(hh, 10.0)) / 12.0, 0.0, 1.0) * np.clip((ss - 0.48) / 0.14, 0.0, 1.0)
+        w_acc = np.maximum(w_acc, w_red)
+
+    lum2 = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+    fur_band = np.clip((lum2 - 0.06) / 0.10, 0.0, 1.0) * np.clip((0.84 - lum2) / 0.10, 0.0, 1.0)
+    if edition in ("master", "den", "base", "hunter", "kit"):
+        desat_amt = 0.34
+    elif edition in ("frenzy", "ghost"):
+        desat_amt = 0.28
+    else:  # burrow
+        desat_amt = 0.14
+    s_desat = ss * (1.0 - desat_amt * (1.0 - w_acc) * fur_band)
+    s_boost = np.clip(ss * 1.10, 0.0, 0.98)
+    s_new = s_desat * (1.0 - w_acc) + s_boost * w_acc
+    rgb = _hsv_to_rgb(hh, s_new, vv)
+
+    # --- Passe 3 : Relighting directionnel Droite -> Gauche ---
+    u = 0.75 * xs + 0.25 * (1.0 - ys)
+    sh_t = np.clip((0.50 - u) / 0.50, 0.0, 1.0)
+    lit_t = np.clip((u - 0.50) / 0.50, 0.0, 1.0)
+
+    exp_mult = (1.0 - 0.18 * sh_t) * (1.0 + 0.09 * lit_t)
+    rgb = rgb * exp_mult[:, :, None]
+    rgb = rgb * (1.0 - (0.09 * sh_t)[:, :, None]) + shadow_col[None, None, :] * (0.09 * sh_t)[:, :, None]
+    rgb = rgb * (1.0 - (0.07 * lit_t)[:, :, None]) + c_rim[None, None, :] * (0.07 * lit_t)[:, :, None]
+
+    # --- Passe 4 : Light Wrap dynamique + Speculaire interne + Rebond du sol ---
+    hi_mask = np.clip((bg_lum - 0.13) / 0.42, 0.0, 1.0) ** 1.2
+    bg_hi = np.clip(bg * hi_mask[:, :, None], 0.0, 1.0)
+    bg_hi_img = Image.fromarray((bg_hi * 255.0).astype(np.uint8), "RGB")
+    wrap_tight = np.asarray(bg_hi_img.filter(ImageFilter.GaussianBlur(5.0)), dtype=np.float32) / 255.0
+    wrap_wide = np.asarray(bg_hi_img.filter(ImageFilter.GaussianBlur(26.0)), dtype=np.float32) / 255.0
+
+    er_t = np.asarray(a_img.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(2.0)), dtype=np.float32) / 255.0
+    er_w = np.asarray(a_img.filter(ImageFilter.MinFilter(13)).filter(ImageFilter.GaussianBlur(6.0)), dtype=np.float32) / 255.0
+    edge_tight = a * np.clip(1.0 - er_t, 0.0, 1.0)
+    edge_wide = a * np.clip(1.0 - er_w, 0.0, 1.0)
+
+    a_shifted = np.zeros_like(a)
+    if w > 3 and h > 2:
+        a_shifted[2:, :w - 3] = a[:h - 2, 3:]
+    rim_raw = np.clip(a - a_shifted, 0.0, 1.0) * a
+    rim_s = np.asarray(
+        Image.fromarray((rim_raw * 255.0).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(1.2)),
+        dtype=np.float32,
+    ) / 255.0
+    right_bias = 0.30 + 0.70 * np.clip((xs - 0.15) / 0.75, 0.0, 1.0)
+    rim_dir = rim_s * right_bias * a * 0.38
+    c_rim_mix = 0.55 * c_rim + 0.45 * c_glow
+
+    # Speculaire interne sur les aretes de facettes orientees vers l'aurore
+    lum_int = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+    gx = np.zeros_like(lum_int)
+    if w > 1:
+        gx[:, :-1] = np.clip(lum_int[:, 1:] - lum_int[:, :-1], 0.0, 1.0)
+    gx_blur = np.asarray(
+        Image.fromarray((np.clip(gx * 2.5, 0.0, 1.0) * 255.0).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(0.8)),
+        dtype=np.float32,
+    ) / 255.0
+    inner_mask = np.clip(1.0 - edge_tight * 1.15, 0.0, 1.0) * a
+    spec_edge = gx_blur * inner_mask * right_bias * 0.22
+
+    # Rebond lumineux du sol architectural sur les 24 derniers pixels inferieurs
+    bot_band_px = min(24, h // 4)
+    y_from_bot = (h - 1) - np.arange(h, dtype=np.float32)[:, None]
+    ground_bounce = np.clip(1.0 - y_from_bot / float(max(1, bot_band_px)), 0.0, 1.0) ** 1.6 * a
+    bounce_strength = 0.09 if edition == "frenzy" else 0.18
+    c_ground = 0.50 * c_acc + 0.50 * c_rim
+
+    # Fusions Screen
+    rgb = np.clip(rgb, 0.0, 1.0)
+    rgb = 1.0 - (1.0 - rgb) * (1.0 - wrap_tight * edge_tight[:, :, None] * 0.92)
+    rgb = 1.0 - (1.0 - rgb) * (1.0 - wrap_wide * edge_wide[:, :, None] * 0.44)
+    rgb = 1.0 - (1.0 - rgb) * (1.0 - rim_dir[:, :, None] * c_rim_mix[None, None, :])
+    rgb = 1.0 - (1.0 - rgb) * (1.0 - spec_edge[:, :, None] * c_rim_mix[None, None, :])
+    rgb = 1.0 - (1.0 - rgb) * (1.0 - (ground_bounce * bounce_strength)[:, :, None] * c_ground[None, None, :])
+
+    # Voile volumetrique d'aurore EN AVANT-PLAN (epargne le visage haut-centre/gauche)
+    veil_spatial = np.clip(0.55 * xs + 0.65 * ys - 0.35, 0.0, 1.0) ** 1.4
+    veil_strength = 0.22 if edition in ("ghost", "frenzy", "kit") else 0.17
+    veil_mask = (veil_spatial * a * veil_strength)[:, :, None]
+    rgb = 1.0 - (1.0 - rgb) * (1.0 - wrap_wide * veil_mask)
+
+    # --- Passe 5 : Voile atmospherique Soft Light (19%) + micro-grain filmique ---
+    soft_light = (1.0 - 2.0 * amb) * (rgb ** 2) + 2.0 * amb * rgb
+    rgb = rgb * 0.81 + soft_light * 0.19
+
+    seed = sum((i + 1) * ord(ch) for i, ch in enumerate(edition)) + 20261218
+    rng = np.random.default_rng(seed)
+    grain_std = float(cfg.get("grain", 1.05)) * 1.25 / 255.0
+    noise = rng.normal(0.0, grain_std, size=(h, w, 1)).astype(np.float32)
+    rgb = np.clip(rgb + noise, 0.0, 1.0)
+
+    # Adoucissement tres leger du dernier pixel d'alpha (elimine la decoupe vectorielle seche)
+    a_edge_soft = np.asarray(a_img.filter(ImageFilter.GaussianBlur(0.55)), dtype=np.float32) / 255.0
+    er_1 = np.asarray(a_img.filter(ImageFilter.MinFilter(3)), dtype=np.float32) / 255.0
+    band_1px = (a > 0.01) & (er_1 < 0.99)
+    a = np.where(band_1px, a_edge_soft, a)
+
+    # Pour Ghost : fondu atmospherique doux sur les eclats les plus a gauche
+    if edition == "ghost":
+        fade = np.clip(0.35 + 0.65 * (xs / 0.30), 0.0, 1.0)
+        a = a * fade
+
+    out = np.dstack([np.clip(np.round(rgb * 255.0), 0, 255), np.clip(np.round(a * 255.0), 0, 255)]).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
 def compose_wallpaper(edition: str, logo_rgba: Image.Image) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """Option D (Sol architectural lumineux) + 5 passes VFX anti-autocollant."""
     cfg = EDITIONS[edition]
-    base_field = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.0, hero_dim=True)
+    pcfg = POSTURE_CFG[edition]
+    base_field = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.0, hero_dim=False)
     wp = base_field.convert("RGBA")
 
-    cx = 1310
-    logo_size = 286
-    logo_y = 172
+    cx = 1320
+    ty = 488
+    ground_y = ty - 26  # 462
+    rule_w = 500
 
-    c_bg = hex_rgb(cfg["bg_base"])
-    shadow_layer = Image.new("RGBA", wp.size, (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow_layer)
-    sd.ellipse([cx - 210, logo_y - 26, cx + 210, logo_y + logo_size + 55], fill=c_bg + (185,))
-    sd.ellipse([cx - 250, 460, cx + 250, 710], fill=c_bg + (165,))
-    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(46))
-    wp.alpha_composite(shadow_layer)
+    logo_scaled = scale_by_optical_mass(logo_rgba, pcfg["area"], pcfg["max_w"], pcfg["max_h"])
+    if pcfg["fade_bot"] > 0:
+        logo_scaled = _fade_bottom(logo_scaled, pcfg["fade_bot"])
 
-    logo_scaled = logo_rgba.resize((logo_size, logo_size), Image.Resampling.LANCZOS)
-    wp.alpha_composite(logo_scaled, (cx - logo_size // 2, logo_y))
+    lw, lh = logo_scaled.size
+    bottom_y = ground_y + pcfg["dy"]
+    lx = cx - lw // 2
+    ly = bottom_y - lh
 
+    # Halo boreal allonge et diffus derriere le carcajou (sans tache noire circulaire)
+    _add_aurora_backlight(
+        wp,
+        cx + (15 if edition != "ghost" else -35),
+        ground_y - lh // 2,
+        260,
+        130,
+        cfg,
+        opacity=0.22,
+    )
+
+    # Extraire la vraie zone de fond derriere le carcajou pour le Light Wrap & point noir
+    wp_rgb_arr = np.asarray(wp.convert("RGB"), dtype=np.uint8)
+    x0_p, y0_p = max(0, lx), max(0, ly)
+    x1_p, y1_p = min(1920, lx + lw), min(1080, ly + lh)
+    bg_patch = np.zeros((lh, lw, 3), dtype=np.uint8)
+    bg_patch[y0_p - ly:y1_p - ly, x0_p - lx:x1_p - lx] = wp_rgb_arr[y0_p:y1_p, x0_p:x1_p]
+
+    logo_graded = grade_emblem_to_backdrop(logo_scaled, bg_patch, cfg, edition)
+
+    # Ombre de contact directionnelle sur la ligne d'appui
+    sh = _make_contact_shadow(
+        logo_graded,
+        cfg,
+        y_scale=0.24 if edition == "frenzy" else 0.18,
+        blur_r=pcfg["shadow_blur"],
+        opacity=pcfg["shadow_op"],
+        spread_x=1.08 if edition == "frenzy" else 1.0,
+    )
+    wp.alpha_composite(sh, (cx - sh.width // 2 - (14 if edition in ("frenzy", "ghost") else 8), ground_y - sh.height // 2))
+
+    # Subtil reflet miroir estompe sous le filet lumineux pour les postures posees
+    if pcfg["reflect"]:
+        ref_h = min(28, lh // 3)
+        crop_bot = logo_graded.crop((0, lh - ref_h, lw, lh))
+        flipped = ImageOps.flip(crop_bot)
+        r_arr = np.asarray(flipped, dtype=np.float32)
+        ramp = np.linspace(0.15, 0.0, ref_h, dtype=np.float32)[:, None]
+        r_arr[:, :, 3] *= ramp
+        ref_img = Image.fromarray(np.clip(r_arr, 0, 255).astype(np.uint8), "RGBA").filter(ImageFilter.GaussianBlur(1.5))
+        wp.alpha_composite(ref_img, (cx - lw // 2, ground_y + 3))
+
+    # Filet bicolore lumineux (sol architectural) + Wordmark GulOS + nom d'edition
     overlay = Image.new("RGBA", wp.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
+    c_bg = hex_rgb(cfg["bg_base"])
+    c_acc = hex_rgb(cfg["accent"])
+    c_rim = hex_rgb(cfg["rim_tint"])
 
-    f_bold = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 104)
-    f_ed = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 32)
-
-    txt_left = "Gul"
-    txt_right = "OS"
-    w_left = draw.textlength(txt_left, font=f_bold)
-    w_right = draw.textlength(txt_right, font=f_bold)
-    total_w = w_left + w_right
-    tx = cx - total_w / 2.0
-    ty = 480
-
-    draw.text((tx, ty + 3), txt_left + txt_right, font=f_bold, fill=c_bg + (210,))
-    draw.text((tx, ty), txt_left, font=f_bold, fill=(248, 250, 252, 255))
-    draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=hex_rgb(cfg["rim_tint"]) + (252,))
-
-    line_y = 608
-    rule_w = max(440, int(total_w) + 72)
     rx0 = cx - rule_w // 2
     rx1 = cx + rule_w // 2
-    acc_rgba = hex_rgb(cfg["accent"]) + (255,)
-    draw.rectangle([rx0, line_y, rx0 + 96, line_y + 4], fill=acc_rgba)
-    draw.rectangle([rx0 + 102, line_y + 1, rx1, line_y + 3], fill=hex_rgb(cfg["rim_tint"]) + (165,))
+    gl = Image.new("RGBA", wp.size, (0, 0, 0, 0))
+    ImageDraw.Draw(gl).rectangle([rx0 + 20, ground_y - 2, rx1 - 20, ground_y + 5], fill=c_acc + (110,))
+    wp.alpha_composite(gl.filter(ImageFilter.GaussianBlur(10)))
 
-    # Affiche simplement le nom de la distribution (Den, Frenzy, Hunter, Ghost, Kit, Master)
+    for x in range(rx0, rx1):
+        t = (x - rx0) / max(1, (rx1 - rx0 - 1))
+        edge_fade = float(np.clip(min(t / 0.14, (1.0 - t) / 0.14), 0.0, 1.0))
+        if t < 0.28:
+            draw.rectangle([x, ground_y, x, ground_y + 2], fill=c_acc + (int(245 * edge_fade),))
+        else:
+            draw.rectangle([x, ground_y + 1, x, ground_y + 2], fill=c_rim + (int(190 * edge_fade),))
+
+    f_bold = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 104)
+    f_ed = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 30)
+
+    txt_left, txt_right = "Gul", "OS"
+    w_left = draw.textlength(txt_left, font=f_bold)
+    w_right = draw.textlength(txt_right, font=f_bold)
+    tx = cx - (w_left + w_right) / 2.0
+
+    # Ombre portee fine sous le wordmark (pas de grosse tache sombre)
+    t_sh = Image.new("RGBA", wp.size, (0, 0, 0, 0))
+    ImageDraw.Draw(t_sh).text((tx, ty + 4), txt_left + txt_right, font=f_bold, fill=c_bg + (200,))
+    wp.alpha_composite(t_sh.filter(ImageFilter.GaussianBlur(8)))
+
+    c_os = tuple(round(0.58 * r + 0.42 * a) for r, a in zip(c_rim, c_acc))
+    c_ed = tuple(round(0.45 * r + 0.55 * a) for r, a in zip(c_rim, c_acc))
+
+    draw.text((tx, ty), txt_left, font=f_bold, fill=(248, 250, 252, 255))
+    draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=c_os + (255,))
+
     if cfg["tagline"]:
         ed_txt = cfg["tagline"].upper()
-        sub_y = 634
+        sub_y = 614
         tracking = 11.0
         chars = list(ed_txt)
         widths = [draw.textlength(c, font=f_ed) for c in chars]
         ed_total_w = sum(widths) + tracking * max(0, len(chars) - 1)
         cur_x = cx - ed_total_w / 2.0
-        col = hex_rgb(cfg["rim_tint"]) + (250,)
         for idx, ch in enumerate(chars):
             draw.text((cur_x, sub_y + 2), ch, font=f_ed, fill=c_bg + (195,))
-            draw.text((cur_x, sub_y), ch, font=f_ed, fill=col)
+            draw.text((cur_x, sub_y), ch, font=f_ed, fill=c_ed + (252,))
             cur_x += widths[idx] + tracking
 
     wp.alpha_composite(overlay)
+    # Poser le carcajou color-grade par-dessus le filet lumineux pour un ancrage net
+    wp.alpha_composite(logo_graded, (lx, ly))
 
     grub_1080 = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.45, hero_dim=False)
     grub_800 = load_edition_backdrop(edition, 800, 600, cfg=cfg, center_dim=0.45, hero_dim=False)
@@ -1023,7 +1389,7 @@ def render_grub_image(edition: str, width: int, height: int) -> Image.Image:
 
 def build_contact_sheets() -> None:
     PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
-    order = ["den", "frenzy", "hunter", "ghost", "kit", "master"]
+    order = ["den", "frenzy", "hunter", "ghost", "kit", "master", "burrow"]
     titles = {
         "den": ("DEN", "Bleu royal & Or ambré"),
         "frenzy": ("FRENZY", "Pourpre & Orange"),
@@ -1031,49 +1397,60 @@ def build_contact_sheets() -> None:
         "ghost": ("GHOST", "Indigo & Violet"),
         "kit": ("KIT", "Forêt & Émeraude"),
         "master": ("MASTER", "Cosmique & Or impérial"),
+        "burrow": ("BURROW", "Ardoise & Cuivre"),
     }
 
-    cw, ch = 380, 430
-    cols, rows = 3, 2
-    sheet = Image.new("RGB", (cols * cw + 60, rows * ch + 70), hex_rgb("#07080D"))
+    # 2 rangées centrées : 4 cartes en haut, 3 cartes centrées en bas
+    row_layouts = [(0, 4), (4, 3)]
+
+    cw, ch = 360, 420
+    sheet_w = 4 * cw + 60
+    sheet_h = 2 * ch + 70
+    sheet = Image.new("RGB", (sheet_w, sheet_h), hex_rgb("#07080D"))
     sd = ImageDraw.Draw(sheet)
     f_lbl = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 18)
     f_hex = ImageFont.truetype(str(FONTS_DIR / "DejaVuSansMono.ttf"), 13)
 
-    for idx, ed in enumerate(order):
-        r, c = divmod(idx, cols)
-        x0 = 30 + c * cw
-        y0 = 35 + r * ch
-        col_hex = EDITIONS[ed]["accent"]
-        card_bg = hex_rgb(EDITIONS[ed]["bg_base"])
-        card_bg = (min(255, card_bg[0] + 10), min(255, card_bg[1] + 10), min(255, card_bg[2] + 12))
-        sd.rounded_rectangle([x0 + 10, y0 + 10, x0 + cw - 10, y0 + ch - 10],
-                             radius=16, fill=card_bg, outline=hex_rgb(EDITIONS[ed]["bg_high"]), width=2)
-        logo = Image.open(EDITIONS_DIR / ed / "logo.png").convert("RGBA").resize((278, 278), Image.Resampling.LANCZOS)
-        sheet.paste(logo, (x0 + (cw - 278) // 2, y0 + 24), logo)
-        t_main, t_tone = titles[ed]
-        tw = sd.textlength(t_main, font=f_lbl)
-        sd.text((x0 + cw / 2 - tw / 2, y0 + 324), t_main, font=f_lbl, fill=hex_rgb("#F8FAFC"))
-        sub_txt = f"{t_tone} · {col_hex}"
-        hw = sd.textlength(sub_txt, font=f_hex)
-        px = x0 + cw / 2 - (18 + 8 + hw) / 2
-        sd.rounded_rectangle([px, y0 + 358, px + 18, y0 + 372], radius=3, fill=hex_rgb(col_hex))
-        sd.text((px + 26, y0 + 357), sub_txt, font=f_hex, fill=hex_rgb("#B6C0D0"))
+    for row_idx, (start, count) in enumerate(row_layouts):
+        row_w = count * cw
+        x_offset = (sheet_w - row_w) // 2
+        y0 = 35 + row_idx * ch
+        for c, ed in enumerate(order[start:start + count]):
+            x0 = x_offset + c * cw
+            col_hex = EDITIONS[ed]["accent"]
+            card_bg = hex_rgb(EDITIONS[ed]["bg_base"])
+            card_bg = (min(255, card_bg[0] + 10), min(255, card_bg[1] + 10), min(255, card_bg[2] + 12))
+            sd.rounded_rectangle([x0 + 10, y0 + 10, x0 + cw - 10, y0 + ch - 10],
+                                 radius=16, fill=card_bg, outline=hex_rgb(EDITIONS[ed]["bg_high"]), width=2)
+            logo = Image.open(EDITIONS_DIR / ed / "logo.png").convert("RGBA").resize((272, 272), Image.Resampling.LANCZOS)
+            sheet.paste(logo, (x0 + (cw - 272) // 2, y0 + 24), logo)
+            t_main, t_tone = titles[ed]
+            tw = sd.textlength(t_main, font=f_lbl)
+            sd.text((x0 + cw / 2 - tw / 2, y0 + 318), t_main, font=f_lbl, fill=hex_rgb("#F8FAFC"))
+            sub_txt = f"{t_tone} · {col_hex}"
+            hw = sd.textlength(sub_txt, font=f_hex)
+            px = x0 + cw / 2 - (18 + 8 + hw) / 2
+            sd.rounded_rectangle([px, y0 + 352, px + 18, y0 + 366], radius=3, fill=hex_rgb(col_hex))
+            sd.text((px + 26, y0 + 351), sub_txt, font=f_hex, fill=hex_rgb("#B6C0D0"))
     sheet.save(PREVIEWS_DIR / "carcajou-variants.png", optimize=True)
 
-    tw_wp, th_wp = 640, 360
-    grid = Image.new("RGB", (3 * tw_wp + 40, 2 * th_wp + 30), hex_rgb("#06070A"))
-    for idx, ed in enumerate(order):
-        r, c = divmod(idx, 3)
-        wp = Image.open(EDITIONS_DIR / ed / "wallpaper.png").resize((tw_wp, th_wp), Image.Resampling.LANCZOS)
-        grid.paste(wp, (10 + c * (tw_wp + 10), 10 + r * (th_wp + 10)))
+    tw_wp, th_wp = 520, 293
+    gap = 12
+    gw = 4 * tw_wp + 5 * gap
+    gh = 2 * th_wp + 3 * gap
+    grid = Image.new("RGB", (gw, gh), hex_rgb("#06070A"))
+    grub_grid = Image.new("RGB", (gw, gh), hex_rgb("#06070A"))
+    for row_idx, (start, count) in enumerate(row_layouts):
+        row_w = count * tw_wp + (count - 1) * gap
+        x_offset = (gw - row_w) // 2
+        y0 = gap + row_idx * (th_wp + gap)
+        for c, ed in enumerate(order[start:start + count]):
+            x0 = x_offset + c * (tw_wp + gap)
+            wp = Image.open(EDITIONS_DIR / ed / "wallpaper.png").resize((tw_wp, th_wp), Image.Resampling.LANCZOS)
+            grid.paste(wp, (x0, y0))
+            g_img = render_grub_image(ed, 1920, 1080).resize((tw_wp, th_wp), Image.Resampling.LANCZOS)
+            grub_grid.paste(g_img, (x0, y0))
     grid.save(PREVIEWS_DIR / "wallpapers-grid.png", optimize=True)
-
-    grub_grid = Image.new("RGB", (3 * tw_wp + 40, 2 * th_wp + 30), hex_rgb("#06070A"))
-    for idx, ed in enumerate(order):
-        r, c = divmod(idx, 3)
-        g_img = render_grub_image(ed, 1920, 1080).resize((tw_wp, th_wp), Image.Resampling.LANCZOS)
-        grub_grid.paste(g_img, (10 + c * (tw_wp + 10), 10 + r * (th_wp + 10)))
     grub_grid.save(PREVIEWS_DIR / "grub-variants-grid.png", optimize=True)
 
     render_grub_image("frenzy", 1920, 1080).save(PREVIEWS_DIR / "grub-preview-1080p.png", optimize=True)
@@ -1122,7 +1499,10 @@ def main() -> None:
         logo_512.save(ed_dir / "logo.png", optimize=True)
         emblem.resize((96, 96), Image.Resampling.LANCZOS).save(ed_dir / "watermark.png", optimize=True)
         emblem.resize((128, 128), Image.Resampling.LANCZOS).save(ed_dir / "grub-logo.png", optimize=True)
-        icon_28 = emblem.resize((28, 28), Image.Resampling.LANCZOS)
+        # Petites tailles : premier logo (tête de trois quarts), l'animal entier y devient illisible.
+        shutil.copy2(RAW_DIR / "icones" / f"{ed}.png", ed_dir / "icon.png")
+        icon = Image.open(ed_dir / "icon.png").convert("RGBA")
+        icon_28 = icon.resize((28, 28), Image.Resampling.LANCZOS)
         icon_28.save(ed_dir / "icon-28.png", optimize=True)
         icon_28.save(GRUB_ICONS_DIR / f"gulos-{ed}.png", optimize=True)
         if ed == "base":
@@ -1154,6 +1534,7 @@ def main() -> None:
         (ed_dir / "theme.conf").write_text(theme_conf, encoding="utf-8", newline="\n")
 
     shutil.copy2(EDITIONS_DIR / "base" / "logo.svg", BRANDING / "logo.svg")
+    shutil.copy2(EDITIONS_DIR / "base" / "icon.png", BRANDING / "icon.png")
     shutil.copy2(EDITIONS_DIR / "base" / "wallpaper.svg", BRANDING / "wallpaper.svg")
     shutil.copy2(EDITIONS_DIR / "base" / "wallpaper-sans-logo.jpg", BRANDING / "wallpaper-sans-logo.jpg")
     shutil.copy2(EDITIONS_DIR / "base" / "theme.conf", BRANDING / "theme.conf")

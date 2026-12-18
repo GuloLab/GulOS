@@ -45,10 +45,11 @@ MATERIAL & FINISH:
 | **Ghost** | `#090514` / `#1A0E36` | `#8B5CF6` *(violet améthyste)* | `#D946EF` *(voile magenta froid)* | Furtivité nocturne, voile spectral doux dans la pénombre indigo |
 | **Kit** | `#04100C` / `#0C2920` | `#10B981` *(vert émeraude)* | `#2DD4BF` *(sarcelle boréal)* | Pureté nordique, respiration minimaliste, clarté fraîche |
 | **Master** | `#070917` / `#161B40` | `#FACC15` *(or impérial)* | `#818CF8` *(indigo argenté)* | Souveraineté calme, métal céleste brossé et reflet doré |
+| **Burrow** | `#0B0F14` / `#1C242E` | `#D96B43` *(cuivre terracotta)* | `#94A3B8` *(ardoise satinée)* | Stabilité basaltique, veille discrète 24/7, lueur cuivre chaude sur pierre sombre |
 
 ---
 
 ## Pipeline d'intégration dans GulOS
 Une fois les 6 fonds vierges générés (`wallpaper-raw.png` / `grub-raw.png`), `generate_branding.py` :
-1. Superpose sur la version Bureau le Carcajou de l'édition + le wordmark **`GulOS`** + le filet bicolore + le seul nom de l'édition (`DEN`, `FRENZY`, `HUNTER`, `GHOST`, `KIT`, `MASTER`) en capitales espacées.
+1. Superpose sur la version Bureau le Carcajou de l'édition + le wordmark **`GulOS`** + le filet bicolore + le seul nom de l'édition (`DEN`, `FRENZY`, `HUNTER`, `GHOST`, `KIT`, `MASTER`, `BURROW`) en capitales espacées.
 2. Exporte `wallpaper.png`, `wallpaper.svg` (`1920×1080`), `grub-bg.png` (`1920×1080`) et `grub-bg-800x600.png` (`800×600`).

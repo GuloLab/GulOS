@@ -109,7 +109,8 @@ else
   rsvg-convert -w 800 -h 600 "$wp_svg" -o config/bootloaders/grub-pc/splash.png
 fi
 cp config/bootloaders/grub-pc/splash.png "$share/grub.png"
-cp "$share/logo.png" config/includes.chroot/etc/calamares/branding/gulos/logo.png
+cp "$ed_brand/icon.png" "$share/icone.png"
+cp "$share/logo.png" "$share/icone.png" config/includes.chroot/etc/calamares/branding/gulos/
 
 echo "Construction de $NAME $version ; journal : $work/build.log"
 if ! lb build > build.log 2>&1; then
