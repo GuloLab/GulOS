@@ -1,0 +1,10 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisableDefaultBrowserAgent": true,
+    "FirefoxHome": { "SponsoredTopSites": false, "SponsoredPocket": false, "SponsoredStories": false },
+    "FirefoxSuggest": { "SponsoredSuggestions": false, "ImproveSuggest": false },
+    "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "MoreFromMozilla": false }
+  }
+}

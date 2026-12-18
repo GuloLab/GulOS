@@ -1,0 +1,10 @@
+.remember/
+/work/
+/out/
+*.iso
+*.qcow2
+*.key
+# Clé publique des archives Ubuntu
+!kernels/ubuntu/config/archives/ubuntu.key
+*.pem
+*.p12

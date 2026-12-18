@@ -1,0 +1,26 @@
+# Paquets refusés dans toute ISO GulOS (expressions régulières, nom complet). La construction
+# échoue si l'un d'eux est présent. Voir docs/adr/0007-contenu.md.
+# Télémétrie, rapports d'erreurs, statistiques
+popularity-contest
+apport.*
+python3-apport
+whoopsie.*
+libwhoopsie.*
+ubuntu-report
+ubuntu-insights.*
+reportbug
+kerneloops.*
+# Services et promotion Canonical
+snapd
+ubuntu-pro-client.*
+ubuntu-advantage-.*
+landscape-.*
+canonical-livepatch.*
+motd-news-config
+update-notifier.*
+update-manager.*
+ubuntu-release-upgrader-.*
+ubuntu-drivers-common
+# Métapaquets et habillage Ubuntu
+ubuntu-(desktop|minimal|standard|server|session|settings|wallpapers|artwork|mono|docs).*
+yaru-.*

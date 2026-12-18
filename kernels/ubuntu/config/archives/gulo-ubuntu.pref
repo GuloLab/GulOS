@@ -1,0 +1,13 @@
+Explanation: rien ne vient d'Ubuntu sauf la chaîne de démarrage et le pilote NVIDIA (ADR 0003)
+Package: *
+Pin: release o=Ubuntu
+Pin-Priority: -1
+
+Package: src:linux src:linux-signed src:linux-meta src:linux-restricted-modules src:linux-restricted-signatures src:linux-firmware src:grub2 src:grub2-unsigned src:grub2-signed src:grub-gfxpayload-lists src:shim src:shim-signed src:nvidia-graphics-drivers-620 src:linux-main-signed
+Pin: release o=Ubuntu
+Pin-Priority: 1001
+
+Explanation: exigé par le GRUB 2.14 d'Ubuntu
+Package: src:efivar
+Pin: release n=trixie-backports
+Pin-Priority: 500

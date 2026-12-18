@@ -1,0 +1,8 @@
+# Du dépôt Brave, rien d'autre que le navigateur et sa clé.
+Package: *
+Pin: release o=Brave Software
+Pin-Priority: -1
+
+Package: brave-origin brave-keyring
+Pin: release o=Brave Software
+Pin-Priority: 500

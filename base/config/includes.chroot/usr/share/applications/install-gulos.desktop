@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install GulOS
+Name[fr]=Installer GulOS
+Exec=/usr/lib/gulos/start-installer
+Icon=/usr/share/gulos/logo.png
+Categories=System;
+Terminal=false

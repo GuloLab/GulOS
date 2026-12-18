@@ -1,0 +1,5 @@
+#!/bin/sh
+# Sans cette copie, le menu BIOS n'a qu'une police ASCII et « ç » s'affiche mal.
+set -e
+mkdir -p boot/grub/fonts
+cp boot/grub/unicode.pf2 boot/grub/fonts/unicode.pf2

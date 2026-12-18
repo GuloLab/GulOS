@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Web Browser
+Name[fr]=Navigateur web
+# x-www-browser désigne Brave dès qu'il est installé, Firefox avant.
+Exec=/usr/bin/x-www-browser %U
+Icon=web-browser
+NoDisplay=true

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Exécuté par Calamares dans le système cible : installe le paquet GRUB adapté au firmware.
+set -e
+# apt plutôt que dpkg : il retire l'autre variante de GRUB si elle est déjà installée.
+# Sans dépôt déclaré, il se limite aux .deb embarqués (--no-download les refuserait aussi).
+poser() { apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/dev/null "$@"; }
+export DEBIAN_FRONTEND=noninteractive
+cd /usr/share/gulos/bootloader
+if [ -d /sys/firmware/efi ]; then
+	poser ./grub-efi-amd64_*.deb
+else
+	# Sans disque enregistré, les mises à jour de grub-pc ne réinstalleraient pas GRUB.
+	disk=$(grub-probe -t disk /boot | head -n 1)
+	for l in /dev/disk/by-id/*; do
+		if [ "$(readlink -f "$l")" = "$(readlink -f "$disk")" ]; then disk=$l; break; fi
+	done
+	echo "grub-pc grub-pc/install_devices multiselect $disk" | debconf-set-selections
+	poser ./grub-pc_*.deb $(ls ./grub-gfxpayload-lists_*.deb 2>/dev/null)
+fi

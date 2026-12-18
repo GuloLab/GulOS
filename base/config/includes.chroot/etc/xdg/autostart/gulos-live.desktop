@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=GulOS live
+Exec=/usr/lib/gulos/live-session
+NoDisplay=true

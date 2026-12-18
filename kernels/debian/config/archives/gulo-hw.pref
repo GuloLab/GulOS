@@ -1,0 +1,4 @@
+Explanation: noyau récent (ADR 0003) ; le reste vient de trixie
+Package: src:linux src:linux-signed-amd64 src:linux-base
+Pin: release n=trixie-backports
+Pin-Priority: 500

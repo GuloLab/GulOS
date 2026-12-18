@@ -1,0 +1,12 @@
+# Seuls paquets d'origine Ubuntu admis dans l'ISO (expressions régulières, nom complet).
+linux-image-(generic|[0-9.]+-[0-9]+-generic)
+linux-modules-[0-9.]+-[0-9]+-generic
+# Dépendances imposées par le noyau : modules seuls, sans service.
+linux-main-modules-(zfs|v4l2loopback)-[0-9.]+-[0-9]+-generic
+linux-firmware-minimal
+grub-(common|pc-bin|efi-amd64|efi-amd64-bin|efi-amd64-unsigned|efi-amd64-signed)
+grub2-common
+shim-signed
+# Pilote NVIDIA : modules signés et bibliothèques de même version.
+linux-(modules|signatures)-nvidia-.*
+(libnvidia|nvidia)-.*

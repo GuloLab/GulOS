@@ -1,0 +1,13 @@
+# Inactif hors tests : ne démarre que si QEMU transmet le jeton gulos.selftest (tests/boot.sh).
+[Unit]
+Description=Rapport de démarrage GulOS pour les tests
+ConditionCredential=gulos.selftest
+After=display-manager.service network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/gulos/selftest
+TimeoutStartSec=900
+
+[Install]
+WantedBy=graphical.target

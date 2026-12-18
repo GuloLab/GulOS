@@ -1,0 +1,24 @@
+#!/bin/sh
+# En live, ni verrouillage ni veille : l'utilisateur ne connaît pas le mot de passe du compte
+# live et se retrouverait bloqué au milieu d'une installation.
+rm -f /etc/xdg/autostart/light-locker.desktop
+mkdir -p /etc/X11/xorg.conf.d
+cat > /etc/X11/xorg.conf.d/90-gulos-veille.conf <<'EOF'
+Section "ServerFlags"
+	Option "BlankTime" "0"
+	Option "StandbyTime" "0"
+	Option "SuspendTime" "0"
+	Option "OffTime" "0"
+EndSection
+EOF
+d=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+mkdir -p "$d"
+cat > "$d/xfce4-power-manager.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-power-manager" version="1.0">
+  <property name="xfce4-power-manager" type="empty">
+    <property name="dpms-enabled" type="bool" value="false"/>
+    <property name="presentation-mode" type="bool" value="true"/>
+  </property>
+</channel>
+EOF

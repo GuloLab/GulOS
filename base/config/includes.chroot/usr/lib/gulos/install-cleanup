@@ -1,0 +1,10 @@
+#!/bin/sh
+# Exécuté par Calamares dans le système cible : retire ce qui ne sert qu'au live.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+apt-get -y --purge autoremove
+rm -f /usr/lib/live/config/*-gulos-*
+rm -rf /usr/share/gulos/bootloader /etc/calamares
+rm -f /usr/share/applications/install-gulos.desktop /etc/xdg/autostart/gulos-live.desktop \
+	/usr/lib/gulos/start-installer /usr/lib/gulos/live-session \
+	/usr/lib/gulos/install-bootloader-pkg /usr/lib/gulos/install-cleanup

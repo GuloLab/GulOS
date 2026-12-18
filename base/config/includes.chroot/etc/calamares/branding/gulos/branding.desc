@@ -1,0 +1,33 @@
+---
+componentName: gulos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,600px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: "GulOS"
+  shortProductName: "GulOS"
+  version: "@GULOS_VERSION@"
+  shortVersion: "@GULOS_VERSION@"
+  versionedName: "@GULOS_NAME@ @GULOS_VERSION@"
+  shortVersionedName: "@GULOS_NAME@"
+  bootloaderEntryName: "@GULOS_GRUB_NAME@"
+  productUrl: ""
+  supportUrl: ""
+  knownIssuesUrl: ""
+  releaseNotesUrl: ""
+images:
+  productIcon: "logo.png"
+  productLogo: "logo.png"
+  productWelcome: "logo.png"
+style:
+  SidebarBackground: "#0B0C0E"
+  SidebarText: "#F4F5F7"
+  SidebarTextCurrent: "#0B0C0E"
+  SidebarBackgroundCurrent: "@GULOS_ACCENT@"
+# Liste d'images : évite les modules Qt Quick, absents de l'image.
+slideshow:
+  - "logo.png"

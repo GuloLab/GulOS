@@ -1,0 +1,4 @@
+Explanation: firmwares récents (ADR 0003)
+Package: src:firmware-nonfree src:firmware-sof
+Pin: release n=trixie-backports
+Pin-Priority: 500

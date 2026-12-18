@@ -1,0 +1,17 @@
+# Live
+live-boot live-config live-config-systemd live-tools user-setup sudo
+# Démarrage et installation (grub-pc et grub-efi-amd64 s'excluent : voir le hook 0500)
+calamares grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed grub2-common shim-signed
+efibootmgr mokutil os-prober cryptsetup-initramfs btrfs-progs dosfstools
+plymouth plymouth-themes
+# Les « Recommends » d'APT sont désactivés : ce dont ces paquets ont besoin est listé ici.
+squashfs-tools rsync zstd uuid-runtime util-linux-extra qt6-svg-plugins cryptsetup systemd-cryptsetup
+# Matériel
+firmware-linux firmware-ath9k-htc firmware-carl9170 firmware-misc-nonfree firmware-iwlwifi firmware-realtek firmware-atheros
+firmware-mediatek firmware-brcm80211 firmware-sof-signed
+firmware-amd-graphics firmware-intel-graphics firmware-nvidia-graphics
+intel-microcode amd64-microcode
+# Système
+apparmor nftables unattended-upgrades systemd-zram-generator
+systemd-timesyncd libnss-systemd bash-completion zip unzip
+locales keyboard-configuration console-setup ntfs-3g exfatprogs curl ca-certificates

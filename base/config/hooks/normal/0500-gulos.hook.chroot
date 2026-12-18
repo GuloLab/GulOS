@@ -1,0 +1,59 @@
+#!/bin/sh
+set -e
+
+# grub-pc et grub-efi-amd64 sont incompatibles : les deux .deb sont embarqués et
+# l'installateur choisit selon le firmware, sans réseau.
+mkdir -p /usr/share/gulos/bootloader
+cd /usr/share/gulos/bootloader
+apt-get download grub-pc grub-efi-amd64
+# Le grub-pc d'Ubuntu dépend en plus de ce paquet, absent de Debian.
+if apt-cache show grub-pc | grep -q 'grub-gfxpayload-lists'; then apt-get download grub-gfxpayload-lists; fi
+cd /
+
+# base-files réécrirait os-release à chaque mise à jour sans ce détournement.
+dpkg-divert --local --rename --add /usr/lib/os-release
+cp /usr/share/gulos/os-release /usr/lib/os-release
+# live-build a remplacé ce lien par une copie figée du fichier Debian.
+ln -sf ../usr/lib/os-release /etc/os-release
+
+for n in desktop-background desktop-login-background; do
+	update-alternatives --install "/usr/share/images/desktop-base/$n" "$n" /usr/share/gulos/wallpaper.png 100
+	update-alternatives --set "$n" /usr/share/gulos/wallpaper.png
+done
+
+# Prend en compte 90_gulos.gschema.override (avis en ligne de la logithèque désactivés).
+glib-compile-schemas /usr/share/glib-2.0/schemas
+
+# Fond par défaut codé en dur dans xfdesktop ; le régler par utilisateur dépendrait du nom de l'écran.
+x=/usr/share/backgrounds/xfce/xfce-x.svg
+if [ -e "$x" ]; then
+	dpkg-divert --local --rename --add "$x"
+	cp /usr/share/gulos/wallpaper.svg "$x"
+fi
+
+# Écran de chargement : le thème « spinner » avec notre logo à la place de celui de Debian.
+t=/usr/share/plymouth/themes/gulos
+cp -r /usr/share/plymouth/themes/spinner "$t"
+mv "$t/spinner.plymouth" "$t/gulos.plymouth"
+sed -i -e '/^Name\[/d' -e 's|^Name=.*|Name=GulOS|' -e "s|^ImageDir=.*|ImageDir=$t|" "$t/gulos.plymouth"
+# Le script initramfs de plymouth remplace watermark.png par ce logo Debian à chaque génération.
+l=/usr/share/desktop-base/debian-logos/logo-text-version-64.png
+dpkg-divert --local --rename --add "$l"
+cp /usr/share/gulos/watermark.png "$l"
+mv /usr/share/gulos/watermark.png "$t/watermark.png"
+plymouth-set-default-theme gulos
+
+# Polices GRUB2 : tente une régénération native si grub-mkfont et les TTF sont présents,
+# sinon conserve les .pf2 précompilées à la racine du thème (/boot/grub/themes/gulos).
+if command -v grub-mkfont >/dev/null 2>&1 && [ -d /boot/grub/themes/gulos ]; then
+	ttf_reg=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+	ttf_bold=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+	if [ -f "$ttf_reg" ] && [ -f "$ttf_bold" ]; then
+		grub-mkfont -s 14 -n "DejaVu Sans Regular 14" -o /boot/grub/themes/gulos/dejavu_sans_regular_14.pf2 "$ttf_reg" || true
+		grub-mkfont -s 16 -n "DejaVu Sans Regular 16" -o /boot/grub/themes/gulos/dejavu_sans_regular_16.pf2 "$ttf_reg" || true
+		grub-mkfont -s 16 -n "DejaVu Sans Bold 16" -o /boot/grub/themes/gulos/dejavu_sans_bold_16.pf2 "$ttf_bold" || true
+		grub-mkfont -s 24 -n "DejaVu Sans Bold 24" -o /boot/grub/themes/gulos/dejavu_sans_bold_24.pf2 "$ttf_bold" || true
+	fi
+fi
+
+systemctl enable nftables.service gulos-selftest.service gulos-navigateur.service

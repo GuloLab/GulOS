@@ -1,0 +1,42 @@
+# ADR 0003 : noyau, graphismes et outils absents de Debian
+
+**Statut :** proposé
+
+**Décision.**
+- **Noyau et Mesa : backports Debian**, sans recompilation. Le noyau 7.3.4 suffit : la
+  configuration du paquet Debian active NTSYNC (`=m`) et `sched_ext` (`=y`). Constat fait sur la
+  branche de développement ; à confirmer dans `/boot/config-*` en phase 1.
+- **NVIDIA : dépôt officiel NVIDIA pour Debian 13** (nvidia-open 620.70.10). Debian en est resté
+  à 550.163, même dans sid. Les cartes trop anciennes pour les modules ouverts sont à traiter à part.
+- **`gulo-tools`** empaquette ce qui manque : `grub-btrfs`, ordonnanceurs scx, Volatility 3,
+  Autopsy récent (Debian livre la 2.24).
+
+**Conséquence.** Pas de noyau maison, donc Secure Boot fonctionne sans clé MOK, sauf avec NVIDIA
+(ADR 0004). `gulo-hw` se réduit à une sélection de backports et au pilote NVIDIA.
+
+**Risque.** Compatibilité de chaque pilote NVIDIA avec chaque noyau backports : à tester avant
+toute mise à jour publiée.
+
+**À trancher en phase 3 : le noyau de Frenzy.** Objectif : le frame pacing. Comparer (1) Debian
+d'origine, 250 Hz ; (2) Debian avec `preempt=full` et un ordonnanceur `sched_ext` ; (3) le noyau signé
+d'**Ubuntu 26.04 LTS, favori**.
+
+Relevé le 2026-12-18 dans les paquets publiés (7.0.0-48, base 7.0.14) : `HZ=1000`,
+`PREEMPT_DYNAMIC=y`, `SCHED_CLASS_EXT=y`, `NTSYNC=m`. Ubuntu fournit aussi des modules NVIDIA ouverts
+précompilés et signés (620.73.04), ce qui éviterait la clé MOK.
+
+Conditions à lever avant adoption :
+- shim et GRUB d'Ubuntu obligatoires (dossier `EFI/ubuntu`) ; l'ADR 0006 devient propre à chaque édition ;
+- **shim 15.8 signé par la seule autorité Microsoft 2011** (signatures extraites des binaires le
+  2026-12-18 ; celui de Debian porte 2011 et 2023). Un PC qui n'accepte que 2023 refuserait l'ISO sous
+  Secure Boot. Aucun shim plus récent dans resolute-updates ni resolute-proposed ;
+- bibliothèques NVIDIA de version identique aux modules : vérifier leur installation sur Debian 13 ;
+- dans Master, le GRUB de Debian doit pouvoir lancer la chaîne d'Ubuntu sous Secure Boot ;
+- conditions de redistribution des binaires de Canonical.
+
+Épinglage APT strict : seuls noyau, modules NVIDIA, shim et GRUB viendraient d'Ubuntu.
+
+**Essai sur Kit (2026-12-18).** Un noyau Ubuntu unique pour toutes les éditions a été envisagé puis essayé.
+ISO live, installation et démarrage du système installé réussis sous Secure Boot (QEMU), avec le noyau
+Debian comme avec celui d'Ubuntu. L'obstacle restant est la signature du shim. Recommandation : Debian
+pour les éditions générales, Ubuntu réservé à Frenzy. À valider.

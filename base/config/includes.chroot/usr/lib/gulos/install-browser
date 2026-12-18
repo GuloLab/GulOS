@@ -1,0 +1,22 @@
+#!/bin/sh
+# Installe Brave Origin depuis son dépôt officiel (docs/adr/0008-navigateur.md). Lancé par l'installateur ;
+# sans réseau, le témoin reste en place et gulos-navigateur.service réessaie une fois le système démarré.
+# Usage : install-browser [secondes accordées au téléchargement]
+set -e
+temoin=/var/lib/gulos/navigateur-a-installer
+src=/usr/share/gulos/brave
+delai=${1:-3600}
+mkdir -p "${temoin%/*}"
+touch "$temoin"
+install -m 644 "$src/cle.gpg" /usr/share/keyrings/brave-browser-archive-keyring.gpg
+install -m 644 "$src/brave-browser-release.sources" /etc/apt/sources.list.d/
+install -m 644 "$src/brave.pref" /etc/apt/preferences.d/
+export DEBIAN_FRONTEND=noninteractive
+set -- -q -y --no-install-recommends -o DPkg::Lock::Timeout=300 -o Acquire::Retries=2 \
+	-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+# Seul le téléchargement est limité dans le temps : interrompre dpkg abîmerait le système.
+timeout "$delai" apt-get "$@" update
+timeout "$delai" apt-get "$@" --download-only install brave-origin
+apt-get "$@" install brave-origin
+apt-get clean
+rm -f "$temoin"

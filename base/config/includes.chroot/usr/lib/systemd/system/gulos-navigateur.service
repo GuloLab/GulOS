@@ -1,0 +1,17 @@
+[Unit]
+Description=Installation du navigateur Brave Origin
+ConditionPathExists=/var/lib/gulos/navigateur-a-installer
+ConditionKernelCommandLine=!boot=live
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+# « exec » et non « oneshot » : le démarrage n'attend pas la fin du téléchargement.
+Type=exec
+ExecStart=/usr/lib/gulos/install-browser
+Restart=on-failure
+RestartSec=15min
+
+[Install]
+WantedBy=multi-user.target

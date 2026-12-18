@@ -1,0 +1,25 @@
+#!/bin/bash
+# Écrit l'état du système sur le port série, lu par tests/boot.sh.
+for _ in $(seq 600); do pgrep -x xfce4-panel >/dev/null && break; sleep 1; done
+sleep 15
+cfg=/boot/config-$(uname -r)
+opt() { grep -E "^$1=" "$cfg" || echo "$1=absent"; }
+{
+  echo
+  echo "GULOS-BEGIN"
+  . /etc/os-release; echo "os=$PRETTY_NAME"
+  echo "live=$(grep -qw boot=live /proc/cmdline && echo oui || echo non)"
+  echo "firmware=$([ -d /sys/firmware/efi ] && echo uefi || echo bios)"
+  echo "secureboot=$(mokutil --sb-state 2>&1 | head -1)"
+  echo "kernel=$(uname -r)"
+  opt CONFIG_NTSYNC; opt CONFIG_SCHED_CLASS_EXT
+  echo "session=$(pgrep -x xfce4-panel >/dev/null && echo oui || echo non)"
+  echo "admin=$(id -nG 1000 | grep -qw sudo && echo oui || echo non)"
+  echo "ram_mo=$(free -m | awk '/^Mem:/ {print $3}')"
+  ps -eo rss,comm --sort=-rss --no-headers | head -12 | awk '{printf "ram_top=%d %s\n", $1 / 1024, $2}'
+  echo "failed=$(systemctl --failed --plain --no-legend | awk '{printf "%s ", $1}')"
+  echo "nft=$(nft list ruleset | grep -c 'policy drop')"
+  ss -Hltun | awk '{print "listen=" $1 " " $5}'
+  lsblk -rno NAME,FSTYPE,MOUNTPOINTS | sed 's/^/blk=/'
+  echo "GULOS-END"
+} > /dev/ttyS0 2>&1
