@@ -8,7 +8,7 @@
 #   tests/vm.sh net <nom> on|off                    branche ou débranche le câble réseau
 #   tests/vm.sh stop <nom>
 # « bios » se choisit à l'installation et vaut ensuite pour toute la vie de la VM.
-# « install » crée le compte test / testgulos ; avec luks, il s'arrête à la page de chiffrement.
+# « install » crée le compte test / testgulos ; avec luks, la phrase secrète est azqwm1 (touches propres à l'AZERTY).
 # Écran : <dossier de la VM>/s.png ; trafic : net-*.pcap. Positions calées sur un écran de 1280x800.
 set -uo pipefail
 cmd=${1:-} n=${2:-}
@@ -94,7 +94,11 @@ case $cmd in
     rm -f "$d/disk.qcow2" "$d/vars" "$d/bios"
     start "$iso" "${opts[@]}"; report 700 | grep -E '^(os|failed)='; sleep 15
     act D:60,370 s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
-    if ((luks)); then act c:338,505 s:3; shot; exit; fi
+    # En BIOS, le choix du disque de GRUB décale la page de 31 pixels.
+    if ((luks)); then
+      y=505; [[ ! -f $d/bios ]] || y=474
+      act "c:338,$y" s:3 "c:573,$y" t:azqwm1 "c:792,$y" t:azqwm1 s:3
+    fi
     act c:1011,691 s:8 c:430,161 t:test s:2 c:430,341 t:testgulos c:637,341 t:testgulos s:3
     act c:1011,691 s:8 c:1011,741 s:5 c:806,429 s:20; shot ;;
   fin) # la ligne « Terminer » prend la couleur d'accent au point 145,465
