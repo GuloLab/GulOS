@@ -16,6 +16,10 @@ cp /usr/share/gulos/os-release /usr/lib/os-release
 # live-build a remplacé ce lien par une copie figée du fichier Debian.
 ln -sf ../usr/lib/os-release /etc/os-release
 
+# Debian lie ces fichiers à ceux de /usr/lib/modules. L'installateur perdrait ces derniers, car /boot y est une
+# partition à part ; retirer ce noyau laisserait alors dans le menu une entrée qui ne démarre pas.
+for f in /boot/vmlinuz-* /boot/config-*; do cp -p "$f" "$f.tmp"; mv "$f.tmp" "$f"; done
+
 for n in desktop-background desktop-login-background; do
 	update-alternatives --install "/usr/share/images/desktop-base/$n" "$n" /usr/share/gulos/wallpaper.png 100
 	update-alternatives --set "$n" /usr/share/gulos/wallpaper.png

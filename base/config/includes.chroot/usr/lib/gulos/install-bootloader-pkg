@@ -7,6 +7,8 @@ poser() { apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/de
 export DEBIAN_FRONTEND=noninteractive
 cd /usr/share/gulos/bootloader
 if [ -d /sys/firmware/efi ]; then
+	# Les mises à jour de GRUB et de shim renouvellent aussi le chargeur de secours (EFI/BOOT).
+	echo 'grub-efi-amd64 grub2/force_efi_extra_removable boolean true' | debconf-set-selections
 	poser ./grub-efi-amd64_*.deb
 else
 	# Sans disque enregistré, les mises à jour de grub-pc ne réinstalleraient pas GRUB.

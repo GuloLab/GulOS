@@ -1,6 +1,8 @@
 #!/bin/sh
 # Exécuté par Calamares dans le système cible : retire ce qui ne sert qu'au live.
 set -e
+# Chargeur de secours signé (EFI/BOOT), pour démarrer même si le firmware a perdu son entrée.
+if [ -d /sys/firmware/efi ]; then grub-install --target=x86_64-efi --force-extra-removable; fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get -y --purge autoremove
 rm -f /usr/lib/live/config/*-gulos-*
