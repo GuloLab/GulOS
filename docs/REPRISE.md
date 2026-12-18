@@ -17,15 +17,18 @@
 
 ## Ce qui est vérifié
 
-Sous QEMU avec KVM, sur l'ISO du 18 décembre à 19 h 54 ou, si c'est précisé, sur celle de 19 h 32 :
+Sous QEMU avec KVM, sur les ISO du 18 décembre. Celle de 21 h 09 correspond au code de `main` :
 
-| Test | Résultat |
-|---|---|
-| Live de Kit, noyau Debian (BIOS, UEFI, Secure Boot) | Réussi, 40 s environ, 1 031 à 1 048 Mo de RAM |
-| Installation en clair sans réseau, Secure Boot | Réussie, aucun service en échec, 1 130 Mo de RAM |
-| Icône du navigateur | Ouvre Firefox en live et hors ligne, puis Brave une fois installé (ISO de 19 h 32) |
-| Brave au retour du réseau | Installé seul par `gulos-navigateur.service`, à l'essai suivant, au plus 15 min après l'échec précédent (ISO de 19 h 32) |
-| Habillage | Menu GRUB, chargement, connexion et bureau conformes ; fond sans logo présent dans les réglages du bureau |
+| Test | Résultat | ISO |
+|---|---|---|
+| Live de Kit, noyau Debian (BIOS, UEFI, Secure Boot) | Réussi, 40 s environ, 694 à 711 Mo de RAM | 21 h 09 |
+| Installation en clair, en BIOS et en UEFI Secure Boot | Réussie, aucun service en échec, 717 à 737 Mo de RAM au repos (objectif : 700) | 21 h 09 |
+| Menu GRUB du système installé | Nom GulOS, icônes et fond noir au chargement ; conservés après une mise à jour de GRUB | 21 h 09 |
+| Mise à jour du noyau, de GRUB et de shim, retrait d'un noyau, retour au noyau précédent par le menu (BIOS et Secure Boot) | Réussis | 20 h 55 |
+| Démarrage quand le firmware a perdu son entrée, Secure Boot | Réussi par le chargeur de secours signé | 20 h 55 |
+| Habillage | Menu GRUB, chargement, connexion et bureau conformes ; fond sans logo présent dans les réglages du bureau | 19 h 54 |
+| Icône du navigateur | Ouvre Firefox en live et hors ligne, puis Brave une fois installé | 19 h 32 |
+| Brave au retour du réseau | Installé seul par `gulos-navigateur.service`, au plus 15 min après l'échec précédent | 19 h 32 |
 
 Sous QEMU sans KVM, sur des ISO antérieures :
 
@@ -37,13 +40,15 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 ## À faire, dans l'ordre
 
-1. Installer en BIOS, puis tester une mise à jour du noyau, de GRUB et de shim, et le retour au noyau précédent. `tests/vm.sh` ne démarre qu'en UEFI : lui ajouter un mode BIOS.
-2. Réduire la RAM (objectif 700 Mo). `blueman-applet` et `nm-applet` occupent environ 100 Mo chacun. Comprendre aussi pourquoi le live dépasse 1 Go, alors que les mesures sans KVM donnaient 710 à 735 Mo.
-3. Finir GRUB sur le système installé : il s'affiche « Debian GulOS GNU/Linux », les options avancées et le micrologiciel UEFI n'ont pas d'icône, et le fond de Debian apparaît pendant le chargement du noyau.
-4. Limiter `variations.brave.com`, que Brave contacte au premier lancement.
-5. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA.
+1. Limiter `variations.brave.com`, que Brave contacte au premier lancement.
+2. Refaire l'installation chiffrée (LUKS) : la pose du chargeur de démarrage a changé depuis le dernier essai.
+3. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
-Limite connue : sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
+Limites connues :
+
+- Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
+- « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
+- Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
 
 ## Décisions en attente
 
