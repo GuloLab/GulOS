@@ -79,6 +79,8 @@ for grub_dest in config/bootloaders/grub-pc/live-theme config/includes.chroot/bo
   if [[ -d $ed_brand/grub ]]; then
     cp -r "$ed_brand/grub/." "$grub_dest/"
   fi
+  # Le système installé utilise la classe « gulos » : même icône que l'édition.
+  cp "$grub_dest/icons/gulos-$edition.png" "$grub_dest/icons/gulos.png"
   cp "$root/branding/grub/theme/theme.txt.in" "$grub_dest/theme.txt"
   rm -f "$grub_dest/theme.txt.in"
 done
