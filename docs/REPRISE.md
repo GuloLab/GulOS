@@ -8,7 +8,7 @@
 2. Cloner le dépôt (privé, compte ShadowMazo).
 3. `tools/setup-build-env.sh`, puis `./build.sh kit`. L'ISO arrive dans `out/`. Les ISO ne sont pas dans le dépôt.
 4. `tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso` vérifie le live en BIOS, UEFI et Secure Boot.
-5. `tests/vm.sh` pilote une VM d'installation ; son mode d'emploi s'affiche sans argument. Toutes ses commandes ont été essayées, sauf `install` avec `luks`.
+5. `tests/vm.sh` pilote une VM d'installation ; son mode d'emploi s'affiche sans argument. Toutes ses commandes ont été essayées.
 
 - La construction se fait sur ext4, btrfs ou xfs, dans `/srv/gulos-work` par défaut, jamais sous `/mnt/c`.
 - Miroir plus rapide, pour la construction seulement : `GULOS_MIRROR=http://debian.proxad.net/debian/ ./build.sh kit`.
@@ -23,6 +23,7 @@ Sous QEMU avec KVM, sur les ISO du 18 décembre. Celle de 21 h 09 correspond au 
 |---|---|---|
 | Live de Kit, noyau Debian (BIOS, UEFI, Secure Boot) | Réussi, 40 s environ, 694 à 711 Mo de RAM | 21 h 09 |
 | Installation en clair, en BIOS et en UEFI Secure Boot | Réussie, aucun service en échec, 717 à 737 Mo de RAM au repos (objectif : 700) | 21 h 09 |
+| Installation chiffrée (LUKS2) sans réseau, en BIOS et en UEFI Secure Boot | Réussie, 718 à 783 Mo de RAM au repos ; clavier AZERTY au déverrouillage, mauvaise phrase refusée ; démarre aussi après régénération de l'initramfs et avec un firmware vierge | 21 h 09 |
 | Menu GRUB du système installé | Nom GulOS, icônes et fond noir au chargement ; conservés après une mise à jour de GRUB | 21 h 09 |
 | Mise à jour du noyau, de GRUB et de shim, retrait d'un noyau, retour au noyau précédent par le menu (BIOS et Secure Boot) | Réussis | 20 h 55 |
 | Démarrage quand le firmware a perdu son entrée, Secure Boot | Réussi par le chargeur de secours signé | 20 h 55 |
@@ -35,18 +36,17 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 | Test | Résultat |
 |---|---|
 | Installation en clair avec réseau, Secure Boot | Réussie, Brave installé et réglages de confidentialité appliqués |
-| Installation chiffrée (LUKS) | Réussie, avant l'ajout de Brave |
 | Noyau Ubuntu, live et installation en clair | Réussis, avant l'ajout de Brave |
 
 ## À faire, dans l'ordre
 
 1. Limiter `variations.brave.com`, que Brave contacte au premier lancement.
-2. Refaire l'installation chiffrée (LUKS) : la pose du chargeur de démarrage a changé depuis le dernier essai.
-3. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
+2. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
 Limites connues :
 
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
+- La demande de phrase secrète est en anglais et affiche l'identifiant technique du disque.
 - « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
 
