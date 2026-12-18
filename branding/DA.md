@@ -3,22 +3,24 @@
 ## 1. Manifeste visuel
 **GulOS** (*Gulo gulo*, le carcajou : petit, tenace, plus fort que sa taille) porte une identité visuelle **racée, unifiée et riche en couleurs**, entièrement propre à son univers nordique.
 
-- **Forme unique, 6 personnalités chromatiques** : les 6 éditions partagent exactement la même silhouette trois-quarts pure du Carcajou géométrique (zéro accessoire externe), tout en affirmant chacune une **palette franche** et un **traitement interne** propre à sa discipline.
-- **Fonds d'écran signature « Lames d'Obsidienne & Aurore Boréale »** : sculpture minérale mate anodisée en lames anguleuses et ruban lumineux d'aurore boréale soyeux (tiers gauche calme pour les icônes, point focal droit sous le Carcajou, 100 % original sans hexagones), déclinée sur les 6 éditions. Chaque wallpaper affiche simplement **GulOS** et le nom de l'édition (`Den`, `Frenzy`, `Hunter`, `Ghost`, `Kit`, `Master`).
+- **Grammaire géométrique commune, 7 postures et attitudes distinctes** : les 7 éditions partagent exactement le même style vectoriel plat facetté mat (arêtes franches, contour sombre `#0A0B0F`, bande faciale claire du *Gulo gulo*, zéro effet 3D mou ni halo néon), mais chacune adopte une **pose et une silhouette dédiées** incarnant son rôle.
+- **Fonds d'écran signature « Lames d'Obsidienne & Aurore Boréale »** : sculpture minérale mate anodisée en lames anguleuses et ruban lumineux d'aurore boréale soyeux (tiers gauche calme pour les icônes, point focal droit sous le Carcajou, 100 % original sans hexagones), déclinée sur les 7 éditions. Chaque wallpaper affiche simplement **GulOS** et le nom de l'édition (`Den`, `Frenzy`, `Hunter`, `Ghost`, `Kit`, `Master`, `Burrow`).
+- **Petites icônes** (menu GRUB, barre des tâches, installateur, connexion) : première tête de trois quarts de chaque édition (`raw/icones/`), car l'animal entier est illisible à 28 px.
 - **Expérience de démarrage GRUB2 (style Garuda)** : panneau sombre teinté semi-transparent 9-slice, grand emblème centré en tête, barre de sélection accentuée à liseré latéral `4 px`, icônes vectorielles `28×28` par classe (`--class`), barre de progression intégrée et bandeau raccourcis discret, compatible `800×600` à `4K`.
 
 ---
 
-## 2. Design System & Palettes des 6 éditions
+## 2. Design System & Palettes des 7 éditions
 
-| Édition | Usage | Palette franche | Barre progression | Traitement du Carcajou (forme 3/4 unifiée) |
+| Édition | Usage | Palette franche | Barre progression | Posture & Carcajou retenu |
 |---|---|---|---|---|
-| **Frenzy** | Jeu / Performance (KDE) | **Orange incandescent `#FF5A00`** · Pourpre nuit `#10060B` · Crème `#FFF4E8` | `#C94100` | Pelage pourpre nuit, lame dynamique orange incandescent le long du masque facial |
-| **Hunter** | Forensic / Pentest / OSINT (KDE) | **Cyan électrique `#00E5FF`** · Cobalt `#0E3B75` · Abyssal `#040C18` | `#008FA3` | Pelage bleu cobalt profond, micro-coupes de réticule/scan cyan sur la joue |
-| **Ghost** | Anonyme / Vie privée (GNOME) | **Violet améthyste `#8B5CF6`** · Indigo `#2E1065` · Nuit `#090514` | `#6333CC` | Pelage indigo/améthyste sombre, masque voilé aux fins liserés lavande, regard violet |
-| **Kit** | Minimaliste / Léger (Xfce) | **Vert émeraude `#10B981`** · Forêt `#064E3B` · Sarcelle `#2DD4BF` | `#0B825B` | Pelage forêt boréale/émeraude épuré, facettes minimales et accent sarcelle |
-| **Den** *(et Socle)* | Généraliste / Workstation (KDE) | **Or ambré `#F59E0B`** · Bleu royal `#1E3A5F` · Nuit `#070E1A` | `#B87206` | Pelage bleu royal noble, expression calme et fin liseré or ambré au col |
-| **Master** | Intégrale / Multi-profils | **Or impérial `#FACC15`** · Indigo cosmique `#1E1B4B` · Argent `#F8FAFC` | `#B58E09` | Pelage indigo cosmique, masque argenté, crête d'oreille et regard or impérial |
+| **Frenzy** | Jeu / Performance (KDE) | **Orange incandescent `#FF5A00`** · Pourpre nuit `#10060B` · Crème `#FFF4E8` | `#C94100` | *Bond prédateur* (Prop 5) : silhouette complète en saut d'attaque, gueule ouverte, crocs et pattes griffues orange/ambre |
+| **Hunter** | Forensic / Pentest / OSINT (KDE) | **Cyan électrique `#00E5FF`** · Cobalt `#0E3B75` · Abyssal `#040C18` | `#008FA3` | *Empreinte & griffes* (Prop 2) : posture basse de traque, patte avant griffue cyan au premier plan, micro-point radar `#FF4520` |
+| **Ghost** | Anonyme / Vie privée (GNOME) | **Violet améthyste `#8B5CF6`** · Indigo `#2E1065` · Nuit `#090514` | `#6333CC` | *Dissolution spectrale* (Prop 2) : silhouette furtive en mouvement dont l'arrière se fragmente en éclats triangulaires améthyste et magenta |
+| **Kit** | Minimaliste / Léger (Xfce) | **Vert émeraude `#10B981`** · Forêt `#064E3B` · Sarcelle `#2DD4BF` | `#0B825B` | *Bond léger* (Prop 4) : silhouette complète vive et épurée vers la droite, grandes facettes nettes forêt/sarcelle |
+| **Den** *(et Socle)* | Généraliste / Workstation (KDE) | **Or ambré `#F59E0B`** · Bleu royal `#1E3A5F` · Nuit `#070E1A` | `#B87206` | *Ancrage & patte* (Prop 2) : carcajou solide et calme, patte avant fermement posée, force tranquille bleu royal et or |
+| **Master** | Intégrale / Multi-profils | **Or impérial `#FACC15`** · Indigo cosmique `#1E1B4B` · Argent `#F8FAFC` | `#B58E09` | *Alpha complet* (Prop 5) : buste frontal souverain, patte griffue posée sur une crête d'obsidienne liserée d'or impérial |
+| **Burrow** | Serveur domestique / NAS (sans bureau) | **Cuivre terracotta `#D96B43`** · Ardoise `#1C242E` · Basalte `#0B0F14` | `#A84E2C` | *Veilleur nocturne* (Prop 5) : carcajou compact entier ancré sur ses deux pattes avant, regard et griffes cuivre |
 
 ---
 
@@ -33,12 +35,14 @@ Stockées directement à la racine du thème `branding/grub/theme/` (requis par 
 
 ---
 
-## 4. Prompts & Régénération
+## 4. Prompts, Planches & Régénération
 - Prompt maître : [MASTER_PROMPT.md](prompts/MASTER_PROMPT.md)
+- Prompt fonds d'écran : [WALLPAPER_PROMPT.md](prompts/WALLPAPER_PROMPT.md)
 - Fiches par édition :
   [Frenzy](prompts/frenzy.md) · [Hunter](prompts/hunter.md) · [Ghost](prompts/ghost.md) · [Kit](prompts/kit.md) · [Den](prompts/den.md) · [Master](prompts/master.md)
+- Planches de propositions et essais d'intégration : gardés hors du dépôt.
 
 ```bash
 python branding/scripts/generate_branding.py
 ```
-Les aperçus sont générés dans `branding/previews/`.
+Les aperçus finaux sont générés dans `branding/previews/` (`carcajou-variants.png`, `wallpapers-grid.png`, `grub-variants-grid.png`).
