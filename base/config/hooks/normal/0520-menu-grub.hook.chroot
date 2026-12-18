@@ -1,0 +1,8 @@
+#!/bin/sh
+# Icônes des options avancées et du micrologiciel dans le menu du système installé (voir grub-icones).
+set -e
+mkdir -p /usr/share/gulos/grub.d
+for f in 10_linux 30_uefi-firmware; do
+	dpkg-divert --local --rename --divert "/usr/share/gulos/grub.d/$f" --add "/etc/grub.d/$f"
+	ln -s /usr/lib/gulos/grub-icones "/etc/grub.d/$f"
+done

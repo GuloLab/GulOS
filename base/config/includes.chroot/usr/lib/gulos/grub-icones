@@ -1,0 +1,8 @@
+#!/bin/sh
+# Remplace /etc/grub.d/10_linux et 30_uefi-firmware : lance l'original de Debian, détourné par
+# dpkg-divert, et ajoute les classes dont le thème a besoin pour afficher une icône.
+set -e
+menu=$("/usr/share/gulos/grub.d/${0##*/}" "$@")
+printf '%s\n' "$menu" | sed \
+	-e "s/ \$menuentry_id_option 'gnulinux-advanced-/ --class tools&/" \
+	-e "s/ \$menuentry_id_option 'uefi-firmware'/ --class efi&/"
