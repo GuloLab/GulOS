@@ -29,9 +29,9 @@ x=/usr/share/backgrounds/xfce/xfce-x.svg
 if [ -e "$x" ]; then
 	dpkg-divert --local --rename --add "$x"
 	cp /usr/share/gulos/wallpaper.svg "$x"
-	# Les réglages du bureau listent ce dossier : le fond sans logo ni nom y apparaît à côté.
-	ln -s /usr/share/gulos/wallpaper-sans-logo.jpg /usr/share/backgrounds/xfce/gulos-sans-logo.jpg
 fi
+# Les réglages du bureau s'ouvrent sur ce dossier : le fond sans logo ni nom y apparaît à côté.
+ln -s /usr/share/gulos/wallpaper-sans-logo.jpg /usr/share/images/desktop-base/gulos-sans-logo.jpg
 
 # Écran de chargement : le thème « spinner » avec notre logo à la place de celui de Debian.
 t=/usr/share/plymouth/themes/gulos
@@ -48,13 +48,14 @@ plymouth-set-default-theme gulos
 # Polices GRUB2 : tente une régénération native si grub-mkfont et les TTF sont présents,
 # sinon conserve les .pf2 précompilées à la racine du thème (/boot/grub/themes/gulos).
 if command -v grub-mkfont >/dev/null 2>&1 && [ -d /boot/grub/themes/gulos ]; then
+	# -n ne donne que la famille : grub-mkfont y ajoute le style et la taille.
 	ttf_reg=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 	ttf_bold=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 	if [ -f "$ttf_reg" ] && [ -f "$ttf_bold" ]; then
-		grub-mkfont -s 14 -n "DejaVu Sans Regular 14" -o /boot/grub/themes/gulos/dejavu_sans_regular_14.pf2 "$ttf_reg" || true
-		grub-mkfont -s 16 -n "DejaVu Sans Regular 16" -o /boot/grub/themes/gulos/dejavu_sans_regular_16.pf2 "$ttf_reg" || true
-		grub-mkfont -s 16 -n "DejaVu Sans Bold 16" -o /boot/grub/themes/gulos/dejavu_sans_bold_16.pf2 "$ttf_bold" || true
-		grub-mkfont -s 24 -n "DejaVu Sans Bold 24" -o /boot/grub/themes/gulos/dejavu_sans_bold_24.pf2 "$ttf_bold" || true
+		grub-mkfont -s 14 -n "DejaVu Sans" -o /boot/grub/themes/gulos/dejavu_sans_regular_14.pf2 "$ttf_reg" || true
+		grub-mkfont -s 16 -n "DejaVu Sans" -o /boot/grub/themes/gulos/dejavu_sans_regular_16.pf2 "$ttf_reg" || true
+		grub-mkfont -s 16 -n "DejaVu Sans" -o /boot/grub/themes/gulos/dejavu_sans_bold_16.pf2 "$ttf_bold" || true
+		grub-mkfont -s 24 -n "DejaVu Sans" -o /boot/grub/themes/gulos/dejavu_sans_bold_24.pf2 "$ttf_bold" || true
 	fi
 fi
 
