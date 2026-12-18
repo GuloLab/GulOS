@@ -638,7 +638,9 @@ def generate_9slice_theme_assets(out_dir: Path, cfg: dict, include_shared: bool 
     md.line([(12, 1), (mw - 13, 1)], fill=(255, 255, 255, 28), width=1)
     save_9slice(menu, out_dir, "menu", mb)
 
-    sw, sh, sb = 96, 44, 14
+    # Trois tranches seulement, à la hauteur exacte d'une ligne (item_height dans theme.txt.in) :
+    # GRUB ajoute les bords haut et bas au cadre, qui déborderait sur la ligne suivante.
+    sw, sh, sb = 96, 42, 14
     sel = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
     sd = ImageDraw.Draw(sel)
     bg_sel = (
@@ -658,7 +660,8 @@ def generate_9slice_theme_assets(out_dir: Path, cfg: dict, include_shared: bool 
     ad = ImageDraw.Draw(accent_bar)
     ad.rounded_rectangle([2, 4, 6, sh - 5], radius=2, fill=acc + (255,))
     sel.alpha_composite(accent_bar)
-    save_9slice(sel, out_dir, "select", sb)
+    for part, x0, x1 in (("w", 0, sb), ("c", sb, sw - sb), ("e", sw - sb, sw)):
+        sel.crop((x0, 0, x1, sh)).save(out_dir / f"select_{part}.png", optimize=True)
 
     pw, ph, pb = 64, 20, 6
     prog = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
@@ -889,20 +892,22 @@ def verify_pff2(path: Path, expected_name: str, expected_count: int) -> None:
 # ---------------------------------------------------------------------------
 def draw_9slice(canvas: Image.Image, src_dir: Path, prefix: str, x: int, y: int, w: int, h: int) -> None:
     parts = {p: Image.open(src_dir / f"{prefix}_{p}.png").convert("RGBA")
-             for p in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se")}
-    bw, bh = parts["nw"].size
+             for p in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se")
+             if (src_dir / f"{prefix}_{p}.png").exists()}
+    bw, bh = parts["w"].width, parts["n"].height if "n" in parts else 0
     iw = max(1, w - 2 * bw)
     ih = max(1, h - 2 * bh)
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    layer.paste(parts["nw"], (0, 0))
-    layer.paste(parts["n"].resize((iw, bh), Image.Resampling.BILINEAR), (bw, 0))
-    layer.paste(parts["ne"], (bw + iw, 0))
+    if bh:
+        layer.paste(parts["nw"], (0, 0))
+        layer.paste(parts["n"].resize((iw, bh), Image.Resampling.BILINEAR), (bw, 0))
+        layer.paste(parts["ne"], (bw + iw, 0))
+        layer.paste(parts["sw"], (0, bh + ih))
+        layer.paste(parts["s"].resize((iw, bh), Image.Resampling.BILINEAR), (bw, bh + ih))
+        layer.paste(parts["se"], (bw + iw, bh + ih))
     layer.paste(parts["w"].resize((bw, ih), Image.Resampling.BILINEAR), (0, bh))
     layer.paste(parts["c"].resize((iw, ih), Image.Resampling.BILINEAR), (bw, bh))
     layer.paste(parts["e"].resize((bw, ih), Image.Resampling.BILINEAR), (bw + iw, bh))
-    layer.paste(parts["sw"], (0, bh + ih))
-    layer.paste(parts["s"].resize((iw, bh), Image.Resampling.BILINEAR), (bw, bh + ih))
-    layer.paste(parts["se"], (bw + iw, bh + ih))
     canvas.alpha_composite(layer, (x, y))
 
 
