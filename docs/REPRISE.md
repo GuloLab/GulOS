@@ -40,11 +40,11 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 ## À faire, dans l'ordre
 
-1. Limiter `variations.brave.com`, que Brave contacte au premier lancement.
-2. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
+1. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
 Limites connues :
 
+- Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
 - La demande de phrase secrète est en anglais et affiche l'identifiant technique du disque.
 - « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
