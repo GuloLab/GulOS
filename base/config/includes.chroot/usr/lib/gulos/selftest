@@ -12,6 +12,7 @@ opt() { grep -E "^$1=" "$cfg" || echo "$1=absent"; }
   echo "firmware=$([ -d /sys/firmware/efi ] && echo uefi || echo bios)"
   echo "secureboot=$(mokutil --sb-state 2>&1 | head -1)"
   echo "kernel=$(uname -r)"
+  echo "kernel_complet=$([ -e "/usr/lib/modules/$(uname -r)/vmlinuz" ] && echo oui || echo non)"
   opt CONFIG_NTSYNC; opt CONFIG_SCHED_CLASS_EXT
   echo "session=$(pgrep -x xfce4-panel >/dev/null && echo oui || echo non)"
   echo "admin=$(id -nG 1000 | grep -qw sudo && echo oui || echo non)"

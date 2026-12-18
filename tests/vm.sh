@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# VM de test pour l'installation (UEFI, Secure Boot, disque virtuel de 40 Go), à lancer en root.
-#   tests/vm.sh install <nom> <iso> [luks] [hors]   efface la VM <nom>, démarre l'ISO, déroule l'installateur
+# VM de test pour l'installation (UEFI et Secure Boot, ou BIOS ; disque virtuel de 40 Go), à lancer en root.
+#   tests/vm.sh install <nom> <iso> [luks] [hors] [bios]  efface la VM <nom>, démarre l'ISO, déroule l'installateur
 #   tests/vm.sh fin <nom>                           attend l'étape « Terminer » de l'installateur
 #   tests/vm.sh start <nom> [iso] [hors]            démarre sur le disque, ou sur l'ISO ; hors = câble débranché
 #   tests/vm.sh login <nom>                         ouvre la session test et affiche le rapport de gulos-selftest
 #   tests/vm.sh act <nom> <action...>               c:x,y clic, D:x,y double-clic, k:touche, t:texte, s:secondes
 #   tests/vm.sh net <nom> on|off                    branche ou débranche le câble réseau
 #   tests/vm.sh stop <nom>
+# « bios » se choisit à l'installation et vaut ensuite pour toute la vie de la VM.
 # « install » crée le compte test / testgulos ; avec luks, il s'arrête à la page de chiffrement.
 # Écran : <dossier de la VM>/s.png ; trafic : net-*.pcap. Positions calées sur un écran de 1280x800.
 set -uo pipefail
 cmd=${1:-} n=${2:-}
-[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 64; }
+[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 64; }
 shift 2
 d=${GULOS_WORK:-/srv/gulos-work}/vm-$n; mkdir -p "$d"
 
@@ -50,18 +51,21 @@ act() {
   done
 }
 
-start() { # [iso] [hors]
-  local iso='' cable=on a accel=(-accel tcg,thread=multi -cpu max) usb=()
-  for a in "$@"; do if [[ $a == hors ]]; then cable=off; else iso=$a; fi; done
+start() { # [iso] [hors] [bios]
+  local iso='' cable=on a fw=() accel=(-accel tcg,thread=multi -cpu max) usb=()
+  for a in "$@"; do case $a in hors) cable=off ;; bios) touch "$d/bios" ;; *) iso=$a ;; esac; done
   [[ ! -w /dev/kvm ]] || accel=(-enable-kvm -cpu host)
   [[ -z $iso ]] || usb=(-drive "if=none,id=usb,format=raw,snapshot=on,file=$iso" -device usb-storage,drive=usb,bootindex=1)
   [[ -f $d/disk.qcow2 ]] || qemu-img create -q -f qcow2 "$d/disk.qcow2" 40G
-  [[ -f $d/vars ]] || cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$d/vars"
+  if [[ ! -f $d/bios ]]; then
+    [[ -f $d/vars ]] || cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$d/vars"
+    fw=(-global driver=cfi.pflash01,property=secure,value=on
+      -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+      -drive "if=pflash,format=raw,file=$d/vars")
+  fi
   rm -f "$d/serial.log"
   setsid qemu-system-x86_64 "${accel[@]}" -machine q35,smm=on -smp 8 -m 6144 \
-    -global driver=cfi.pflash01,property=secure,value=on \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
-    -drive "if=pflash,format=raw,file=$d/vars" -device qemu-xhci -device usb-tablet "${usb[@]}" \
+    "${fw[@]}" -device qemu-xhci -device usb-tablet "${usb[@]}" \
     -drive "if=none,id=hd,format=qcow2,file=$d/disk.qcow2" -device virtio-blk-pci,drive=hd,bootindex=2 \
     -vga std -display none -nic user,id=n0,model=virtio-net-pci \
     -object "filter-dump,id=f0,netdev=n0,file=$d/net-$(date +%H%M%S).pcap" \
@@ -85,10 +89,10 @@ case $cmd in
   login) # attendre d'abord que l'écran de connexion soit affiché (act <nom> s:0, puis s.png)
     act c:689,406 s:1 t:testgulos s:1 k:ret; report 90; shot ;;
   install)
-    iso=${1:?iso manquante}; shift; luks=0 cable=()
-    for a in "$@"; do case $a in luks) luks=1 ;; hors) cable=(hors) ;; esac; done
-    rm -f "$d/disk.qcow2" "$d/vars"
-    start "$iso" "${cable[@]}"; report 700 | grep -E '^(os|failed)='; sleep 15
+    iso=${1:?iso manquante}; shift; luks=0 opts=()
+    for a in "$@"; do case $a in luks) luks=1 ;; hors|bios) opts+=("$a") ;; esac; done
+    rm -f "$d/disk.qcow2" "$d/vars" "$d/bios"
+    start "$iso" "${opts[@]}"; report 700 | grep -E '^(os|failed)='; sleep 15
     act D:60,370 s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
     if ((luks)); then act c:338,505 s:3; shot; exit; fi
     act c:1011,691 s:8 c:430,161 t:test s:2 c:430,341 t:testgulos c:637,341 t:testgulos s:3
