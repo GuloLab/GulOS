@@ -1,0 +1,9 @@
+#!/bin/sh
+# L'icône Bluetooth (environ 60 Mo avec son service) ne démarre que si un adaptateur est présent ou branché
+# plus tard. Le bureau attend l'événement du noyau, sans interroger le matériel en boucle.
+set -e
+f=/etc/xdg/autostart/blueman.desktop
+dpkg-divert --local --rename --divert /usr/share/gulos/blueman.desktop.origine --add "$f"
+sed 's|^Exec=.*|Exec=sh -c "udevadm wait /sys/class/bluetooth/hci0 \&\& exec blueman-applet"|' \
+	/usr/share/gulos/blueman.desktop.origine > "$f"
+grep -q '^Exec=sh -c "udevadm wait' "$f"
