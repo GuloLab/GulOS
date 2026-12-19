@@ -859,9 +859,88 @@ def grade_emblem_to_backdrop(logo_rgba: Image.Image, bg_patch_rgb: np.ndarray,
     return Image.fromarray(out, "RGBA")
 
 
+# Position fixe identique sur toutes les éditions (alignement pixel-exact en diaporama)
+INTEGRATED_WORDMARK_POS = {"cx": 1320, "ty": 520, "rule_w": 460}
+
+
 def compose_wallpaper(edition: str, logo_rgba: Image.Image) -> tuple[Image.Image, Image.Image, Image.Image]:
-    """Option D (Sol architectural lumineux) + 5 passes VFX anti-autocollant."""
+    """Fond CGI intégré (wp-integrated-<ed>.jpg) ou fallback Option D + 5 passes VFX."""
     cfg = EDITIONS[edition]
+    bg_key = "den" if edition == "base" else edition
+    integrated_path = RAW_DIR / f"wp-integrated-{bg_key}.jpg"
+
+    if integrated_path.exists():
+        wp = ImageOps.fit(
+            Image.open(integrated_path).convert("RGB"),
+            (1920, 1080),
+            Image.Resampling.LANCZOS,
+        ).convert("RGBA")
+        pos = INTEGRATED_WORDMARK_POS
+        cx, ty, rule_w = pos["cx"], pos["ty"], pos["rule_w"]
+
+        c_bg = hex_rgb(cfg["bg_base"])
+        c_acc = hex_rgb(cfg["accent"])
+        c_rim = hex_rgb(cfg["rim_tint"])
+        c_os = tuple(round(0.58 * r + 0.42 * a) for r, a in zip(c_rim, c_acc))
+        c_ed = tuple(round(0.45 * r + 0.55 * a) for r, a in zip(c_rim, c_acc))
+
+        f_bold = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 104)
+        f_ed = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 30)
+
+        overlay = Image.new("RGBA", wp.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+
+        txt_left, txt_right = "Gul", "OS"
+        w_left = draw.textlength(txt_left, font=f_bold)
+        w_right = draw.textlength(txt_right, font=f_bold)
+        tx = cx - (w_left + w_right) / 2.0
+
+        # Ombre portée douce sous le wordmark
+        t_sh = Image.new("RGBA", wp.size, (0, 0, 0, 0))
+        ImageDraw.Draw(t_sh).text((tx, ty + 4), txt_left + txt_right, font=f_bold, fill=c_bg + (215,))
+        wp.alpha_composite(t_sh.filter(ImageFilter.GaussianBlur(9)))
+
+        draw.text((tx, ty), txt_left, font=f_bold, fill=(248, 250, 252, 255))
+        draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=c_os + (255,))
+
+        # Filet bicolore lumineux AU-DESSUS de GulOS (sous le logo / ligne d'émergence)
+        line_y = ty - 28  # 492
+        rx0 = cx - rule_w // 2
+        rx1 = cx + rule_w // 2
+        gl = Image.new("RGBA", wp.size, (0, 0, 0, 0))
+        ImageDraw.Draw(gl).rectangle([rx0 + 20, line_y - 2, rx1 - 20, line_y + 5], fill=c_acc + (125,))
+        wp.alpha_composite(gl.filter(ImageFilter.GaussianBlur(10)))
+
+        for x in range(rx0, rx1):
+            t = (x - rx0) / max(1, (rx1 - rx0 - 1))
+            edge_fade = float(np.clip(min(t / 0.14, (1.0 - t) / 0.14), 0.0, 1.0))
+            if t < 0.28:
+                draw.rectangle([x, line_y, x, line_y + 2], fill=c_acc + (int(248 * edge_fade),))
+            else:
+                draw.rectangle([x, line_y + 1, x, line_y + 2], fill=c_rim + (int(200 * edge_fade),))
+
+        if cfg["tagline"]:
+            ed_txt = cfg["tagline"].upper()
+            sub_y = ty + 122  # 642
+            tracking = 11.0
+            chars = list(ed_txt)
+            widths = [draw.textlength(c, font=f_ed) for c in chars]
+            ed_total_w = sum(widths) + tracking * max(0, len(chars) - 1)
+            cur_x = cx - ed_total_w / 2.0
+            e_sh = Image.new("RGBA", wp.size, (0, 0, 0, 0))
+            e_sh_draw = ImageDraw.Draw(e_sh)
+            for idx, ch in enumerate(chars):
+                e_sh_draw.text((cur_x, sub_y + 2), ch, font=f_ed, fill=c_bg + (205,))
+                draw.text((cur_x, sub_y), ch, font=f_ed, fill=c_ed + (252,))
+                cur_x += widths[idx] + tracking
+            wp.alpha_composite(e_sh.filter(ImageFilter.GaussianBlur(4)))
+
+        wp.alpha_composite(overlay)
+
+        grub_1080 = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.45, hero_dim=False)
+        grub_800 = load_edition_backdrop(edition, 800, 600, cfg=cfg, center_dim=0.45, hero_dim=False)
+        return wp.convert("RGB"), grub_1080, grub_800
+
     pcfg = POSTURE_CFG[edition]
     base_field = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.0, hero_dim=False)
     wp = base_field.convert("RGBA")
@@ -1449,6 +1528,39 @@ def build_contact_sheets() -> None:
             sd.rounded_rectangle([px, y0 + 352, px + 18, y0 + 366], radius=3, fill=hex_rgb(col_hex))
             sd.text((px + 26, y0 + 351), sub_txt, font=f_hex, fill=hex_rgb("#B6C0D0"))
     sheet.save(PREVIEWS_DIR / "carcajou-variants.png", optimize=True)
+
+    # Planche complète des 7 icônes de têtes avec rappel miniature du logo entier correspondant
+    isheet = Image.new("RGB", (sheet_w, sheet_h), hex_rgb("#07080D"))
+    isd = ImageDraw.Draw(isheet)
+    for row_idx, (start, count) in enumerate(row_layouts):
+        row_w = count * cw
+        x_offset = (sheet_w - row_w) // 2
+        y0 = 35 + row_idx * ch
+        for c, ed in enumerate(order[start:start + count]):
+            x0 = x_offset + c * cw
+            col_hex = EDITIONS[ed]["accent"]
+            card_bg = hex_rgb(EDITIONS[ed]["bg_base"])
+            card_bg = (min(255, card_bg[0] + 10), min(255, card_bg[1] + 10), min(255, card_bg[2] + 12))
+            isd.rounded_rectangle([x0 + 10, y0 + 10, x0 + cw - 10, y0 + ch - 10],
+                                  radius=16, fill=card_bg, outline=hex_rgb(EDITIONS[ed]["bg_high"]), width=2)
+            icon_im = Image.open(EDITIONS_DIR / ed / "icon.png").convert("RGBA").resize((252, 252), Image.Resampling.LANCZOS)
+            isheet.paste(icon_im, (x0 + (cw - 252) // 2, y0 + 34), icon_im)
+            # Mini-aperçu du nouveau logo entier en haut à droite pour comparer les couleurs
+            rx, ry, rsz = x0 + cw - 86, y0 + 22, 64
+            isd.rounded_rectangle([rx - 4, ry - 4, rx + rsz + 4, ry + rsz + 4],
+                                  radius=10, fill=hex_rgb("#07080D"), outline=hex_rgb(EDITIONS[ed]["bg_high"]), width=1)
+            ref_logo = Image.open(EDITIONS_DIR / ed / "logo.png").convert("RGBA")
+            ref_logo.thumbnail((rsz, rsz), Image.Resampling.LANCZOS)
+            isheet.paste(ref_logo, (rx + (rsz - ref_logo.width) // 2, ry + (rsz - ref_logo.height) // 2), ref_logo)
+            t_main, t_tone = titles[ed]
+            tw = isd.textlength(t_main, font=f_lbl)
+            isd.text((x0 + cw / 2 - tw / 2, y0 + 318), t_main, font=f_lbl, fill=hex_rgb("#F8FAFC"))
+            sub_txt = f"{t_tone} · {col_hex}"
+            hw = isd.textlength(sub_txt, font=f_hex)
+            px = x0 + cw / 2 - (18 + 8 + hw) / 2
+            isd.rounded_rectangle([px, y0 + 352, px + 18, y0 + 366], radius=3, fill=hex_rgb(col_hex))
+            isd.text((px + 26, y0 + 351), sub_txt, font=f_hex, fill=hex_rgb("#B6C0D0"))
+    isheet.save(PREVIEWS_DIR / "icones-variants.png", optimize=True)
 
     tw_wp, th_wp = 520, 293
     gap = 12
