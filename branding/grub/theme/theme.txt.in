@@ -13,45 +13,21 @@ terminal-top: "12%"
 terminal-width: "84%"
 terminal-height: "76%"
 
-# Emblème Carcajou centré en tête
+# Emblème et nom de l'édition dans une seule image : sous Secure Boot, GRUB ignore les polices du thème.
 + image {
-  left = 50%-56
-  top = 6%
-  width = 112
-  height = 112
+  left = 50%-240
+  top = 3%
+  width = 480
+  height = 290
   file = "logo.png"
-}
-
-# Titre GulOS
-+ label {
-  left = 0
-  top = 6%+120
-  width = 100%
-  height = 30
-  align = "center"
-  text = "GulOS"
-  color = "#F4F5F7"
-  font = "DejaVu Sans Bold 24"
-}
-
-# Nom de l'édition (DEN, FRENZY, HUNTER, GHOST, KIT, MASTER)
-+ label {
-  left = 0
-  top = 6%+152
-  width = 100%
-  height = 20
-  align = "center"
-  text = "@GULOS_TAGLINE@"
-  color = "#D8E0EC"
-  font = "DejaVu Sans Bold 16"
 }
 
 # Panneau principal des entrées de démarrage (9-slice semi-transparent + barre d'accent gauche)
 + boot_menu {
   left = 18%
   width = 64%
-  top = 35%
-  height = 45%
+  top = 3%+306
+  height = 79%-306
   menu_pixmap_style = "menu_*.png"
   selected_item_pixmap_style = "select_*.png"
   item_font = "DejaVu Sans Regular 16"

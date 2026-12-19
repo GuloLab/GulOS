@@ -118,6 +118,7 @@ else
 fi
 cp config/bootloaders/grub-pc/splash.png "$share/grub.png"
 cp "$ed_brand/icon.png" "$share/icone.png"
+cp "$root/packages/catalogue.yaml" "$share/"
 cp "$share/logo.png" "$share/icone.png" config/includes.chroot/etc/calamares/branding/gulos/
 
 echo "Construction de $NAME $version ; journal : $work/build.log"

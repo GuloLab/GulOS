@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 19 décembre 2026, phase 1 (base et édition Kit), avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 19 décembre 2026 : phase 1 (base et édition Kit) et début de la phase 2 (Den), avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -39,6 +39,18 @@ Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Les ISO de 12 h et 12 h 
 | Icône du navigateur | Ouvre Firefox en live et hors ligne, puis Brave une fois installé | 19 h 32 |
 | Brave au retour du réseau | Installé seul par `gulos-navigateur.service`, au plus 15 min après l'échec précédent | 19 h 32 |
 
+Nouvelles listes de paquets de Kit et Den ([prompts/06-paquets.md](prompts/06-paquets.md)), nouvelles planches et `gulo setup`, ISO de 20 h 34 et 21 h 07 (la seconde ajoute seulement l'ouverture des photos HEIC sous Kit) :
+
+| Test | Résultat |
+|---|---|
+| Live de Kit, Den et Ghost (BIOS, UEFI, Secure Boot) | Réussi, aucun service en échec ; 697 à 728, 1 268 à 1 288 et 1 042 à 1 116 Mo de RAM |
+| Installation des trois éditions sous Secure Boot, en ligne | Réussie, aucun service en échec ; Kit 783 Mo de RAM à l'ouverture de session (objectif : 700), Den 1 323, Ghost 1 007 |
+| PDF, photo HEIC, vidéo H.265, émojis, système exFAT | Réussis sur les trois éditions, sans `gstreamer1.0-plugins-bad` |
+| Lecteur d'écran | Orca parle en français sur les trois bureaux (son enregistré dans la VM) ; la lecture d'une fenêtre n'a pas été essayée |
+| Evince et Disques aux couleurs de GulOS | Réussi ; il manquait au thème la variante `gtk-dark.css` que cherche libhandy |
+| `gulo setup` | Essayé dans Den : Kup, Timekpr et Signal installés ; fenêtre vue aussi sous Kit |
+| Logo et nom agrandis dans GRUB, icône de l'édition comme image de compte | Vus sur les trois éditions installées |
+
 Sous QEMU sans KVM, sur des ISO antérieures :
 
 | Test | Résultat |
@@ -48,7 +60,9 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 ## À faire, dans l'ordre
 
-1. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
+1. Frenzy : `gulo-bench` et les mesures de référence de Debian sans réglage, avant toute optimisation ([prompts/20-frenzy.md](prompts/20-frenzy.md)).
+2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
+3. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth, empreinte, Thunderbolt, scanner. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
 Limites connues :
 
@@ -61,7 +75,10 @@ Limites connues :
 - « Toggle log » (installateur) et « Open Terminal Here » (Thunar) restent en anglais.
 - `tests/vm.sh install` et `login` ne connaissent que l'écran de Xfce : sous Plasma et GNOME, cliquer avec `act`.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
-- `gulo profile`, `gulo setup` et l'interface graphique de `gulo` ne sont pas écrits. Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
+- `fwupd` ne cherche rien de lui-même (crochet `0540-firmwares`) : la recherche se lance depuis la logithèque de Den ou par `fwupdmgr refresh`. Aucune mise à jour de micrologiciel n'a été essayée.
+- Haruna (Den) a affiché un quadrillage noir sur une vidéo, en VM sans carte graphique : à revoir sur du matériel réel.
+- Archives RAR : aucune solution retenue. Den n'a pas de clavier visuel.
+- `gulo profile` et l'interface graphique de `gulo` ne sont pas écrits. Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
 
 ## Décisions en attente
 

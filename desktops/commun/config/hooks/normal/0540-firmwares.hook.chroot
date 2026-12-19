@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+# Pas de contact réseau en arrière-plan : la recherche se lance depuis la logithèque ou « fwupdmgr refresh ».
+systemctl disable fwupd-refresh.timer

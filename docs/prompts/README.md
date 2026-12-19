@@ -6,6 +6,7 @@ prompt d'édition. Une session par édition.
 | Prompt | Édition | Phase |
 |---|---|---|
 | [05-themes-bureaux.md](05-themes-bureaux.md) | Toutes : couleurs, clair et sombre, bureaux | 1, en cours |
+| [06-paquets.md](06-paquets.md) | Toutes : paquets de base, interface de Burrow | 1, Kit et Den faits |
 | [40-kit.md](40-kit.md) | Kit, minimaliste | 1, en cours |
 | [50-den.md](50-den.md) | Den, généraliste | 2 |
 | [20-frenzy.md](20-frenzy.md) | Frenzy, jeu | 3 |

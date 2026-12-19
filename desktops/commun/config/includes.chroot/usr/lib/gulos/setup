@@ -1,0 +1,313 @@
+#!/usr/bin/python3
+"""gulo setup : choix des applications, depuis /usr/share/gulos/catalogue.yaml.
+
+gulo setup             ouvre la fenêtre
+gulo setup --liste     affiche le catalogue
+gulo setup <id>...     installe ces applications, sans fenêtre
+--bienvenue            premier lancement : une seule fois par compte administrateur
+--verifier             contrôle le catalogue ; lancé à la construction de l'ISO
+"""
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+CATALOGUE = "/usr/share/gulos/catalogue.yaml"
+ICONE = "/usr/share/gulos/icone.png"
+FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=300"]
+CHAMPS = {"id", "nom", "usage", "source", "taille", "licence", "donnees"}
+
+langue = next((os.environ[v] for v in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(v)), "fr")
+FR = langue.startswith("fr")
+BUREAU = "kde" if os.path.exists("/usr/bin/plasmashell") else "gtk"
+
+
+def t(fr, en):
+    return fr if FR else en
+
+
+def texte(v):
+    return v["fr" if FR else "en"] if isinstance(v, dict) else str(v)
+
+
+def paquets(app, bureau=BUREAU):
+    return app.get("paquets", []) + app.get("paquets_" + bureau, [])
+
+
+def lire(edition=None):
+    """Packs de cette édition, réduits aux applications prévues pour le bureau en place."""
+    packs = yaml.safe_load(Path(CATALOGUE).read_text(encoding="utf-8"))["packs"]
+    for p in packs:
+        p["applications"] = [a for a in p["applications"] if edition is None or paquets(a)]
+    return [p for p in packs if p["applications"] and (edition is None or edition in p["editions"])]
+
+
+def edition():
+    for ligne in Path("/etc/os-release").read_text(encoding="utf-8").splitlines():
+        if ligne.startswith("VARIANT_ID="):
+            return ligne.split("=", 1)[1].strip('"')
+    return ""
+
+
+def installees():
+    def sortie(*cmd):
+        return subprocess.run(cmd, capture_output=True, text=True).stdout.splitlines()
+    debian = {l[3:] for l in sortie("dpkg-query", "-W", "-f", "${db:Status-Abbrev}${Package}\n") if l.startswith("ii ")}
+    return debian | set(sortie("flatpak", "list", "--app", "--columns=application"))
+
+
+def details(app):
+    source = {"debian": "Debian", "flathub": "Flathub"}[app["source"]]
+    return (f"{source} · {app['taille']} {t('Mo', 'MB')} · {texte(app['licence'])} · "
+            f"{t('données envoyées : ', 'data sent: ')}{texte(app['donnees'])}")
+
+
+def installer(ids, apps):
+    """Partie administrateur. Un échec n'empêche pas d'installer le reste."""
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", "--", "/usr/bin/gulo", "setup", *ids])
+    choix = [apps[i] for i in ids]
+    env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
+    rates = []
+
+    def lancer(*cmd):
+        print("$", " ".join(cmd), flush=True)
+        return subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL).returncode == 0
+
+    debian = [a for a in choix if a["source"] == "debian"]
+    if debian:
+        lancer("apt-get", "update")
+        # En une fois : un seul instantané, donc un seul retour arrière. En cas d'échec, une par une.
+        if not lancer(*APT, "install", *[p for a in debian for p in paquets(a)]):
+            rates += [a for a in debian if not lancer(*APT, "install", *paquets(a))]
+    flathub = [a for a in choix if a["source"] == "flathub"]
+    if flathub:
+        lancer("flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB)
+        for a in flathub:
+            cmd = ("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", *paquets(a))
+            # Second essai : après une coupure, flatpak reprend là où il s'était arrêté.
+            if not (lancer(*cmd) or lancer(*cmd)):
+                rates.append(a)
+    if rates:
+        print(t("Non installé : ", "Not installed: ") + ", ".join(texte(a["nom"]) for a in rates))
+        return 1
+    print(t("Tout est installé.", "Everything is installed."))
+    return 0
+
+
+def verifier():
+    fautes, vus = [], set()
+    for pack in lire():
+        for a in pack["applications"]:
+            fautes += [f"{a.get('id')} : champ {c} absent" for c in sorted(CHAMPS - a.keys())]
+            if a["id"] in vus:
+                fautes.append(f"{a['id']} : identifiant en double")
+            vus.add(a["id"])
+            listes = [p for p in (paquets(a, "kde"), paquets(a, "gtk")) if p]
+            if not listes:
+                fautes.append(f"{a['id']} : aucun paquet")
+            for liste in listes if a["source"] == "debian" else []:
+                r = subprocess.run(["apt-get", "-s", "--no-install-recommends", "install", *liste],
+                                   capture_output=True, text=True)
+                if r.returncode:
+                    fautes.append(f"{a['id']} : {r.stderr.strip()}")
+    print("\n".join(fautes) or f"Catalogue : {len(vus)} applications, aucune faute.")
+    return 1 if fautes else 0
+
+
+def fenetre(packs, accueil):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gio, GLib, Gtk, Pango
+
+    GLib.set_prgname("gulos-setup")  # relie la fenêtre à son icône sous Wayland
+    win = Gtk.Window(title=t("Bienvenue dans GulOS", "Welcome to GulOS") if accueil
+                     else t("Choix des applications", "Choose applications"))
+    win.set_default_size(760, 640)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    if os.path.exists(ICONE):
+        win.set_icon_from_file(ICONE)
+    win.connect("destroy", Gtk.main_quit)
+    pages = Gtk.Stack()
+    win.add(pages)
+
+    def etiquette(txt, attenue=False, taille=1.0, gras=False):
+        e = Gtk.Label(label=txt, xalign=0, wrap=True)
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_scale_new(taille))
+        if gras:
+            attrs.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
+        e.set_attributes(attrs)
+        if attenue:
+            e.get_style_context().add_class("dim-label")
+        return e
+
+    def boite(vertical=True, espace=6, marge=0):
+        sens = Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL
+        return Gtk.Box(orientation=sens, spacing=espace, margin=marge)
+
+    # Choix
+    page = boite(espace=12, marge=18)
+    page.pack_start(etiquette(t("Que veux-tu ajouter ?", "What do you want to add?"), taille=1.5, gras=True), False, False, 0)
+    page.pack_start(etiquette(t(
+        "Rien n'est obligatoire. Tu peux revenir ici quand tu veux : « Choix des applications » dans le menu. "
+        "La logithèque retire ce qui ne te sert plus.",
+        "Nothing is required. You can come back at any time: \"Choose applications\" in the menu. "
+        "The software centre removes what you no longer need.")), False, False, 0)
+    liste = boite(espace=18, marge=6)
+    defile = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    defile.add(liste)
+    page.pack_start(defile, True, True, 0)
+    bas = boite(False, 12)
+    etat = etiquette("", attenue=True)
+    plus_tard = Gtk.Button(label=t("Plus tard", "Later"))
+    plus_tard.connect("clicked", lambda *_: win.destroy())
+    ok = Gtk.Button(label=t("Installer", "Install"))
+    ok.get_style_context().add_class("suggested-action")
+    bas.pack_start(etat, True, True, 0)
+    bas.pack_end(ok, False, False, 0)
+    bas.pack_end(plus_tard, False, False, 0)
+    page.pack_end(bas, False, False, 0)
+    pages.add_named(page, "choix")
+
+    reseau = Gio.NetworkMonitor.get_default()
+    cases = []
+    deja = installees()
+
+    def choisies():
+        return [a for c, a in cases if c.get_active() and c.get_sensitive()]
+
+    def compter(*_):
+        total = sum(a["taille"] for a in choisies())
+        ok.set_sensitive(bool(total) and reseau.get_network_available())
+        if not reseau.get_network_available():
+            etat.set_text(t("Pas de réseau : connecte-toi, puis choisis.", "No network: connect first, then choose."))
+        else:
+            etat.set_text(t(f"{total} Mo à télécharger", f"{total} MB to download") if total else "")
+
+    for pack in packs:
+        groupe = boite()
+        tete = boite(False, 12)
+        tete.pack_start(etiquette(texte(pack["nom"]), taille=1.2, gras=True), True, True, 0)
+        tout = Gtk.CheckButton(label=t("Tout le pack", "Whole pack"))
+        tout.get_accessible().set_name(f"{texte(pack['nom'])} : {t('tout le pack', 'whole pack')}")
+        tete.pack_end(tout, False, False, 0)
+        groupe.pack_start(tete, False, False, 0)
+        du_pack = []
+        for a in pack["applications"]:
+            case = Gtk.CheckButton()
+            lignes = boite(espace=0)
+            nom = texte(a["nom"])
+            present = paquets(a)[0] in deja
+            lignes.pack_start(etiquette(nom + (t(" (installé)", " (installed)") if present else ""), gras=True), False, False, 0)
+            lignes.pack_start(etiquette(texte(a["usage"])), False, False, 0)
+            lignes.pack_start(etiquette(details(a), attenue=True, taille=0.85), False, False, 0)
+            case.add(lignes)
+            case.get_accessible().set_name(f"{nom}. {texte(a['usage'])}. {details(a)}")
+            case.set_active(present)
+            case.set_sensitive(not present)
+            case.connect("toggled", compter)
+            groupe.pack_start(case, False, False, 0)
+            cases.append((case, a))
+            if not present and not a.get("variante"):
+                du_pack.append(case)
+        tout.set_sensitive(bool(du_pack))
+        tout.connect("toggled", lambda b, cs: [c.set_active(b.get_active()) for c in cs], du_pack)
+        liste.pack_start(groupe, False, False, 0)
+
+    # Installation
+    page2 = boite(espace=12, marge=18)
+    titre = etiquette(t("Installation en cours", "Installing"), taille=1.5, gras=True)
+    barre = Gtk.ProgressBar()
+    journal = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.CHAR)
+    defile2 = Gtk.ScrolledWindow()
+    defile2.add(journal)
+    fermer = Gtk.Button(label=t("Fermer", "Close"), halign=Gtk.Align.END)
+    fermer.connect("clicked", lambda *_: win.destroy())
+    for w, etend in ((titre, False), (barre, False), (defile2, True), (fermer, False)):
+        page2.pack_start(w, etend, etend, 0)
+    pages.add_named(page2, "installation")
+
+    def ecrire(ligne):
+        tampon = journal.get_buffer()
+        tampon.insert(tampon.get_end_iter(), ligne)
+        journal.scroll_to_iter(tampon.get_end_iter(), 0, False, 0, 0)
+
+    def fini(code):
+        fermer.set_sensitive(True)
+        barre.hide()
+        fermer.grab_focus()
+        titre.set_text({
+            0: t("C'est installé", "Installed"),
+            # pkexec : fenêtre fermée, ou mot de passe refusé
+            126: t("Installation annulée", "Installation cancelled"),
+            127: t("Installation annulée", "Installation cancelled"),
+        }.get(code, t("Tout n'a pas pu être installé", "Some applications could not be installed")))
+
+    def travailler(ids):
+        p = subprocess.Popen(["pkexec", "/usr/bin/gulo", "setup", *ids], text=True, errors="replace",
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for ligne in p.stdout:
+            GLib.idle_add(ecrire, ligne)
+        GLib.idle_add(fini, p.wait())
+
+    def demarrer(*_):
+        ids = [a["id"] for a in choisies()]
+        fermer.set_sensitive(False)
+        pages.set_visible_child_name("installation")
+        GLib.timeout_add(150, lambda: barre.pulse() or not fermer.get_sensitive())
+        threading.Thread(target=travailler, args=(ids,), daemon=True).start()
+
+    # Fermer la fenêtre pendant l'installation couperait son journal, donc APT en plein travail.
+    win.connect("delete-event", lambda *_: pages.get_visible_child_name() == "installation" and not fermer.get_sensitive())
+    ok.connect("clicked", demarrer)
+    reseau.connect("network-changed", compter)
+    compter()
+    win.show_all()
+    Gtk.main()
+    return 0
+
+
+def main(args):
+    if args in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    if args == ["--verifier"]:
+        return verifier()
+    if args == ["--bienvenue"]:
+        import grp
+        fait = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gulos-bienvenue"
+        if os.path.exists("/run/live") or fait.exists() or grp.getgrnam("sudo").gr_gid not in os.getgroups():
+            return 0
+        packs = lire(edition())
+        if not packs:
+            return 0
+        fait.parent.mkdir(parents=True, exist_ok=True)
+        fait.touch()
+        time.sleep(6)  # Plasma ne donne le mode sombre aux applications GTK qu'après l'ouverture de la session
+        return fenetre(packs, True)
+    packs = lire(edition())
+    apps = {a["id"]: a for p in packs for a in p["applications"]}
+    if args == ["--liste"]:
+        deja = installees()
+        for p in packs:
+            print(f"\n{texte(p['nom'])}")
+            for a in p["applications"]:
+                print(f"  {'*' if paquets(a)[0] in deja else ' '} {a['id']:<14} {texte(a['usage'])}")
+        return 0
+    inconnus = [a for a in args if a not in apps]
+    if inconnus:
+        print(t("gulo : inconnu du catalogue : ", "gulo: not in the catalogue: ") + " ".join(inconnus), file=sys.stderr)
+        return 64
+    if args:
+        return installer(args, apps)
+    return fenetre(packs, False)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,269 @@
+# Catalogue unique des applications proposées (docs/prompts/00-socle.md, § 3), lu par « gulo setup ».
+# La construction échoue si un paquet Debian n'existe pas ou si un champ manque (crochet 0530-catalogue).
+#
+# source    debian ou flathub
+# paquets   paquets Debian, ou un identifiant Flathub ; paquets_kde et paquets_gtk s'y ajoutent selon le bureau.
+#           Une application sans paquet pour le bureau en place n'est pas proposée.
+#           Les « Recommends » d'APT sont désactivés : écrire ici ceux dont l'application a besoin.
+# taille    Mo à télécharger, mesurés sur Den le 2026-12-19. Flathub : sans les composants communs (environ 1 Go la 1re fois).
+# donnees   ce que l'application envoie sans qu'on le lui demande
+# variante  application proposée, mais non comprise dans « Tout le pack »
+packs:
+  - id: bureautique
+    nom: {fr: Bureautique, en: Office}
+    editions: [kit, den]
+    applications:
+      - id: libreoffice
+        nom: LibreOffice
+        usage: {fr: "Textes, tableaux et présentations ; ouvre les fichiers Word, Excel et PowerPoint", en: "Documents, spreadsheets and slides; opens Word, Excel and PowerPoint files"}
+        source: debian
+        # Carlito et Caladea ont les mêmes largeurs que Calibri et Cambria.
+        paquets: [libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-l10n-fr, fonts-crosextra-carlito, fonts-crosextra-caladea]
+        paquets_kde: [libreoffice-kf6]
+        paquets_gtk: [libreoffice-gtk3]
+        taille: 108
+        licence: MPL-2.0
+        donnees: {fr: rien, en: nothing}
+      - id: onlyoffice
+        nom: OnlyOffice
+        usage: {fr: "Autre suite bureautique, pour les documents Word à la mise en page complexe", en: "Another office suite, for Word documents with a complex layout"}
+        source: flathub
+        paquets: [org.onlyoffice.desktopeditors]
+        taille: 416
+        licence: AGPL-3.0
+        donnees: {fr: "non vérifié", en: "not checked"}
+        variante: true
+      - id: thunderbird
+        nom: Thunderbird
+        usage: {fr: "Courrier, agenda et contacts", en: "Mail, calendar and contacts"}
+        source: debian
+        paquets: [thunderbird, thunderbird-l10n-fr]
+        taille: 80
+        licence: MPL-2.0
+        donnees: {fr: "statistiques d'usage, à couper dans ses réglages", en: "usage statistics, can be turned off in its settings"}
+      - id: skanpage
+        nom: Skanpage
+        usage: {fr: "Numériser des pages et les enregistrer en PDF", en: "Scan pages and save them as PDF"}
+        source: debian
+        paquets_kde: [skanpage, sane-airscan]
+        taille: 15
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+      - id: simple-scan
+        nom: {fr: Numériseur de documents, en: Document Scanner}
+        usage: {fr: "Numériser des pages et les enregistrer en PDF", en: "Scan pages and save them as PDF"}
+        source: debian
+        paquets_gtk: [simple-scan, sane-airscan]
+        taille: 10
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+
+  - id: sauvegarde
+    nom: {fr: Sauvegarde, en: Backup}
+    editions: [kit, den]
+    applications:
+      - id: kup
+        nom: Kup
+        usage: {fr: "Copies régulières de tes dossiers sur un disque externe, à régler dans Configuration du système", en: "Regular copies of your folders to an external disk, set up in System Settings"}
+        source: debian
+        paquets_kde: [kup-backup, bup, rsync]
+        taille: 13
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+      - id: deja-dup
+        nom: {fr: Sauvegardes (Déjà Dup), en: Backups (Déjà Dup)}
+        usage: {fr: "Copies régulières de tes dossiers sur un disque externe", en: "Regular copies of your folders to an external disk"}
+        source: debian
+        paquets_gtk: [deja-dup]
+        taille: 6
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: vorta
+        nom: Vorta
+        usage: {fr: "Copies chiffrées sur un serveur ou un disque, avec Borg", en: "Encrypted copies to a server or a disk, with Borg"}
+        source: debian
+        paquets: [vorta, borgbackup, openssh-client]
+        taille: 6
+        licence: GPL-3.0
+        donnees: {fr: rien, en: nothing}
+        variante: true
+
+  - id: creation
+    nom: {fr: Création, en: Creation}
+    editions: [kit, den]
+    applications:
+      - id: krita
+        nom: Krita
+        usage: {fr: "Dessin et peinture", en: "Drawing and painting"}
+        source: debian
+        paquets: [krita, krita-l10n]
+        taille: 137
+        licence: GPL-3.0
+        donnees: {fr: rien, en: nothing}
+      - id: gimp
+        nom: GIMP
+        usage: {fr: "Retouche de photos", en: "Photo editing"}
+        source: debian
+        paquets: [gimp]
+        taille: 28
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+        variante: true
+      - id: inkscape
+        nom: Inkscape
+        usage: {fr: "Dessin vectoriel, logos et affiches", en: "Vector drawing, logos and posters"}
+        source: debian
+        paquets: [inkscape, python3-lxml, python3-numpy, python3-cssselect]
+        taille: 35
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: darktable
+        nom: darktable
+        usage: {fr: "Tri et développement de photos RAW", en: "Sorting and developing RAW photos"}
+        source: debian
+        paquets: [darktable]
+        taille: 10
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: digikam
+        nom: digiKam
+        usage: {fr: "Grandes photothèques : albums, étiquettes, recherche", en: "Large photo libraries: albums, tags, search"}
+        source: debian
+        paquets: [digikam]
+        taille: 73
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+        variante: true
+      - id: kdenlive
+        nom: Kdenlive
+        usage: {fr: "Montage vidéo", en: "Video editing"}
+        source: debian
+        paquets: [kdenlive, frei0r-plugins]
+        taille: 72
+        licence: GPL-3.0
+        donnees: {fr: rien, en: nothing}
+      - id: audacity
+        nom: Audacity
+        usage: {fr: "Enregistrement et montage du son", en: "Sound recording and editing"}
+        source: debian
+        paquets: [audacity]
+        taille: 16
+        licence: GPL-3.0
+        donnees: {fr: rien, en: nothing}
+      - id: ardour
+        nom: Ardour
+        usage: {fr: "Studio de musique multipiste", en: "Multitrack music studio"}
+        source: debian
+        paquets: [ardour]
+        taille: 22
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+        variante: true
+      - id: blender
+        nom: Blender
+        usage: {fr: "Modélisation et animation 3D", en: "3D modelling and animation"}
+        source: debian
+        paquets: [blender]
+        taille: 120
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+        variante: true
+      - id: couleurs
+        nom: {fr: Profils de couleurs, en: Colour profiles}
+        usage: {fr: "Étalonnage de l'écran et de l'imprimante, dans Configuration du système", en: "Screen and printer calibration, in System Settings"}
+        source: debian
+        paquets_kde: [colord-kde]
+        taille: 12
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+
+  - id: developpement
+    nom: {fr: Développement et IA locale, en: Development and local AI}
+    editions: [kit, den]
+    applications:
+      - id: conteneurs
+        nom: Podman et Distrobox
+        usage: {fr: "Conteneurs sans droits d'administrateur, et autres distributions dans un terminal", en: "Containers without administrator rights, and other distributions in a terminal"}
+        source: debian
+        paquets: [podman, distrobox, uidmap, passt, netavark, aardvark-dns, crun, containers-storage, catatonit]
+        taille: 31
+        licence: Apache-2.0, GPL-3.0
+        donnees: {fr: rien, en: nothing}
+      - id: vscodium
+        nom: VSCodium
+        usage: {fr: "Éditeur de code, sans les mouchards de Visual Studio Code", en: "Code editor, without the tracking of Visual Studio Code"}
+        source: flathub
+        paquets: [com.vscodium.codium]
+        taille: 221
+        licence: MIT
+        donnees: {fr: "recherche de mises à jour et d'extensions", en: "update and extension checks"}
+      - id: vscode
+        nom: Visual Studio Code
+        usage: {fr: "Éditeur de code de Microsoft", en: "Microsoft's code editor"}
+        source: flathub
+        paquets: [com.visualstudio.code]
+        taille: 271
+        licence: {fr: propriétaire, en: proprietary}
+        donnees: {fr: "statistiques d'usage envoyées à Microsoft", en: "usage statistics sent to Microsoft"}
+        variante: true
+      - id: alpaca
+        nom: Alpaca
+        usage: {fr: "Discuter avec des modèles d'IA qui tournent sur ce PC", en: "Chat with AI models that run on this PC"}
+        source: flathub
+        paquets: [com.jeffser.Alpaca]
+        taille: 748
+        licence: GPL-3.0+
+        donnees: {fr: "non vérifié", en: "not checked"}
+        variante: true
+
+  - id: famille
+    nom: {fr: Famille, en: Family}
+    editions: [kit, den]
+    applications:
+      - id: timekpr
+        nom: Timekpr-nExt
+        usage: {fr: "Temps d'écran et horaires de chaque compte enfant", en: "Screen time and schedule of each child account"}
+        source: debian
+        paquets: [timekpr-next, gir1.2-ayatanaappindicator3-0.1]
+        taille: 1
+        licence: GPL-3.0
+        donnees: {fr: rien, en: nothing}
+
+  - id: communication
+    nom: {fr: Communication, en: Communication}
+    editions: [kit, den]
+    applications:
+      - id: signal
+        nom: Signal
+        usage: {fr: "Messages et appels chiffrés ; demande un téléphone", en: "Encrypted messages and calls; needs a phone"}
+        source: flathub
+        paquets: [org.signal.Signal]
+        taille: 158
+        licence: AGPL-3.0
+        donnees: {fr: "numéro de téléphone", en: "phone number"}
+      - id: kdeconnect
+        nom: KDE Connect
+        usage: {fr: "Fichiers et notifications entre le téléphone et ce PC, par le réseau local", en: "Files and notifications between your phone and this PC, over the local network"}
+        source: debian
+        paquets_kde: [kdeconnect]
+        taille: 4
+        licence: GPL-2.0+
+        donnees: {fr: "se signale aux appareils du réseau local", en: "announces itself to devices on the local network"}
+      - id: zoom
+        nom: Zoom
+        usage: {fr: "Visioconférence", en: "Video conferences"}
+        source: flathub
+        paquets: [us.zoom.Zoom]
+        taille: 311
+        licence: {fr: propriétaire, en: proprietary}
+        donnees: {fr: "compte et données d'usage, envoyés à l'éditeur", en: "account and usage data, sent to the publisher"}
+        variante: true
+      - id: discord
+        nom: Discord
+        usage: {fr: "Salons de discussion vocaux et écrits", en: "Voice and text chat rooms"}
+        source: flathub
+        paquets: [com.discordapp.Discord]
+        taille: 253
+        licence: {fr: propriétaire, en: proprietary}
+        donnees: {fr: "compte et données d'usage, envoyés à l'éditeur", en: "account and usage data, sent to the publisher"}
+        variante: true

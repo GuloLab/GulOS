@@ -1,0 +1,66 @@
+# Den : tâches de référence, équivalences Windows et packs
+
+**Statut :** accepté le 2026-12-19. Répond à la première action de [prompts/50-den.md](prompts/50-den.md).
+Paquets contrôlés dans Debian 13 et applications contrôlées sur Flathub ce jour-là ; rien n'est encore intégré ni testé.
+
+## Dix tâches de référence
+
+Cinq personnes venant de Windows les font sans aide ni terminal. Une tâche est réussie si le résultat est atteint
+dans le temps indiqué.
+
+| N° | Tâche | Réussie si | Temps |
+|---|---|---|---|
+| 1 | Se connecter au Wi-Fi et ouvrir un site | La page s'affiche | 2 min |
+| 2 | Reprendre documents, photos et favoris d'un disque Windows | Les fichiers s'ouvrent, les favoris sont dans Brave | 10 min |
+| 3 | Modifier un `.docx` et un `.xlsx` reçus, puis les renvoyer | Word et Excel les rouvrent sans perte visible | 5 min |
+| 4 | Imprimer puis numériser une page | Page imprimée, PDF enregistré | 5 min |
+| 5 | Installer une application, puis la retirer | Elle apparaît puis disparaît du menu | 3 min |
+| 6 | Régler un compte de messagerie et répondre à un message | La réponse est reçue | 5 min |
+| 7 | Transférer les photos d'un téléphone | Elles sont dans « Images » | 5 min |
+| 8 | Participer à une visioconférence en partageant l'écran | Son, image et écran reçus en face | 5 min |
+| 9 | Mettre en place la sauvegarde, effacer un fichier, le retrouver | Fichier identique | 10 min |
+| 10 | Annuler une mise à jour qui pose problème | Le système revient à l'état d'avant | 5 min |
+
+## Équivalences
+
+| Sous Windows | Dans Den | Source | À savoir |
+|---|---|---|---|
+| Microsoft 365, Word, Excel, PowerPoint | LibreOffice, ou OnlyOffice au choix | Debian, Flathub | Macros VBA et mises en page complexes à vérifier. Microsoft 365 reste utilisable dans le navigateur |
+| Outlook | Thunderbird | Debian | Serveurs Exchange : dépend des réglages de l'entreprise |
+| Edge, Chrome | Brave Origin, Firefox | Dépôt Brave, Debian | Les favoris s'importent |
+| Explorateur, OneDrive | Dolphin ; client Nextcloud | Présent ; Debian | OneDrive : dans le navigateur seulement |
+| Photos, Paint | Gwenview, Krita | Présent ; Debian | |
+| Photoshop, Illustrator, Lightroom, Premiere | Krita ou GIMP, Inkscape, darktable, Kdenlive | Debian | Autres logiciels, autres habitudes ; les projets Adobe ne s'y ouvrent pas fidèlement |
+| Lecteur multimédia, VLC | Haruna, VLC | Présent ; Debian | |
+| Adobe Reader | Okular | Présent | Formulaires XFA non garantis |
+| Teams, Zoom | Navigateur, ou Zoom | Flathub | Logiciels propriétaires : ils envoient des données à leur éditeur |
+| Discord, Spotify, Signal | Les mêmes | Flathub | Discord et Spotify sont propriétaires |
+| Historique des fichiers | Sauvegarde proposée au premier jour | Debian (voir plus bas) | |
+| Point de restauration | `gulo rollback` | GulOS | Le système seulement, pas les documents |
+| Gestionnaire des tâches | Moniteur système | Présent | |
+| Bureau à distance | KRDC | Debian | |
+
+**Ne marchera pas, à dire avant l'installation :** Adobe Creative Cloud, Microsoft 365 installé sur le poste,
+une partie des logiciels professionnels (CAO, comptabilité, pilotage de machines), et les jeux dont l'anti-triche
+refuse Linux. Pour ces usages : garder Windows à côté (double démarrage) ou dans une machine virtuelle.
+
+## Packs
+
+Rien n'est coché, sauf l'Essentiel. Une seule application par fonction ; les variantes sont proposées, pas ajoutées.
+
+| Pack | Contenu | Variante |
+|---|---|---|
+| **Essentiel** (déjà dans l'ISO) | Navigateur, Dolphin, Okular, Gwenview, Haruna, Ark, Spectacle | |
+| **Bureautique** | LibreOffice (Writer, Calc, Impress) en français et intégré à Plasma, Thunderbird, Skanpage, polices Carlito et Caladea (mêmes largeurs que Calibri et Cambria) | OnlyOffice |
+| **Création** | Krita, Inkscape, darktable, Kdenlive, Audacity, colord-kde | GIMP, Blender, Ardour, digiKam |
+| **Développement et IA locale** | Podman, Distrobox, VSCodium | Visual Studio Code, Alpaca (modèles locaux) |
+| **Famille** | Timekpr-nExt (temps d'écran) ; filtrage des applications avec malcontent, à essayer sous Plasma | |
+| **Communication** | Signal, KDE Connect | Zoom, Discord |
+
+## Décisions (2026-12-19)
+
+1. **LibreOffice par défaut**, OnlyOffice proposé pour les documents Word complexes. LibreOffice vient de Debian,
+   donc avec ses correctifs de sécurité, et `gulo rollback` le couvre.
+2. **Packs à la demande**, pas dans l'ISO : catalogue commun `packages/catalogue.yaml` et `gulo setup`, à écrire.
+3. **Sauvegarde : Kup** (`kup-backup`) sur un disque externe, intégré aux réglages de Plasma, et **Vorta** (Borg) pour
+   une copie distante chiffrée. Aucun des deux n'a encore été essayé : la tâche 9 le dira.
