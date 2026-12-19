@@ -17,6 +17,7 @@
         <value type="int" value="6"/>
         <value type="int" value="7"/>
         <value type="int" value="8"/>
+        <value type="int" value="10"/>
         <value type="int" value="9"/>
       </property>
     </property>
@@ -30,6 +31,7 @@
     <property name="plugin-6" type="string" value="pulseaudio"><property name="enable-keyboard-shortcuts" type="bool" value="true"/></property>
     <property name="plugin-7" type="string" value="power-manager-plugin"></property>
     <property name="plugin-8" type="string" value="notification-plugin"></property>
+    <property name="plugin-10" type="string" value="launcher"><property name="items" type="array"><value type="string" value="/usr/share/applications/gulos-clair.desktop"/><value type="string" value="/usr/share/applications/gulos-sombre.desktop"/></property><property name="arrow-position" type="uint" value="5"/></property>
     <property name="plugin-9" type="string" value="clock"></property>
   </property>
 </channel>

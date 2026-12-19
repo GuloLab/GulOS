@@ -51,6 +51,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#F59E0B",
         "accent_bar": "#B87206",
+        "neutre": "#1E3A5F",
+        "dossiers": "orange",
         "tagline": "",
         "bg_base": "#070E1A",
         "bg_mid": "#102038",
@@ -67,6 +69,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#F59E0B",
         "accent_bar": "#B87206",
+        "neutre": "#1E3A5F",
+        "dossiers": "orange",
         "tagline": "Den",
         "bg_base": "#070E1A",
         "bg_mid": "#102038",
@@ -83,6 +87,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#FF5A00",
         "accent_bar": "#C94100",
+        "neutre": "#3A1628",
+        "dossiers": "deeporange",
         "tagline": "Frenzy",
         "bg_base": "#10060B",
         "bg_mid": "#1D0B14",
@@ -99,6 +105,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#00E5FF",
         "accent_bar": "#008FA3",
+        "neutre": "#0E3B75",
+        "dossiers": "cyan",
         "tagline": "Hunter",
         "bg_base": "#040C18",
         "bg_mid": "#0A1B33",
@@ -115,6 +123,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#8B5CF6",
         "accent_bar": "#6333CC",
+        "neutre": "#2E1065",
+        "dossiers": "violet",
         "tagline": "Ghost",
         "bg_base": "#090514",
         "bg_mid": "#150C2B",
@@ -131,6 +141,8 @@ EDITIONS = {
         "key": "magenta",
         "accent": "#10B981",
         "accent_bar": "#0B825B",
+        "neutre": "#064E3B",
+        "dossiers": "teal",
         "tagline": "Kit",
         "bg_base": "#04100C",
         "bg_mid": "#0A211A",
@@ -147,6 +159,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#FACC15",
         "accent_bar": "#B58E09",
+        "neutre": "#1E1B4B",
+        "dossiers": "yellow",
         "tagline": "Master",
         "bg_base": "#070917",
         "bg_mid": "#111530",
@@ -163,6 +177,8 @@ EDITIONS = {
         "key": "green",
         "accent": "#D96B43",
         "accent_bar": "#A84E2C",
+        "neutre": "#1C242E",
+        "dossiers": "deeporange",
         "tagline": "Burrow",
         "bg_base": "#0B0F14",
         "bg_mid": "#161E28",
@@ -1531,6 +1547,8 @@ def main() -> None:
             tmp_svg.unlink()
 
         theme_conf = f'ACCENT="{cfg["accent"]}"\nTAGLINE="{cfg["tagline"].upper()}"\n'
+        # Teinte des fonds et couleur Papirus des dossiers : voir base/config/hooks/normal/0520-theme.hook.chroot
+        theme_conf += f'NEUTRE="{cfg["neutre"]}"\nDOSSIERS="{cfg["dossiers"]}"\n'
         (ed_dir / "theme.conf").write_text(theme_conf, encoding="utf-8", newline="\n")
 
     shutil.copy2(EDITIONS_DIR / "base" / "logo.svg", BRANDING / "logo.svg")

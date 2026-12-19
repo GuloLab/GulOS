@@ -1,0 +1,253 @@
+#!/usr/bin/python3
+"""Thèmes GulOS-Sombre et GulOS-Clair, dérivés de la palette de l'édition (/usr/share/gulos/theme.conf).
+
+Seule source des couleurs de l'interface. Sans argument : écrit les thèmes, pendant la construction.
+Contrôle des contrastes de toutes les éditions, sans rien écrire : 0520-theme.hook.chroot branding/editions/*/theme.conf
+"""
+import colorsys, os, re, shutil, subprocess, sys
+from pathlib import Path
+
+rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+hexa = lambda c: '#%02X%02X%02X' % tuple(round(v) for v in c)
+tls = lambda h: colorsys.rgb_to_hls(*[v / 255 for v in rgb(h)])
+coul = lambda t, l, s: hexa([255 * v for v in colorsys.hls_to_rgb(t, l, s)])
+
+
+def lum(h):
+    return sum(k * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+               for k, v in zip((.2126, .7152, .0722), [c / 255 for c in rgb(h)]))
+
+
+def contraste(a, b):
+    a, b = sorted((lum(a), lum(b)))
+    return (b + .05) / (a + .05)
+
+
+def ajuste(t, l, s, pas, fond, mini):
+    """Rapproche la luminosité du blanc ou du noir jusqu'au contraste voulu."""
+    while contraste(coul(t, l, s), fond) < mini:
+        l += pas
+        assert 0 < l < 1
+    return coul(t, l, s)
+
+
+def palette(accent, neutre, mode):
+    nt, _, ns = tls(neutre)
+    at, al, as_ = tls(accent)
+    if mode == 'Sombre':
+        s = .6 * ns
+        p = dict(fond=coul(nt, .075, s), surface=coul(nt, .11, s), elevee=coul(nt, .155, s), bordure=coul(nt, .23, s),
+                 texte=coul(nt, .93, .2), texte2=coul(nt, .70, .14), alerte='#FBBF24', succes='#4ADE80')
+        p.update(accent=ajuste(at, al, as_, .005, p['elevee'], 4.5), contour=ajuste(nt, .3, s * .6, .005, p['elevee'], 3),
+                 erreur=ajuste(0, .71, .91, .005, p['elevee'], 4.5))
+        sur = p['fond']
+    else:
+        p = dict(fond=coul(nt, .945, .22), surface=coul(nt, .985, .3), elevee='#FFFFFF', bordure=coul(nt, .84, .16),
+                 texte=coul(nt, .12, .3), texte2=coul(nt, .34, .14), erreur='#B91C1C', alerte='#8A4B08', succes='#166534')
+        p.update(accent=ajuste(at, al, as_, -.005, p['fond'], 4.5), contour=ajuste(nt, .7, .12, -.005, p['fond'], 3))
+        sur = p['texte']
+    p['sur_accent'] = max('#FFFFFF', sur, key=lambda c: contraste(c, p['accent']))
+    for k in ('texte', 'texte2', 'accent', 'erreur', 'alerte', 'succes', 'contour'):
+        for f in ('fond', 'surface', 'elevee'):
+            assert contraste(p[k], p[f]) >= (3 if k == 'contour' else 4.5), (accent, mode, k, f)
+    assert contraste(p['sur_accent'], p['accent']) >= 4.5, (accent, mode)
+    return p
+
+
+def traducteur(p, sombre):
+    """Couleur d'Arc vers couleur de la palette. Les rouges et oranges d'état sont conservés."""
+    if sombre:
+        exact = {'#2B2E39': 'bordure', '#383C4A': 'fond', '#404552': 'surface', '#D3DAE3': 'texte', '#BAC3CF': 'texte'}
+        paliers = [(0, '#000000'), (.19, p['fond']), (.27, p['fond']), (.30, p['surface']), (.34, p['elevee']),
+                   (.45, p['contour']), (.7, p['texte2']), (.86, p['texte']), (1, '#FFFFFF')]
+    else:
+        # Arc clair garde une barre, des volets et des bulles sombres : ils sont éclaircis eux aussi.
+        exact = {'#5C616C': 'texte', '#F5F6F7': 'fond', '#DCDFE3': 'bordure', '#FFFFFF': 'elevee', '#BAC3CF': 'texte'}
+        paliers = [(0, p['bordure']), (.15, p['bordure']), (.2, p['fond']), (.3, p['fond']), (.36, p['texte']),
+                   (.45, p['texte']), (.6, p['texte2']), (.75, p['contour']), (.88, p['bordure']), (.964, p['fond']),
+                   (1, '#FFFFFF')]
+    bleu, (at, al, as_) = tls('#5294E2')[1], tls(p['accent'])
+    cache = {}
+
+    def f(c):
+        if c not in cache:
+            h = hexa(c)
+            t, l, s = tls(h)
+            if h in exact:
+                r = rgb(p[exact[h]])
+            elif c == (0, 0, 0):
+                r = c
+            elif .53 < t < .65 and s > .45:
+                r = rgb(coul(at, min(1, max(0, al + l - bleu)), as_))
+            elif max(c) - min(c) > 60:
+                r = c
+            else:
+                (a, ca), (b, cb) = next(q for q in zip(paliers, paliers[1:]) if l <= q[1][0])
+                r = tuple(round(u + (v - u) * (l - a) / (b - a)) for u, v in zip(rgb(ca), rgb(cb)))
+            cache[c] = r
+        return cache[c]
+    return f
+
+
+def texte_traduit(t, f):
+    t = re.sub(r'#[0-9a-fA-F]{6}\b', lambda m: hexa(f(rgb(m[0]))), t)
+    return re.sub(r'rgba\((\d+), (\d+), (\d+)', lambda m: 'rgba(%d, %d, %d' % f(tuple(map(int, m.groups()))), t)
+
+
+def css_gtk3(t, p, f):
+    """Le texte posé sur l'accent change avec l'édition : il se règle par bloc, avant la traduction."""
+    def bloc(m):
+        corps = m[2]
+        if re.search(r'background(-color|-image)?:[^;]*#5294e2', corps, re.I) or re.search(
+                r':selected|suggested|menuitem:hover|selection', m[1]):
+            corps = re.sub(r'(?<![-\w])color:\s*(#ffffff|white)\b', 'color: @SUR@', corps, flags=re.I)
+        return m[1] + '{' + corps + '}'
+    t = re.sub(r'(selected_fg_color) #ffffff', r'\1 @SUR@', t)
+    t = texte_traduit(re.sub(r'([^{}]*)\{([^{}]*)\}', bloc, t), f).replace('@SUR@', p['sur_accent'])
+    for nom, cle in (('warning', 'alerte'), ('error', 'erreur'), ('success', 'succes'), ('link', 'accent')):
+        t = re.sub(rf'(@define-color {nom}_color) [^;]+', rf'\1 {p[cle]}', t)
+    return t + f"""
+/* Le fond d'écran est sombre dans les deux modes : noms des icônes du bureau toujours blancs. */
+XfdesktopIconView.view {{ background-color: transparent; color: #FFFFFF; text-shadow: 0 1px 2px #000000; }}
+XfdesktopIconView.view:selected, XfdesktopIconView.view:active {{ background-color: {p['accent']}; color: {p['sur_accent']}; text-shadow: none; }}
+.xfce4-panel.panel .tasklist > button:checked {{ background-color: {p['elevee']}; color: {p['texte']}; }}
+tooltip, tooltip.background {{ background-color: {p['elevee']}; color: {p['texte']}; border: 1px solid {p['bordure']}; }}
+tooltip label {{ color: {p['texte']}; }}
+#XfceNotifyWindow {{ background-color: {p['elevee']}; color: {p['texte']}; border: 1px solid {p['bordure']}; }}
+/* Connexion : cadre en deux moitiés, arrondi en haut puis en bas. */
+#content_frame {{ border-radius: 16px 16px 0 0; }}
+#buttonbox_frame {{ border-radius: 0 0 16px 16px; }}
+#login_window button, #login_window entry {{ border-radius: 8px; }}
+"""
+
+
+def images(dossier, f):
+    import gi
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import GdkPixbuf, GLib
+    for i in dossier.rglob('*.png'):
+        b = GdkPixbuf.Pixbuf.new_from_file(str(i)).add_alpha(False, 0, 0, 0)
+        w, h, pas, src = b.get_width(), b.get_height(), b.get_rowstride(), b.get_pixels()
+        o = bytearray()
+        for y in range(h):
+            for x in range(y * pas, y * pas + 4 * w, 4):
+                o += bytes(f(tuple(src[x:x + 3]))) + src[x + 3:x + 4]
+        GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(o)), GdkPixbuf.Colorspace.RGB, True, 8, w, h, 4 * w
+                                        ).savev(str(i), 'png', [], [])
+
+
+def arc(d, mode, p):
+    """GTK 3 et xfwm4 : Arc recoloré (GPL-3)."""
+    src, css = ('Arc-Dark', 'gtk-main-dark.css') if mode == 'Sombre' else ('Arc', 'gtk-main.css')
+    f, res = traducteur(p, mode == 'Sombre'), f'/usr/share/themes/{src}/gtk-3.0/gtk.gresource'
+    prefixe = '/org/gnome/arc-theme/'
+    for n in subprocess.run(['gresource', 'list', res], check=True, capture_output=True, text=True).stdout.split():
+        o = d / 'gtk-3.0' / n.removeprefix(prefixe)
+        if n.endswith('.css') and o.name != css:
+            continue
+        o.parent.mkdir(parents=True, exist_ok=True)
+        o.write_bytes(subprocess.run(['gresource', 'extract', res, n], check=True, capture_output=True).stdout)
+    t = css_gtk3((d / 'gtk-3.0' / css).read_text(), p, f)
+    assert '5294e2' not in t.lower() and p['accent'] in t
+    (d / 'gtk-3.0' / css).unlink()
+    (d / 'gtk-3.0/gtk.css').write_text(t)
+    shutil.copytree(f'/usr/share/themes/{src}/xfwm4', d / 'xfwm4')
+    rc = d / 'xfwm4/themerc'
+    rc.write_text(texte_traduit(rc.read_text(), f))
+    images(d, f)
+
+
+def icones(mode, dossiers):
+    """Papirus, avec les dossiers dans la teinte la plus proche de l'accent."""
+    d, papirus, tailles = Path(f'/usr/share/icons/GulOS-{mode}'), Path('/usr/share/icons/Papirus'), []
+    for z in (22, 24, 32, 48, 64):  # en 16, Papirus est gris
+        ici = d / f'{z}x{z}/places'
+        ici.mkdir(parents=True)
+        for s in (papirus / f'{z}x{z}/places').glob('*.svg'):
+            cible = s.resolve()
+            teinte = cible.with_name(cible.name.replace('-blue', f'-{dossiers}'))
+            if teinte != cible and teinte.exists() and not re.search(r'-blue', s.name):
+                (ici / s.name).symlink_to(os.path.relpath(teinte, ici))
+        assert (ici / 'folder.svg').exists(), z
+        tailles.append(z)
+    sections = ''.join(f'\n[{z}x{z}/places]\nSize={z}\nContext=Places\nType=Fixed\n' for z in tailles)
+    parent = 'Papirus-Dark' if mode == 'Sombre' else 'Papirus-Light'
+    (d / 'index.theme').write_text(f'[Icon Theme]\nName=GulOS-{mode}\nInherits={parent},hicolor\nDirectories='
+                                   + ','.join(f'{z}x{z}/places' for z in tailles) + '\n' + sections)
+    subprocess.run(['gtk-update-icon-cache', '-q', str(d)], check=True)
+
+
+def terminal(palettes):
+    """Fond et texte suivent le thème GTK. Les teintes doivent se lire sur le fond clair et sur le fond sombre."""
+    s, c = palettes['Sombre']['surface'], palettes['Clair']['surface']
+
+    def teinte(t, sat):
+        return max((coul(t, i / 200, sat) for i in range(40, 180)), key=lambda x: min(contraste(x, s), contraste(x, c)))
+    t = [teinte(a, b) for a, b in ((0, 0), (0, .6), (.39, .6), (.11, .7), (.6, .6), (.83, .4), (.5, .6), (0, 0))]
+    assert min(contraste(x, y) for x in t for y in (s, c)) >= 3
+    valeurs = ';'.join(t + t)
+    o = Path('/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml')
+    o.parent.mkdir(parents=True, exist_ok=True)
+    o.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-terminal" version="1.0">
+  <property name="color-use-theme" type="bool" value="true"/>
+  <property name="color-palette" type="string" value="{valeurs}"/>
+</channel>
+""")
+
+
+def gtk4(d, p):
+    """Couleurs nommées de libadwaita, chargées par ~/.config/gtk-4.0/gtk.css."""
+    noms = dict(accent_bg='accent', accent='accent', accent_fg='sur_accent', window_bg='fond', window_fg='texte',
+                view_bg='surface', view_fg='texte', headerbar_bg='fond', headerbar_fg='texte', card_bg='elevee',
+                card_fg='texte', popover_bg='elevee', popover_fg='texte', dialog_bg='elevee', dialog_fg='texte',
+                sidebar_bg='fond', sidebar_fg='texte')
+    (d / 'gtk-4.0').mkdir()
+    (d / 'gtk-4.0/couleurs.css').write_text(''.join(f'@define-color {k}_color {p[v]};\n' for k, v in noms.items()))
+
+
+def installateur(p):
+    d = Path('/etc/calamares/branding/gulos')
+    desc = d / 'branding.desc'
+    desc.write_text(re.sub(r'@([A-Z_]+)@', lambda m: p[m[1].lower()], desc.read_text()))
+    (d / 'stylesheet.qss').write_text(f"""
+QWidget {{ background-color: {p['fond']}; color: {p['texte']}; }}
+QLabel, QCheckBox, QRadioButton {{ background-color: transparent; }}
+QLineEdit, QComboBox, QAbstractItemView, QTextEdit, QPlainTextEdit, QTextBrowser, QSpinBox {{
+  background-color: {p['surface']}; color: {p['texte']}; border: 1px solid {p['contour']}; border-radius: 3px; padding: 3px;
+  selection-background-color: {p['accent']}; selection-color: {p['sur_accent']}; }}
+QAbstractItemView {{ border-color: {p['bordure']}; }}
+QPushButton {{ background-color: {p['elevee']}; border: 1px solid {p['contour']}; border-radius: 3px; padding: 5px 12px; }}
+QPushButton:hover, QPushButton:focus, QLineEdit:focus, QComboBox:focus {{ border-color: {p['accent']}; }}
+QPushButton:disabled {{ color: {p['contour']}; border-color: {p['bordure']}; }}
+QProgressBar {{ background-color: {p['surface']}; border: 1px solid {p['bordure']}; text-align: center; }}
+QProgressBar::chunk {{ background-color: {p['accent']}; }}
+QToolTip {{ background-color: {p['elevee']}; color: {p['texte']}; border: 1px solid {p['bordure']}; }}
+""")
+
+
+def lire(chemin):
+    return dict(re.findall(r'^(\w+)="(.*)"$', Path(chemin).read_text(encoding='utf-8'), re.M))
+
+
+if sys.argv[1:]:
+    for c in sys.argv[1:]:
+        e = lire(c)
+        for m in ('Sombre', 'Clair'):
+            print(Path(c).parent.name, m, *(f'{k}={v}' for k, v in palette(e['ACCENT'], e['NEUTRE'], m).items()))
+    sys.exit()
+
+conf = lire('/usr/share/gulos/theme.conf')
+palettes = {m: palette(conf['ACCENT'], conf['NEUTRE'], m) for m in ('Sombre', 'Clair')}
+xfce = Path('/usr/share/themes/Arc').exists()
+for mode, p in palettes.items():
+    d = Path(f'/usr/share/themes/GulOS-{mode}')
+    d.mkdir()
+    (d / 'index.theme').write_text(f'[Desktop Entry]\nType=X-GNOME-Metatheme\nName=GulOS-{mode}\n')
+    gtk4(d, p)
+    if xfce:
+        arc(d, mode, p)
+        icones(mode, conf['DOSSIERS'])
+if xfce:
+    terminal(palettes)
+installateur(palettes['Sombre'])

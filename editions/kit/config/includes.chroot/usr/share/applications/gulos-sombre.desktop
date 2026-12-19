@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Dark mode
+Name[fr]=Mode sombre
+Comment=Dark windows and menus
+Comment[fr]=Fenêtres et menus sombres, aux couleurs de GulOS
+Exec=gulos-apparence sombre
+Icon=weather-clear-night
+Categories=Settings;DesktopSettings;X-XFCE-SettingsDialog;X-XFCE-PersonalSettings;
+OnlyShowIn=XFCE;
+Keywords=appearance;theme;light;dark;
+Keywords[fr]=apparence;thème;clair;sombre;

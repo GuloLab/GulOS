@@ -23,11 +23,12 @@ images:
   productIcon: "icone.png"
   productLogo: "logo.png"
   productWelcome: "logo.png"
+# Couleurs posées par le crochet 0520-theme, comme stylesheet.qss.
 style:
-  SidebarBackground: "#0B0C0E"
-  SidebarText: "#F4F5F7"
-  SidebarTextCurrent: "#0B0C0E"
-  SidebarBackgroundCurrent: "@GULOS_ACCENT@"
+  SidebarBackground: "@FOND@"
+  SidebarText: "@TEXTE@"
+  SidebarTextCurrent: "@SUR_ACCENT@"
+  SidebarBackgroundCurrent: "@ACCENT@"
 # Liste d'images : évite les modules Qt Quick, absents de l'image.
 slideshow:
   - "logo.png"

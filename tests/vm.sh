@@ -87,7 +87,7 @@ case $cmd in
   net) mon "set_link n0 ${1:?on ou off}" ;;
   stop) mon quit ;;
   login) # attendre d'abord que l'écran de connexion soit affiché (act <nom> s:0, puis s.png)
-    act c:689,406 s:1 t:testgulos s:1 k:ret; report 90; shot ;;
+    act c:371,389 s:1 t:testgulos s:1 k:ret; report 90; shot ;;
   install)
     iso=${1:?iso manquante}; shift; luks=0 opts=()
     for a in "$@"; do case $a in luks) luks=1 ;; hors|bios) opts+=("$a") ;; esac; done
