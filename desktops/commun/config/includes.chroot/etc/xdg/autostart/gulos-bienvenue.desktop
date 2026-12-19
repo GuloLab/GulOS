@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=GulOS Welcome
+Name[fr]=Bienvenue dans GulOS
+Exec=gulo setup --bienvenue
+Icon=/usr/share/gulos/icone.png
+NoDisplay=true

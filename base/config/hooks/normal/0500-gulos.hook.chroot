@@ -37,6 +37,29 @@ fi
 # Les réglages du bureau s'ouvrent sur ce dossier : le fond sans logo ni nom y apparaît à côté.
 ln -s /usr/share/gulos/wallpaper-sans-logo.jpg /usr/share/images/desktop-base/gulos-sans-logo.jpg
 
+# Image des comptes : l'icône de l'édition. Les écrans de connexion ne lisent pas les dossiers personnels,
+# d'où les modèles d'AccountsService. SDDM prend d'abord l'image de son thème.
+dpkg-divert --local --rename --add /etc/skel/.face
+cp /usr/share/gulos/icone.png /etc/skel/.face
+f=/usr/share/sddm/themes/breeze/faces/.face.icon
+if [ -e "$f" ]; then
+	dpkg-divert --local --rename --add "$f"
+	ln -s /usr/share/gulos/icone.png "$f"
+fi
+if [ -d /usr/share/accountsservice/user-templates ]; then
+	mkdir -p /etc/accountsservice/user-templates
+	for f in standard administrator; do
+		sed 's|^Icon=.*|Icon=/usr/share/gulos/icone.png|' "/usr/share/accountsservice/user-templates/$f" > "/etc/accountsservice/user-templates/$f"
+	done
+fi
+
+# « À propos » de Plasma : Debian y impose son logo et son numéro de version.
+f=/etc/xdg/kcm-about-distrorc
+if [ -e "$f" ]; then
+	dpkg-divert --local --rename --add "$f"
+	printf '[General]\nLogoPath=/usr/share/gulos/icone.png\n' > "$f"
+fi
+
 # Écran de chargement : le thème « spinner » avec notre logo à la place de celui de Debian.
 t=/usr/share/plymouth/themes/gulos
 cp -r /usr/share/plymouth/themes/spinner "$t"

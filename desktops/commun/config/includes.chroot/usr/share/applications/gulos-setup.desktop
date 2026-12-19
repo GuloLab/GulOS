@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Choose applications
+Name[fr]=Choix des applications
+Comment=Add applications to GulOS, by theme
+Comment[fr]=Ajouter des applications à GulOS, par thème
+Keywords=install;setup;welcome;
+Keywords[fr]=installer;packs;bienvenue;
+Exec=gulo setup
+Icon=/usr/share/gulos/icone.png
+Categories=System;Settings;

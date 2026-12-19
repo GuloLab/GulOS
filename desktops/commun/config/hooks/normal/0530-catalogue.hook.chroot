@@ -1,0 +1,4 @@
+#!/bin/sh
+# Un paquet renommé ou retiré par Debian arrête la construction, pas l'utilisateur.
+set -e
+/usr/lib/gulos/setup --verifier
