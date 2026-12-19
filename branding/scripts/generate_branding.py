@@ -1377,65 +1377,59 @@ def draw_9slice(canvas: Image.Image, src_dir: Path, prefix: str, x: int, y: int,
     canvas.alpha_composite(layer, (x, y))
 
 
+GRUB_LOGO_SIZE = (480, 290)
+
+
+def make_grub_logo(emblem: Image.Image, cfg: dict) -> Image.Image:
+    """En-tête du menu GRUB : emblème et nom dans une seule image.
+
+    Sous Secure Boot, GRUB ignore les polices du thème : un nom écrit en texte y serait minuscule.
+    """
+    w, h = GRUB_LOGO_SIZE
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    animal = emblem.crop(emblem.getchannel("A").point(lambda a: 255 if a > 16 else 0).getbbox())
+    animal = ImageOps.contain(animal, (340, 186), Image.Resampling.LANCZOS)
+    img.alpha_composite(animal, ((w - animal.width) // 2, 186 - animal.height))
+
+    draw = ImageDraw.Draw(img)
+    titre = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 52)
+    accent = tuple(int(a * 0.6 + b * 0.4) for a, b in zip(hex_rgb(cfg["accent"]), hex_rgb(cfg["rim_tint"])))
+    gauche = draw.textlength("Gul", font=titre)
+    x = (w - gauche - draw.textlength("OS", font=titre)) / 2
+    draw.text((x, 224), "Gul", font=titre, fill=(246, 248, 252, 255), anchor="lm")
+    draw.text((x + gauche, 224), "OS", font=titre, fill=accent + (255,), anchor="lm")
+    nom, espace = cfg["tagline"].upper(), 8
+    if nom:
+        police = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 26)
+        x = (w - sum(draw.textlength(c, font=police) for c in nom) - espace * (len(nom) - 1)) / 2
+        for c in nom:
+            draw.text((x, 271), c, font=police, fill=accent + (255,), anchor="lm")
+            x += draw.textlength(c, font=police) + espace
+    return img
+
+
 def render_grub_image(edition: str, width: int, height: int) -> Image.Image:
     ed_dir = EDITIONS_DIR / edition
     cfg = EDITIONS[edition]
     bg_name = "grub-bg.png" if width >= 1200 else "grub-bg-800x600.png"
     bg = Image.open(ed_dir / bg_name).convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
 
-    if height >= 900:
-        logo_sz = 112
-        logo_y = int(height * 0.06)
-        f_title = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 24)
-        f_sub = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 16)
-        f_hint = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans.ttf"), 14)
-        f_item = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans.ttf"), 16)
-        f_sel = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 16)
-        title_y = logo_y + logo_sz + 8
-        sub_y = title_y + 32
-        menu_x = int(width * 0.18)
-        menu_w = int(width * 0.64)
-        menu_y = int(height * 0.35)
-        menu_h = int(height * 0.45)
-        item_h = 42
-        item_sp = 6
-        prog_x = int(width * 0.26)
-        prog_w = int(width * 0.48)
-        prog_y = int(height * 0.84)
-        prog_h = 22
-        help_y = height - 38
-    else:
-        logo_sz = 88
-        logo_y = int(height * 0.05)
-        f_title = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 22)
-        f_sub = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 15)
-        f_hint = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans.ttf"), 13)
-        f_item = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans.ttf"), 15)
-        f_sel = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 15)
-        title_y = logo_y + logo_sz + 6
-        sub_y = title_y + 28
-        menu_x = int(width * 0.11)
-        menu_w = int(width * 0.78)
-        menu_y = int(height * 0.35)
-        menu_h = int(height * 0.45)
-        item_h = 40
-        item_sp = 5
-        prog_x = int(width * 0.21)
-        prog_w = int(width * 0.58)
-        prog_y = int(height * 0.84)
-        prog_h = 20
-        help_y = height - 34
+    # Mêmes cotes que branding/grub/theme/theme.txt.in.
+    f_hint = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans.ttf"), 14)
+    f_item = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans.ttf"), 16)
+    f_sel = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 16)
+    logo_y = int(height * 0.03)
+    menu_x, menu_w = int(width * 0.18), int(width * 0.64)
+    menu_y = logo_y + 306
+    menu_h = int(height * 0.82) - menu_y
+    item_h, item_sp = 42, 6
+    prog_x, prog_w = int(width * 0.26), int(width * 0.48)
+    prog_y, prog_h = int(height * 0.84), 22
+    help_y = height - 38
 
-    logo = Image.open(ed_dir / "grub-logo.png").convert("RGBA").resize((logo_sz, logo_sz), Image.Resampling.LANCZOS)
-    bg.alpha_composite(logo, (width // 2 - logo_sz // 2, logo_y))
-
+    logo = Image.open(ed_dir / "grub-logo.png").convert("RGBA")
+    bg.alpha_composite(logo, ((width - logo.width) // 2, logo_y))
     draw = ImageDraw.Draw(bg)
-    tw = draw.textlength("GulOS", font=f_title)
-    draw.text((width / 2 - tw / 2, title_y), "GulOS", font=f_title, fill=(246, 248, 252, 255))
-    ed_lbl = cfg["tagline"].upper()
-    if ed_lbl:
-        sw = draw.textlength(ed_lbl, font=f_sub)
-        draw.text((width / 2 - sw / 2, sub_y), ed_lbl, font=f_sub, fill=hex_rgb(cfg["rim_tint"]) + (235,))
 
     ed_grub = ed_dir / "grub"
     draw_9slice(bg, ed_grub, "menu", menu_x, menu_y, menu_w, menu_h)
@@ -1631,7 +1625,7 @@ def main() -> None:
         logo_512 = emblem.resize((512, 512), Image.Resampling.LANCZOS)
         logo_512.save(ed_dir / "logo.png", optimize=True)
         emblem.resize((96, 96), Image.Resampling.LANCZOS).save(ed_dir / "watermark.png", optimize=True)
-        emblem.resize((128, 128), Image.Resampling.LANCZOS).save(ed_dir / "grub-logo.png", optimize=True)
+        make_grub_logo(emblem, cfg).save(ed_dir / "grub-logo.png", optimize=True)
         # Petites tailles : premier logo (tête de trois quarts), l'animal entier y devient illisible.
         shutil.copy2(RAW_DIR / "icones" / f"{ed}.png", ed_dir / "icon.png")
         icon = Image.open(ed_dir / "icon.png").convert("RGBA")
