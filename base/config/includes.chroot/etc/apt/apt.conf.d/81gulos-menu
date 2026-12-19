@@ -1,0 +1,3 @@
+// Après l'instantané de 80snapper : le proposer au démarrage.
+DPkg::Pre-Invoke { "if [ -x /usr/bin/gulo ]; then /usr/bin/gulo _menu || true; fi"; };
+DPkg::Post-Invoke { "if [ -x /usr/bin/gulo ]; then /usr/bin/gulo _menu || true; fi"; };

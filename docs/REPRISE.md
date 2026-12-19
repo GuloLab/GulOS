@@ -30,6 +30,9 @@ Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Les ISO de 12 h et 12 h 
 | Kit avec les couches de bureau : live (BIOS, UEFI, Secure Boot), installation sans réseau en BIOS et Secure Boot | Réussi, aucun service en échec ; 716 à 725 Mo de RAM en live, 720 à 754 Mo installé (735 Mo en ligne, Brave présent) ; mêmes paquets qu'avant, moins `hunspell-en-us` | live 18 h 07 ; installation en ligne 12 h 50, les autres 12 h |
 | Den sous Plasma, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 265 à 1 280 Mo en live, 1 269 Mo installé, Brave présent | live 18 h 07 ; installation 13 h 08 |
 | Ghost sous GNOME, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 119 à 1 238 Mo en live, 1 134 Mo installé, Brave présent et en tête du dock | live 18 h 07 ; installation 13 h 08, dock corrigé ensuite en VM |
+| `gulo update` puis `gulo rollback`, dans un Den installé sous Secure Boot | Réussis : le paquet mis à jour revient à sa version d'avant | 18 h 32 |
+| Den installé, noyau et bibliothèque C supprimés, puis retour par le menu de démarrage : disque chiffré sous Secure Boot, et BIOS | Réussis ; dossier personnel conservé, aucun service en échec | 19 h 05 |
+| Live de Kit, Den et Ghost avec `gulo` (BIOS, UEFI, Secure Boot) | Réussis : 726 à 766, 1 225 à 1 275 et 1 176 à 1 185 Mo de RAM | 19 h 05 |
 | Couleurs des 6 éditions sous Xfce, Plasma et GNOME, en clair et en sombre | 36 combinaisons vues à l'écran (fichiers, menu), et 18 écrans de connexion | 12 h |
 | Thèmes clair et sombre de Kit | Connexion, menus, fichiers, terminal, logithèque, Firefox et installateur suivent la palette ; bascule par le bouton de la barre, conservée après redémarrage | 1 h 44 |
 | Habillage | Carcajou entier en grand, première tête en petit ; menu GRUB, chargement, installateur, connexion et bureau conformes | 0 h 22 |
@@ -58,6 +61,7 @@ Limites connues :
 - « Toggle log » (installateur) et « Open Terminal Here » (Thunar) restent en anglais.
 - `tests/vm.sh install` et `login` ne connaissent que l'écran de Xfce : sous Plasma et GNOME, cliquer avec `act`.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
+- `gulo profile`, `gulo setup` et l'interface graphique de `gulo` ne sont pas écrits. Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
 
 ## Décisions en attente
 

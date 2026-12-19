@@ -1,0 +1,3 @@
+// Avant l'instantané de 80snapper : y faire entrer /boot.
+DPkg::Pre-Invoke { "if [ -x /usr/bin/gulo ]; then /usr/bin/gulo _boot || true; fi"; };
+DPkg::Post-Invoke { "if [ -x /usr/bin/gulo ]; then /usr/bin/gulo _boot || true; fi"; };

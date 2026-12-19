@@ -8,8 +8,8 @@
   Seule l'option Ubuntu de Frenzy utiliserait `EFI/ubuntu` (`kernels/ubuntu/kernel.conf`).
 - **`/boot` séparé et en clair (ext4, 1 Go).** Le GRUB de Debian n'ouvre pas LUKS2 avec argon2id. Aucune
   clé n'est placée dans l'initramfs. Conséquence pour la phase 2 : un instantané Btrfs de `/` ne
-  contient pas le noyau, donc `gulo rollback` devra traiter `/boot`.
-- **Btrfs par défaut**, sous-volumes `@`, `@home`, `@cache`, `@log` ; ext4 au choix.
+  contient pas le noyau, donc `gulo rollback` traite `/boot` à part ([ADR 0010](0010-retour-arriere.md)).
+- **Btrfs par défaut**, sous-volumes `@`, `@home`, `@cache`, `@log`, `@snapshots` ; ext4 au choix.
 - **`grub-pc` et `grub-efi-amd64` embarqués en `.deb`**, car ils s'excluent. L'installateur pose
   celui du firmware détecté, sans réseau.
 - **Mesa reste celui de trixie dans Kit.** Seuls noyau et firmwares viennent des backports ; Mesa

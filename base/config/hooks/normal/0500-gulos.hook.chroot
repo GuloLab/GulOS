@@ -63,4 +63,6 @@ if command -v grub-mkfont >/dev/null 2>&1 && [ -d /boot/grub/themes/gulos ]; the
 	fi
 fi
 
-systemctl enable nftables.service gulos-selftest.service gulos-navigateur.service
+systemctl enable nftables.service gulos-selftest.service gulos-navigateur.service gulos-entretien.timer
+# Les instantanés encadrent les mises à jour ; en prendre aussi au démarrage et chaque heure remplirait le disque.
+systemctl disable snapper-boot.timer snapper-timeline.timer

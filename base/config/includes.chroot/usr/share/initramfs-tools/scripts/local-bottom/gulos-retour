@@ -1,0 +1,27 @@
+#!/bin/sh
+# Entrée « Revenir à un état précédent » du menu de démarrage : gulos.retour=<n°>.
+# Tout se fait depuis l'instantané choisi, qui contient gulo, puis la machine redémarre.
+[ "$1" != prereqs ] || exit 0
+. /scripts/functions
+n=
+for p in $(cat /proc/cmdline); do case $p in gulos.retour=*) n=${p#*=} ;; esac; done
+[ -n "$n" ] || exit 0
+dev=$(awk -v m="$rootmnt" '$2 == m { print $1 }' /proc/mounts)
+[ ! -x /bin/plymouth ] || plymouth quit
+# La racine reste montée : Debian ferme le disque chiffré dès qu'elle ne l'est plus.
+mount -o remount,rw "$rootmnt"
+s=/gulos-etat
+mkdir -p $s
+if mount -t btrfs -o "subvol=@snapshots/$n/snapshot" "$dev" $s &&
+	for d in dev proc sys run; do mount -o bind /$d $s/$d; done &&
+	chroot $s mount /boot &&
+	chroot $s /usr/bin/gulo _revenir "$n" "$dev"
+then
+	chroot $s umount /boot
+	sleep 5
+else
+	echo "GulOS : retour arrière interrompu. Redémarrage dans 30 s." > /dev/console
+	sleep 30
+fi
+sync
+echo b > /proc/sysrq-trigger
