@@ -1,0 +1,7 @@
+[Unit]
+Description=Instantanés et noyau de secours de GulOS
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gulo _entretien

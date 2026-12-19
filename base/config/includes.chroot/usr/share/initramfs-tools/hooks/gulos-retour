@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$1" != prereqs ] || exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /usr/sbin/chroot /usr/sbin/chroot
+manual_add_modules ext4 btrfs

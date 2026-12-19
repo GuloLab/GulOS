@@ -1,0 +1,2 @@
+// Une seule opération par mise à jour automatique, donc une seule paire d'instantanés.
+Unattended-Upgrade::MinimalSteps "false";

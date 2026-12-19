@@ -5,12 +5,14 @@ calamares grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed grub2-common shim
 efibootmgr mokutil os-prober cryptsetup-initramfs btrfs-progs dosfstools
 plymouth plymouth-themes
 # Les « Recommends » d'APT sont désactivés : ce dont ces paquets ont besoin est listé ici.
-squashfs-tools rsync zstd uuid-runtime util-linux-extra qt6-svg-plugins cryptsetup systemd-cryptsetup
+squashfs-tools zstd uuid-runtime util-linux-extra qt6-svg-plugins cryptsetup systemd-cryptsetup
 # Matériel
 firmware-linux firmware-ath9k-htc firmware-carl9170 firmware-misc-nonfree firmware-iwlwifi firmware-realtek firmware-atheros
 firmware-mediatek firmware-brcm80211 firmware-sof-signed
 firmware-amd-graphics firmware-intel-graphics firmware-nvidia-graphics
 intel-microcode amd64-microcode
+# Retour arrière (gulo)
+snapper rsync
 # Système
 apparmor nftables unattended-upgrades systemd-zram-generator
 systemd-timesyncd libnss-systemd bash-completion zip unzip

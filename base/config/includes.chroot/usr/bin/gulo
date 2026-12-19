@@ -1,0 +1,223 @@
+#!/bin/bash
+# gulo : mise à jour, retour arrière et diagnostic de GulOS (docs/adr/0010-retour-arriere.md).
+# Les instantanés viennent de snapper, que APT appelle avant et après chaque opération. gulo y ajoute /boot,
+# qui est une partition à part, et le choix d'un instantané dans le menu de démarrage.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+copie=/var/lib/gulos/boot         # copie de /boot, donc présente dans chaque instantané
+pause=/etc/apt/apt.conf.d/99gulos-pause
+# EFI, noyau de secours et menu des retours n'appartiennent à aucun instantané.
+hors=(--exclude=/efi --exclude=/gulos --exclude=/lost+found --exclude=/grub/custom.cfg --exclude=/grub/grubenv)
+
+[[ -n ${LANG:-} || ! -r /etc/default/locale ]] || . /etc/default/locale
+t() { if [[ ${LC_ALL:-${LANG:-fr}} == fr* ]]; then echo "$1"; else echo "$2"; fi; }
+erreur() { echo "gulo : $(t "$1" "$2")" >&2; exit 1; }
+racine() { ((EUID == 0)) || exec sudo -- "$0" "${args[@]}"; }
+actif() { [[ -e /etc/snapper/configs/root ]] && mountpoint -q /.snapshots; }
+exiger() { actif || erreur "pas d'instantanés ici : il faut un système installé en Btrfs." \
+  "no snapshots here: this needs an installed system on Btrfs."; }
+# numéro,type,date,description ; le numéro 0 est le système en cours
+liste() { snapper --no-dbus --csvout -c root list --disable-used-space --columns number,type,date,description | sed '1d; /^0,/d'; }
+
+usage() {
+  t "Usage : gulo <commande>
+  update           met à jour le système et les applications Flatpak
+  list             liste les états auxquels on peut revenir
+  rollback [n°]    revient à un état ; sans numéro, celui d'avant la dernière opération
+  doctor           contrôle l'état du système
+  report [fichier] écrit un rapport de diagnostic, sans rien envoyer" \
+    "Usage: gulo <command>
+  update           update the system and the Flatpak applications
+  list             list the states you can go back to
+  rollback [no.]   go back to a state; without a number, the one before the last operation
+  doctor           check the state of the system
+  report [file]    write a diagnostic report, without sending anything"
+}
+
+# Noyau du dernier démarrage réussi : des liens, qui survivent au remplacement ou au retrait de l'original.
+noyau_secours() {
+  local k; k=$(uname -r)
+  [[ -e /boot/vmlinuz-$k && -e /boot/initrd.img-$k ]] || return 0
+  mkdir -p /boot/gulos
+  ln -f "/boot/vmlinuz-$k" /boot/gulos/vmlinuz
+  ln -f "/boot/initrd.img-$k" /boot/gulos/initrd.img
+}
+
+copier_boot() {
+  actif || return 0
+  [[ -e /boot/gulos/vmlinuz ]] || noyau_secours
+  mkdir -p "$copie"
+  rsync -a --delete "${hors[@]}" /boot/ "$copie/"
+}
+
+# Écrit les entrées que 41_custom ajoute au menu de GRUB, sans régénérer celui-ci.
+menu() {
+  actif && [[ -e /boot/gulos/vmlinuz ]] || return 0
+  local p uuid n type date desc params=''
+  uuid=$(findmnt -no UUID /boot)
+  for p in $(< /proc/cmdline); do case $p in BOOT_IMAGE=* | gulos.retour=*) ;; *) params+=" $p" ;; esac; done
+  {
+    echo "submenu \"$(t "Revenir à un état précédent" "Go back to a previous state")\" --class recovery {"
+    while IFS=, read -r n type date desc; do
+      echo "  menuentry \"$date - $(nom "$type" "$desc") (n° $n)\" --class recovery {"
+      echo "    search --no-floppy --fs-uuid --set=root $uuid"
+      echo "    linux /gulos/vmlinuz$params gulos.retour=$n"
+      echo "    initrd /gulos/initrd.img"
+      echo "  }"
+    done < <(liste | tac)
+    echo "}"
+  } > /boot/grub/custom.cfg.tmp
+  mv /boot/grub/custom.cfg.tmp /boot/grub/custom.cfg
+}
+
+nom() { # type, description ; sans caractère que GRUB interpréterait
+  local d=${2//[\"\$\`\\\\]/}
+  case $1 in
+    pre) t "avant : $d" "before: $d" ;;
+    post) t "après : $d" "after: $d" ;;
+    *) echo "$d" ;;
+  esac
+}
+
+# Remplace le système par une copie de l'instantané $1. Lancé aussi depuis l'initramfs, dans l'instantané.
+revenir() { # numéro, périphérique
+  local n=$1 haut=/run/gulos/haut m s
+  mkdir -p $haut
+  mount -t btrfs -o subvolid=5 "$2" $haut
+  s=$haut/@snapshots
+  [[ -d $s/$n/snapshot ]] || erreur "l'état n° $n n'existe pas." "state no. $n does not exist."
+  [[ -e $s/$n/snapshot/${copie#/}/grub/grub.cfg ]] ||
+    erreur "l'état n° $n ne contient pas le noyau." "state no. $n does not hold the kernel."
+  [[ ! -e $haut/@nouveau ]] || btrfs -q subvolume delete $haut/@nouveau
+  btrfs -q subvolume snapshot "$s/$n/snapshot" $haut/@nouveau
+  # Sans cette pause, la mise à jour automatique de la nuit referait ce qu'on vient d'annuler.
+  echo 'APT::Periodic::Unattended-Upgrade "0";' > "$haut/@nouveau$pause"
+  # L'état abandonné devient lui-même un instantané : le retour s'annule de la même façon.
+  m=$(($(ls $s | sort -n | tail -n 1) + 1))
+  mkdir "$s/$m"
+  cat > "$s/$m/info.xml" <<X
+<?xml version="1.0"?>
+<snapshot>
+  <type>single</type>
+  <num>$m</num>
+  <date>$(date -u '+%F %T')</date>
+  <description>$(t "avant le retour au n° $n" "before going back to no. $n")</description>
+  <cleanup>number</cleanup>
+</snapshot>
+X
+  mv --exchange --no-copy -T $haut/@ $haut/@nouveau
+  mv --no-copy -T $haut/@nouveau "$s/$m/snapshot"
+  # Les modules de GRUB doivent rester ceux du programme d'amorçage en place, qui n'est pas restauré.
+  rsync -a --delete "${hors[@]}" --exclude=/grub/i386-pc --exclude=/grub/x86_64-efi "$haut/@$copie/" /boot/
+  sync
+  umount $haut
+  t "Retour à l'état n° $n prêt. L'état quitté est gardé sous le n° $m." \
+    "Back to state no. $n. The state you left is kept as no. $m."
+}
+
+# Service lancé un peu après chaque démarrage, puis chaque jour.
+entretien() {
+  [[ $(findmnt -no FSTYPE /) == btrfs ]] && mountpoint -q /.snapshots || return 0
+  if [[ ! -e /var/lib/gulos/instantanes ]]; then
+    mkdir -p /etc/snapper/configs /var/lib/gulos
+    cp /usr/share/gulos/snapper.conf /etc/snapper/configs/root
+    sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/default/snapper
+    touch /var/lib/gulos/instantanes
+    copier_boot
+    snapper --no-dbus -c root create -c important -d "$(t "système installé" "installed system")"
+  fi
+  if systemctl -q is-active display-manager.service; then noyau_secours; fi
+  [[ ! -e $pause ]] || find "$pause" -mtime +7 -delete
+  menu
+}
+
+maj() {
+  local libre
+  racine
+  libre=$(df --output=avail -BM / | tail -n 1 | tr -dc 0-9)
+  ((libre > 3000)) || erreur "moins de 3 Go libres : fais de la place d'abord." "less than 3 GB free: make room first."
+  libre=$(df --output=avail -BM /boot | tail -n 1 | tr -dc 0-9)
+  ((libre > 200)) || erreur "/boot est presque plein : lance « sudo apt autoremove »." \
+    "/boot is almost full: run \"sudo apt autoremove\"."
+  apt-get update
+  apt-get full-upgrade "$@"
+  rm -f "$pause"
+  if command -v flatpak > /dev/null; then flatpak update --system "$@"; fi
+}
+
+retour() {
+  local n='' oui='' r
+  racine; exiger
+  for r in "$@"; do case $r in -y) oui=1 ;; *) n=$r ;; esac; done
+  [[ -n $n ]] || n=$(liste | awk -F, '$2 == "pre" { n = $1 } END { print n }')
+  [[ $n =~ ^[1-9][0-9]*$ ]] || erreur "aucun état auquel revenir." "no state to go back to."
+  liste | awk -F, -v n="$n" '$1 == n' | grep . || erreur "l'état n° $n n'existe pas." "state no. $n does not exist."
+  t "Les programmes et réglages du système reviendront à cet état. Les dossiers personnels ne changent pas." \
+    "System programs and settings will go back to this state. Personal folders do not change."
+  if [[ -z $oui ]]; then
+    read -rp "$(t "Continuer ? [o/N] " "Continue? [y/N] ")" r
+    [[ $r == [oOyY]* ]] || exit 1
+  fi
+  revenir "$n" "$(findmnt -no SOURCE / | sed 's/\[.*//')"
+  t "Redémarre maintenant pour l'utiliser." "Restart now to use it."
+}
+
+docteur() {
+  local mal=0 u
+  ok() { echo "OK         $1"; }
+  mal() { echo "ATTENTION  $1"; mal=1; }
+  voir() { if eval "$1"; then ok "$2"; else mal "$3"; fi; }
+  u=$(systemctl --failed --plain --no-legend | awk '{printf "%s ", $1}')
+  voir '[[ -z $u ]]' "$(t "services : aucun en échec" "services: none failed")" "$(t "services en échec" "failed services"): $u"
+  voir '(($(df --output=pcent / | tr -dc 0-9) < 90))' "$(t "place sur le disque" "disk space")" \
+    "$(t "disque plein à plus de 90 %" "disk more than 90% full")"
+  voir '(($(df --output=avail -BM /boot | tail -n 1 | tr -dc 0-9) > 200))' "$(t "place dans /boot" "space in /boot")" \
+    "$(t "/boot presque plein : sudo apt autoremove" "/boot almost full: sudo apt autoremove")"
+  voir '[[ -z $(dpkg --audit 2>&1) ]]' "$(t "paquets en ordre" "packages in order")" \
+    "$(t "paquets à réparer : sudo dpkg --configure -a" "packages to repair: sudo dpkg --configure -a")"
+  voir 'actif && [[ -e /boot/gulos/vmlinuz && -e /boot/grub/custom.cfg ]]' \
+    "$(t "retour arrière disponible" "rollback available")" "$(t "retour arrière indisponible" "rollback unavailable")"
+  voir '[[ ! -e $pause ]]' "$(t "mises à jour automatiques actives" "automatic updates active")" \
+    "$(t "mises à jour automatiques en pause 7 jours après un retour arrière ; gulo update les relance" \
+      "automatic updates paused for 7 days after a rollback; gulo update resumes them")"
+  voir 'systemctl -q is-active nftables' "$(t "pare-feu actif" "firewall active")" "$(t "pare-feu arrêté" "firewall stopped")"
+  voir '[[ $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null) == Y ]]' "AppArmor" "$(t "AppArmor inactif" "AppArmor inactive")"
+  if [[ -d /sys/firmware/efi ]]; then
+    voir 'mokutil --sb-state 2>&1 | grep -q enabled' "Secure Boot" "$(t "Secure Boot désactivé" "Secure Boot disabled")"
+  fi
+  return $mal
+}
+
+rapport() {
+  local f=${1:-$HOME/gulo-$(t rapport report)-$(date +%Y%m%d-%H%M).txt}
+  local compte=${SUDO_USER:-$(id -un)}
+  titre() { printf '\n== %s\n' "$1"; }
+  {
+    grep PRETTY_NAME /etc/os-release; uname -srm; uptime
+    titre doctor; docteur || true
+    titre "lspci"; lspci -nnk 2>/dev/null || true
+    titre "lsblk"; lsblk -o NAME,SIZE,FSTYPE,FSUSE%,MOUNTPOINTS
+    titre "memory"; free -m
+    titre "packages"; tail -n 60 /var/log/dpkg.log 2>/dev/null || true
+    titre "errors"; journalctl -b -p err --no-pager 2>/dev/null | tail -n 200 || true
+  } | sed -e "s/\b$(hostname)\b/HOTE/g" -e "s/\b$compte\b/COMPTE/g" > "$f"
+  t "Rapport écrit dans $f. Rien n'a été envoyé ; relis-le avant de le partager." \
+    "Report written to $f. Nothing was sent; read it before you share it."
+}
+
+args=("$@")
+case ${1:-} in
+  update) shift; maj "$@" ;;
+  list) racine; exiger; liste | while IFS=, read -r n type date desc; do
+    printf '%5s  %s  %s\n' "$n" "$date" "$(nom "$type" "$desc")"; done ;;
+  rollback) shift; retour "$@" ;;
+  doctor) docteur ;;
+  report) shift; rapport "$@" ;;
+  _boot) copier_boot ;;
+  _menu) menu ;;
+  _entretien) entretien ;;
+  _revenir) revenir "$2" "$3" ;;
+  -h | --help | help) usage ;;
+  *) usage >&2; exit 64 ;;
+esac
