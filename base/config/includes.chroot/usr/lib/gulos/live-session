@@ -1,9 +1,22 @@
 #!/bin/sh
 # Pose l'icône d'installation sur le bureau, uniquement en live.
 grep -qw boot=live /proc/cmdline || exit 0
+# Plasma lance ce script avant de nommer les dossiers personnels dans la langue de la session.
+xdg-user-dirs-update
 f="$(xdg-user-dir DESKTOP)/install-gulos.desktop"
 mkdir -p "$(dirname "$f")"
 cp /usr/share/applications/install-gulos.desktop "$f"
 chmod +x "$f"
 # Xfce refuse de lancer un fichier .desktop dont cette somme manque.
 gio set -t string "$f" metadata::xfce-exe-checksum "$(sha256sum "$f" | cut -d' ' -f1)"
+
+# GNOME n'a pas d'icônes sur le bureau : l'installateur va dans sa barre. Ni verrouillage ni veille en live.
+case $XDG_CURRENT_DESKTOP in *GNOME*)
+	f=$(gsettings get org.gnome.shell favorite-apps)
+	case $f in *install-gulos*) ;; *) gsettings set org.gnome.shell favorite-apps "['install-gulos.desktop', ${f#[}" ;; esac
+	gsettings set org.gnome.desktop.session idle-delay 0
+	gsettings set org.gnome.desktop.screensaver lock-enabled false
+	gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
+	gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type nothing
+	;;
+esac

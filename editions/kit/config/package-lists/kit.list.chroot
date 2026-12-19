@@ -1,24 +1,4 @@
-# Affichage
-xserver-xorg mesa-vulkan-drivers va-driver-all x11-utils
-# Bureau
-xfce4 xfce4-terminal xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-notifyd
-xfce4-power-manager xfce4-screenshooter thunar-archive-plugin thunar-volman engrampa
-lightdm lightdm-gtk-greeter mate-polkit xdg-user-dirs-gtk gvfs-backends
-desktop-base tumbler libglib2.0-bin libnotify-bin xfce4-power-manager-plugins light-locker
-gnome-keyring at-spi2-core xdg-desktop-portal-gtk
-# pkexec : luminosité des portables ; libpam-gnome-keyring : trousseau ouvert à la connexion
-pkexec libpam-gnome-keyring
-# Téléphones Android et iPhone en USB
-libmtp-runtime usbmuxd
-arc-theme papirus-icon-theme fonts-noto-core fonts-inter
-# Réseau, son, impression
-network-manager-applet network-manager-l10n wpasupplicant wireless-regdb modemmanager blueman
-# Clés 4G, partage de connexion, imprimantes réseau (.local)
-usb-modeswitch mobile-broadband-provider-info dnsmasq-base libnss-mdns
-pipewire-audio rtkit pavucontrol alsa-ucm-conf
-cups cups-browsed cups-pk-helper ipp-usb avahi-daemon system-config-printer
-# Applications (Brave Origin est installé depuis son dépôt, Firefox sert au live et hors ligne)
-xdg-utils firefox-esr firefox-esr-l10n-fr mousepad ristretto atril celluloid
-gstreamer1.0-libav gstreamer1.0-plugins-bad hunspell-fr
+# Applications
+mousepad ristretto atril celluloid
 # Logithèque
-gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak flatpak
+gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak

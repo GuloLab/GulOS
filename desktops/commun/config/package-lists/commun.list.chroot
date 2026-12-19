@@ -1,0 +1,17 @@
+# Commun aux éditions à bureau, quel que soit ce bureau.
+mesa-vulkan-drivers va-driver-all desktop-base xdg-user-dirs xdg-utils libglib2.0-bin libnotify-bin at-spi2-core
+# pkexec : luminosité des portables
+pkexec
+# Téléphones Android et iPhone en USB
+libmtp-runtime usbmuxd
+papirus-icon-theme gtk-update-icon-cache fonts-noto-core fonts-inter
+# Réseau
+network-manager network-manager-l10n wpasupplicant wireless-regdb modemmanager
+# Clés 4G, partage de connexion, imprimantes réseau (.local)
+usb-modeswitch mobile-broadband-provider-info dnsmasq-base libnss-mdns
+# Son, impression
+pipewire-audio rtkit alsa-ucm-conf
+cups cups-browsed cups-pk-helper ipp-usb avahi-daemon
+# Navigateur (Brave Origin est installé depuis son dépôt, Firefox sert au live et hors ligne)
+firefox-esr firefox-esr-l10n-fr
+gstreamer1.0-libav gstreamer1.0-plugins-bad hunspell-fr flatpak

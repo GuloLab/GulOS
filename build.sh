@@ -22,6 +22,8 @@ edition=$1 kernel=${2:-debian}
 . "$root/editions/$edition/edition.conf"
 . "$root/kernels/$kernel/kernel.conf"
 
+# Essai seulement : GULOS_ESSAI=1 construit une édition prévue, GULOS_BUREAU remplace son bureau.
+if [[ ${GULOS_ESSAI:-} == 1 ]]; then STATUS=ready DESKTOP=${GULOS_BUREAU:-$DESKTOP}; fi
 if [[ $STATUS != ready ]]; then
   echo "$NAME n'est pas encore implémentée (prévue en phase $PHASE)." >&2
   exit 2
@@ -30,7 +32,7 @@ fi
 mirror=${GULOS_MIRROR:-http://deb.debian.org/debian/}
 export GULOS_WORK=${GULOS_WORK:-/srv/gulos-work}
 "$root/tools/check-env.sh"
-[[ $EUID -eq 0 ]] || exec sudo GULOS_WORK="$GULOS_WORK" GULOS_MIRROR="$mirror" "$root/build.sh" "$edition" "$kernel"
+[[ $EUID -eq 0 ]] || exec sudo GULOS_WORK="$GULOS_WORK" GULOS_MIRROR="$mirror" GULOS_ESSAI="${GULOS_ESSAI:-}" GULOS_BUREAU="${GULOS_BUREAU:-}" "$root/build.sh" "$edition" "$kernel"
 
 version=$(tr -d '[:space:]' < "$root/VERSION")
 work=$GULOS_WORK/$edition-$kernel
@@ -60,8 +62,13 @@ lb config \
   --iso-volume "GULOS_${edition^^}" --image-name "gulos-$edition" \
   --bootappend-live "boot=live components quiet splash username=gulo hostname=gulos"
 
-# Socle, noyau puis édition. Sous Windows les droits Unix sont faux : on les rétablit d'après le contenu.
-for src in "$root/base/config" "$root/kernels/$kernel/config" "$root/editions/$edition/config"; do
+layers=("$root/base/config" "$root/kernels/$kernel/config")
+if [[ $DESKTOP != none ]]; then
+  [[ -d $root/desktops/$DESKTOP ]] || { echo "Bureau inconnu : $DESKTOP" >&2; exit 2; }
+  layers+=("$root/desktops/commun/config" "$root/desktops/$DESKTOP/config")
+fi
+# Socle, noyau, bureau puis édition. Sous Windows les droits Unix sont faux : on les rétablit d'après le contenu.
+for src in "${layers[@]}" "$root/editions/$edition/config"; do
   [[ -d $src ]] && cp -r "$src/." config/
 done
 

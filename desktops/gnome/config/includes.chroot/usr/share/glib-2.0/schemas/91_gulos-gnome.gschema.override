@@ -1,0 +1,23 @@
+[org.gnome.desktop.interface]
+gtk-theme='GulOS-Sombre'
+icon-theme='GulOS-Sombre'
+font-name='Inter 11'
+
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/gulos/wallpaper.png'
+picture-uri-dark='file:///usr/share/gulos/wallpaper.png'
+
+[org.gnome.desktop.screensaver]
+picture-uri='file:///usr/share/gulos/wallpaper-sans-logo.jpg'
+
+[org.gnome.desktop.wm.preferences]
+button-layout='appmenu:minimize,maximize,close'
+
+[org.gnome.shell]
+enabled-extensions=['gulos@gulos']
+favorite-apps=['firefox-esr.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Software.desktop', 'org.gnome.Settings.desktop']
+welcome-dialog-last-shown-version='4294967295'
+
+# La Console reste sombre par défaut : elle suit le mode.
+[org.gnome.Console]
+theme='auto'

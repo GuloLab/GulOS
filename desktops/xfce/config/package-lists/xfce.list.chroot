@@ -1,0 +1,10 @@
+xserver-xorg x11-utils
+xfce4 xfce4-terminal xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-notifyd
+xfce4-power-manager xfce4-screenshooter thunar-archive-plugin thunar-volman engrampa
+lightdm lightdm-gtk-greeter mate-polkit xdg-user-dirs-gtk gvfs-backends
+tumbler xfce4-power-manager-plugins light-locker
+# libpam-gnome-keyring : trousseau ouvert à la connexion
+gnome-keyring libpam-gnome-keyring xdg-desktop-portal-gtk
+# Base des thèmes GulOS (crochet 0520-theme) ; python3-gi recolore ses images
+arc-theme python3-gi
+network-manager-applet blueman pavucontrol system-config-printer
