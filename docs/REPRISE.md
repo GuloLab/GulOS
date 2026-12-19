@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 19 décembre 2026, phase 1 (base et édition Kit). À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 19 décembre 2026, phase 1 (base et édition Kit), avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -17,7 +17,7 @@
 
 ## Ce qui est vérifié
 
-Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Celle de 1 h 44 correspond au code de `main` :
+Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Les ISO de 12 h et 12 h 50 sont celles des couches de bureau (entre les deux, seule la sélection dans Thunar change) ; celle de Kit à 1 h 44 les précède :
 
 | Test | Résultat | ISO |
 |---|---|---|
@@ -27,6 +27,10 @@ Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Celle de 1 h 44 correspo
 | Menu GRUB du système installé | Nom GulOS, icônes et fond noir au chargement ; conservés après une mise à jour de GRUB | 21 h 09 |
 | Mise à jour du noyau, de GRUB et de shim, retrait d'un noyau, retour au noyau précédent par le menu (BIOS et Secure Boot) | Réussis | 20 h 55 |
 | Démarrage quand le firmware a perdu son entrée, Secure Boot | Réussi par le chargeur de secours signé | 20 h 55 |
+| Kit avec les couches de bureau : live (BIOS, UEFI, Secure Boot), installation sans réseau en BIOS et Secure Boot | Réussi, aucun service en échec ; 691 à 721 Mo de RAM en live, 720 à 754 Mo installé ; mêmes paquets qu'avant, moins `hunspell-en-us` | live 12 h 50 ; installation 12 h |
+| Den sous Plasma, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 248 à 1 271 Mo en live, 1 258 Mo installé | live 13 h 08 ; installation 12 h |
+| Ghost sous GNOME, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 110 à 1 256 Mo en live, 1 128 Mo installé | live 13 h 08 ; installation 12 h |
+| Couleurs des 6 éditions sous Xfce, Plasma et GNOME, en clair et en sombre | 36 combinaisons vues à l'écran (fichiers, menu), et 18 écrans de connexion | 12 h |
 | Thèmes clair et sombre de Kit | Connexion, menus, fichiers, terminal, logithèque, Firefox et installateur suivent la palette ; bascule par le bouton de la barre, conservée après redémarrage | 1 h 44 |
 | Habillage | Carcajou entier en grand, première tête en petit ; menu GRUB, chargement, installateur, connexion et bureau conformes | 0 h 22 |
 | Icône du navigateur | Ouvre Firefox en live et hors ligne, puis Brave une fois installé | 19 h 32 |
@@ -49,10 +53,16 @@ Limites connues :
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
 - La demande de phrase secrète est en anglais et affiche l'identifiant technique du disque.
 - « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
+- Konsole prend le mode courant à son lancement : une fenêtre déjà ouverte garde ses couleurs. La zone de texte des éditeurs GTK 4 garde ses couleurs neutres.
+- Dans l'installateur, la taille des partitions est peu lisible sous leur nom : Calamares l'écrit en gris fixe. Le résumé la répète en clair.
+- « Toggle log » (installateur) et « Open Terminal Here » (Thunar) restent en anglais.
+- `tests/vm.sh install` et `login` ne connaissent que l'écran de Xfce : sous Plasma et GNOME, cliquer avec `act`.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
 
-## Décision en attente
+## Décisions en attente
 
+- **Second bureau sur un système installé :** proposition dans l'[ADR 0009](adr/0009-bureaux-et-couleurs.md), rien n'est écrit.
+- **Master :** `DESKTOP=multi` n'a pas de couche ; choisir comment réunir plusieurs bureaux.
 - **Licences :** redistribution des binaires de Canonical et de Brave dans une ISO publique non établie. Voir [licenses.md](licenses.md).
 
 ## Règles du projet
@@ -60,4 +70,5 @@ Limites connues :
 - Aucune télémétrie, aucun paquet superflu : seul ce qui est demandé entre dans l'image (`packages/interdits.txt`, `tools/check-image.sh`).
 - Brave par défaut partout, sauf Ghost (Tor Browser). Choix des applications à l'installation ou au premier lancement ; packs logiques pour les live.
 - Ordre des éditions : Kit, Den, Frenzy, Hunter, Ghost, Master, puis Burrow. Un prompt spécialisé par édition dans [prompts/](prompts/).
+- Bureaux et couleurs : une couche par bureau dans `desktops/`, une seule source de couleurs ([ADR 0009](adr/0009-bureaux-et-couleurs.md)).
 - Habillage : `branding/scripts/generate_branding.py` régénère tout `branding/` (Python avec `numpy` et `pillow`). Ne pas committer pendant qu'il tourne.

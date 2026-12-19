@@ -1,0 +1,7 @@
+gnome-shell gdm3 gnome-session gnome-control-center nautilus gnome-console gnome-shell-extension-prefs
+gvfs-backends gnome-keyring libpam-gnome-keyring xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs-gtk
+gnome-text-editor loupe papers file-roller celluloid power-profiles-daemon system-config-printer
+# Applications GTK 3 aux couleurs de GulOS (crochet 0520-theme)
+arc-theme python3-gi
+# Logithèque
+gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak

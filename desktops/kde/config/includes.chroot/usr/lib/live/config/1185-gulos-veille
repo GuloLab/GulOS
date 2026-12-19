@@ -1,0 +1,15 @@
+#!/bin/sh
+# En live, ni verrouillage ni veille : l'utilisateur ne connaît pas le mot de passe du compte
+# live et se retrouverait bloqué au milieu d'une installation.
+printf '\n[Daemon]\nAutolock=false\nLockOnResume=false\n' >> /etc/xdg/kscreenlockerrc
+cat > /etc/xdg/powerdevilrc <<'EOF'
+[AC][Display]
+TurnOffDisplayWhenIdle=false
+DimDisplayWhenIdle=false
+
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=0
+EOF

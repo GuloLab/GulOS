@@ -1,0 +1,9 @@
+# Plasma sous Wayland. Le serveur X sert à SDDM et aux applications anciennes.
+plasma-desktop kwin-wayland sddm sddm-theme-breeze systemsettings xserver-xorg
+plasma-nm plasma-pa powerdevil power-profiles-daemon bluedevil kscreen plasma-systemmonitor print-manager
+xdg-desktop-portal-kde libpam-kwallet5 kio-extras kdegraphics-thumbnailers
+# Les applications GTK suivent la palette de Plasma
+kde-config-gtk-style breeze-gtk-theme
+dolphin konsole kate ark kde-spectacle gwenview okular haruna
+# Logithèque
+plasma-discover plasma-discover-backend-flatpak

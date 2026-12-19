@@ -4,7 +4,7 @@
 Seule source des couleurs de l'interface. Sans argument : écrit les thèmes, pendant la construction.
 Contrôle des contrastes de toutes les éditions, sans rien écrire : 0520-theme.hook.chroot branding/editions/*/theme.conf
 """
-import colorsys, os, re, shutil, subprocess, sys
+import colorsys, json, os, re, shutil, struct, subprocess, sys, zlib
 from pathlib import Path
 
 rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
@@ -106,10 +106,23 @@ def css_gtk3(t, p, f):
     t = texte_traduit(re.sub(r'([^{}]*)\{([^{}]*)\}', bloc, t), f).replace('@SUR@', p['sur_accent'])
     for nom, cle in (('warning', 'alerte'), ('error', 'erreur'), ('success', 'succes'), ('link', 'accent')):
         t = re.sub(rf'(@define-color {nom}_color) [^;]+', rf'\1 {p[cle]}', t)
+    choix, sur_choix = p['accent'], p['sur_accent']
+    if sur_choix != '#FFFFFF':
+        choix, sur_choix = hexa(tuple(round(.4 * a + .6 * b) for a, b in zip(rgb(choix), rgb(p['surface'])))), p['texte']
+    assert contraste(choix, sur_choix) >= 4.5, (choix, sur_choix)
     return t + f"""
 /* Le fond d'écran est sombre dans les deux modes : noms des icônes du bureau toujours blancs. */
 XfdesktopIconView.view {{ background-color: transparent; color: #FFFFFF; text-shadow: 0 1px 2px #000000; }}
-XfdesktopIconView.view:selected, XfdesktopIconView.view:active {{ background-color: {p['accent']}; color: {p['sur_accent']}; text-shadow: none; }}
+XfdesktopIconView.view:selected, XfdesktopIconView.view:active {{ background-color: {choix}; color: {sur_choix}; text-shadow: none; }}
+/* Thunar peint la sélection avec les couleurs nommées, à moitié transparente sans focus, et multiplie l'icône par le
+   fond ci-dessous sans le peindre : blanc la laisse intacte. Arc ne définit pas les couleurs sans focus. */
+widget.view:selected, widget.view:active {{ background-color: #FFFFFF; }}
+widget.view:selected {{ color: {p['texte']}; }}
+widget.view:selected:focus {{ color: {sur_choix}; }}
+@define-color theme_selected_bg_color {choix};
+@define-color theme_selected_fg_color {sur_choix};
+@define-color theme_unfocused_selected_bg_color {choix};
+@define-color theme_unfocused_selected_fg_color {sur_choix};
 .xfce4-panel.panel .tasklist > button:checked {{ background-color: {p['elevee']}; color: {p['texte']}; }}
 tooltip, tooltip.background {{ background-color: {p['elevee']}; color: {p['texte']}; border: 1px solid {p['bordure']}; }}
 tooltip label {{ color: {p['texte']}; }}
@@ -196,14 +209,188 @@ def terminal(palettes):
 """)
 
 
-def gtk4(d, p):
-    """Couleurs nommées de libadwaita, chargées par ~/.config/gtk-4.0/gtk.css."""
+def gtk4(palettes):
+    """Couleurs de libadwaita, chargées par ~/.config/gtk-4.0/gtk.css. Le fond d'origine vaut #222226 en sombre et
+    #FAFAFB en clair : chaque couleur se déduit de lui, et une seule feuille suit le mode, même fenêtre ouverte."""
+    def selon_mode(cle):
+        s, c = rgb(palettes['Sombre'][cle]), rgb(palettes['Clair'][cle])
+        return 'rgb(from @window_bg_color ' + ' '.join(
+            f'calc({a} + (r - 34) * {(b - a) / 216:.5f})' for a, b in zip(s, c)) + ')'
     noms = dict(accent_bg='accent', accent='accent', accent_fg='sur_accent', window_bg='fond', window_fg='texte',
                 view_bg='surface', view_fg='texte', headerbar_bg='fond', headerbar_fg='texte', card_bg='elevee',
                 card_fg='texte', popover_bg='elevee', popover_fg='texte', dialog_bg='elevee', dialog_fg='texte',
                 sidebar_bg='fond', sidebar_fg='texte')
-    (d / 'gtk-4.0').mkdir()
-    (d / 'gtk-4.0/couleurs.css').write_text(''.join(f'@define-color {k}_color {p[v]};\n' for k, v in noms.items()))
+    Path('/usr/share/gulos/gtk4.css').write_text(
+        # Fichiers remplace l'accent par un gris dans sa grille : les mêmes valeurs y sont reposées.
+        ':root, .nautilus-grid-view gridview, .nautilus-network-view listview {\n' + ''.join(f"  --{k.replace('_', '-')}-color: {selon_mode(v)};\n" for k, v in noms.items()) + """}
+/* GNOME signale la sélection en gris : elle prend l'accent, comme sous les autres bureaux. */
+gridview > child:selected, listview > row:selected, columnview row:selected, .navigation-sidebar > row:selected {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 35%, transparent); }
+""")
+
+
+def vignette(chemin, p):
+    """Aperçu du mode dans les réglages de Plasma : une fenêtre et une barre, aux couleurs de la palette."""
+    lignes = [bytearray(1 + 600 * 3) for _ in range(337)]
+    for cle, x, y, w, h in (('bordure', 0, 0, 600, 337), ('fond', 0, 305, 600, 32), ('accent', 10, 311, 20, 20),
+                            ('fond', 100, 40, 400, 230), ('surface', 220, 70, 280, 200), ('accent', 110, 80, 100, 20),
+                            ('texte2', 110, 115, 80, 8), ('texte2', 110, 140, 80, 8), ('texte', 240, 90, 160, 10),
+                            ('texte2', 240, 115, 220, 8), ('texte2', 240, 135, 200, 8), ('accent', 400, 235, 80, 22)):
+        for ligne in lignes[y:y + h]:
+            ligne[1 + 3 * x:1 + 3 * (x + w)] = bytes(rgb(p[cle])) * w
+    bloc = lambda nom, d: struct.pack('>I', len(d)) + nom + d + struct.pack('>I', zlib.crc32(nom + d))
+    chemin.write_bytes(b'\x89PNG\r\n\x1a\n' + bloc(b'IHDR', struct.pack('>2I5B', 600, 337, 8, 2, 0, 0, 0))
+                       + bloc(b'IDAT', zlib.compress(b''.join(lignes))) + bloc(b'IEND', b''))
+
+
+def kde(mode, p, palettes):
+    """Schéma de couleurs et thème global de Plasma, proposés par la bascule clair/sombre de ses réglages."""
+    def jeu(nom, fond, autre, q=p, sel=False):
+        d = lambda cle: ','.join(map(str, rgb(q[cle])))
+        textes = dict(Active='accent', Inactive='texte2', Link='accent', Negative='erreur', Neutral='alerte',
+                      Normal='texte', Positive='succes', Visited='texte2')
+        return f'[Colors:{nom}]\nBackgroundAlternate={d(autre)}\nBackgroundNormal={d(fond)}\n' + ''.join(
+            f'Decoration{k}={d("accent")}\n' for k in ('Focus', 'Hover')) + ''.join(
+            f'Foreground{k}={d("sur_accent" if sel else v)}\n' for k, v in textes.items()) + '\n'
+    n, d = f'GulOS-{mode}', lambda cle: ','.join(map(str, rgb(p[cle])))
+    couleurs = ''.join((
+        jeu('Window', 'fond', 'surface'), jeu('View', 'surface', 'elevee'), jeu('Button', 'elevee', 'surface'),
+        jeu('Header', 'fond', 'surface'), jeu('Header][Inactive', 'fond', 'surface'), jeu('Tooltip', 'elevee', 'surface'),
+        jeu('Selection', 'accent', 'accent', sel=True), jeu('Complementary', 'fond', 'surface', palettes['Sombre']),
+        f"[WM]\nactiveBackground={d('fond')}\nactiveBlend={d('texte')}\nactiveForeground={d('texte')}\n"
+        f"inactiveBackground={d('fond')}\ninactiveBlend={d('texte2')}\ninactiveForeground={d('texte2')}\n\n"))
+    # Sans tiret : Plasma le retire du nom avant de chercher le fichier, et la bascule ne trouverait rien.
+    schema = f'GulOS{mode}'
+    Path('/usr/share/color-schemes').mkdir(exist_ok=True)
+    Path(f'/usr/share/color-schemes/{schema}.colors').write_text(
+        f'{couleurs}[General]\nColorScheme={schema}\nName={n}\n\n[KDE]\ncontrast=4\n')
+    ident = f'org.gulos.{mode.lower()}'
+    laf = Path(f'/usr/share/plasma/look-and-feel/{ident}')
+    (laf / 'contents/previews').mkdir(parents=True)
+    vignette(laf / 'contents/previews/preview.png', p)
+    (laf / 'metadata.json').write_text(json.dumps({'KPackageStructure': 'Plasma/LookAndFeel', 'KPlugin': {
+        'Id': ident, 'Name': n, 'Description': f'GulOS, mode {mode.lower()}', 'License': 'GPL-3.0-or-later',
+        'Category': '', 'Version': '1.0'}, 'X-Plasma-APIVersion': '2'}))
+    (laf / 'contents/defaults').write_text(f"""[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme={schema}
+
+[kdeglobals][Icons]
+Theme={n}
+
+[plasmarc][Theme]
+name=default
+
+[Wallpaper]
+Image=GulOS
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[KSplash]
+Engine=none
+Theme=None
+""")
+    konsole(mode, p)
+    if mode == 'Sombre':
+        # Mode par défaut, aussi pour SDDM, qui n'a pas de réglages personnels.
+        Path('/etc/xdg/kdeglobals').write_text(f"""{couleurs}[General]
+ColorScheme={schema}
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme={n}
+
+[KDE]
+LookAndFeelPackage={ident}
+DefaultLightLookAndFeel=org.gulos.clair
+DefaultDarkLookAndFeel=org.gulos.sombre
+widgetStyle=Breeze
+""")
+        fond = Path('/usr/share/wallpapers/GulOS')
+        (fond / 'contents/images').mkdir(parents=True, exist_ok=True)
+        (fond / 'metadata.json').write_text(json.dumps({'KPlugin': {'Id': 'GulOS', 'Name': 'GulOS'}}))
+        image = fond / 'contents/images/1920x1080.png'
+        image.unlink(missing_ok=True)
+        image.symlink_to('/usr/share/gulos/wallpaper.png')
+
+
+def konsole(mode, p):
+    """Un schéma par mode. Konsole ne suit pas le mode de lui-même : /usr/local/bin/konsole choisit au lancement."""
+    d = lambda h: ','.join(map(str, rgb(h)))
+    noir, bleu, violet, cyan, blanc = dict(
+        Sombre=(p['bordure'], '#7AA2F7', '#C792EA', '#5CCFE6', p['texte']),
+        Clair=(p['texte'], '#1D4ED8', '#7C3AED', '#0E7490', p['texte2']))[mode]
+    teintes = [noir, p['erreur'], p['succes'], p['alerte'], bleu, violet, cyan, blanc]
+    assert min(contraste(t, p['fond']) for t in teintes[1:]) >= 4.5, teintes
+    blocs = [('Background', p['fond']), ('BackgroundIntense', p['surface']), ('Foreground', p['texte']),
+             ('ForegroundIntense', p['texte'])]
+    blocs += [(f'Color{i}{s}', c) for i, c in enumerate(teintes) for s in ('', 'Intense')]
+    Path('/usr/share/konsole').mkdir(exist_ok=True)
+    Path(f'/usr/share/konsole/GulOS{mode}.colorscheme').write_text(
+        ''.join(f'[{n}]\nColor={d(c)}\n\n' for n, c in blocs) + f'[General]\nDescription=GulOS-{mode}\nOpacity=1\n')
+
+
+def gnome(palettes, accent):
+    """Feuilles du Shell, recolorées depuis les siennes. En clair, GNOME garde des parties sombres (aperçu, dock,
+    recherche) : la palette se choisit selon la propriété, puis ces parties sont inversées."""
+    ext = Path('/usr/share/gnome-shell/extensions/gulos@gulos')
+    res, sombre = '/usr/share/gnome-shell/gnome-shell-theme.gresource', palettes['Sombre']
+    for variante, p in (('dark', sombre), ('light', palettes['Clair'])):
+        def ligne(m):
+            texte = m[1].endswith('color') and not m[1].endswith(('background-color', 'border-color', 'shadow-color'))
+            noms = {'#222226': p['texte'] if texte and p is not sombre else sombre['fond'], '#2e2e33': sombre['surface'],
+                    '#36363a': sombre['elevee'], '#38383b': sombre['elevee'], '#9b9b9d': sombre['texte2'],
+                    '#78787b': p['texte2'], '#fafafb': sombre['texte'] if texte or p is sombre else p['fond']}
+
+            def une(c):
+                h = c[0].lower()
+                _, l, _ = tls(h)
+                if h in noms or texte or max(rgb(h)) - min(rgb(h)) > 12 or not .2 < l < .95:
+                    return noms.get(h, h)
+                # Autres gris de fond : champs de saisie et survols.
+                return sombre['bordure'] if l < .5 else p['bordure']
+            return m[1] + re.sub(r'#[0-9a-f]{6}\b', une, m[2], flags=re.I)
+        t = subprocess.run(['gresource', 'extract', res, f'/org/gnome/shell/theme/gnome-shell-{variante}.css'],
+                           check=True, capture_output=True, text=True).stdout
+        t = re.sub(r'([-\w]+)(\s*:[^;{}]*;)', ligne, t)
+        t = t.replace('-st-accent-fg-color', p['sur_accent']).replace('-st-accent-color', p['accent'])
+        if p is not sombre:
+            inverse = {sombre[k]: p[k] for k in ('fond', 'surface', 'elevee', 'bordure', 'texte', 'texte2')}
+            inverse |= {p['fond']: p['texte'], '#949497': p['texte2']}
+            clair = 'rgba(%d, %d, %d' % rgb(p['texte'])
+
+            def apercu(m):
+                if not re.search(r'overview|#dash|app-folder|search-|app-grid|page-(indic|navig)|workspace-(thumb|anim)',
+                                 m[1]) or re.search(r'recording|sharing', m[1]):
+                    return m[0]
+                corps = re.sub(r'#[0-9a-f]{6}\b', lambda c: inverse.get(c[0].upper(), c[0]), m[2], flags=re.I)
+                corps = re.sub(r'rgba\(25[05], 25[05], 25[15]', clair, corps)
+                return m[1] + '{' + corps.replace('st-lighten', 'st-darken') + '}'
+            t = re.sub(r'([^{}]*)\{([^{}]*)\}', apercu, t)
+        (ext / f'stylesheet-{variante}.css').write_text(t + f"""
+/* Barre, connexion et verrouillage */
+#panel {{ background-color: {p['fond']}; }}
+#lockDialogGroup {{ background-color: {sombre['fond']}; }}
+.login-dialog {{ background-image: url("file:///usr/share/gulos/wallpaper-sans-logo.jpg"); background-size: cover; }}
+""")
+    # Accent officiel le plus proche, pour les applications qui ne lisent que lui (Flatpak, sites).
+    officiels = dict(blue='#3584E4', teal='#2190A4', green='#3A944A', yellow='#C88800', orange='#ED5B00', red='#E62D42',
+                     pink='#D56199', purple='#9141AC')
+    ecart = lambda h: min(abs(tls(h)[0] - tls(accent)[0]), 1 - abs(tls(h)[0] - tls(accent)[0]))
+    proche = min(officiels, key=lambda k: ecart(officiels[k]))
+    Path('/usr/share/glib-2.0/schemas/92_gulos-accent.gschema.override').write_text(
+        f"[org.gnome.desktop.interface]\naccent-color='{proche}'\n")
+    subprocess.run(['glib-compile-schemas', '/usr/share/glib-2.0/schemas'], check=True)
 
 
 def installateur(p):
@@ -217,6 +404,14 @@ QLineEdit, QComboBox, QAbstractItemView, QTextEdit, QPlainTextEdit, QTextBrowser
   background-color: {p['surface']}; color: {p['texte']}; border: 1px solid {p['contour']}; border-radius: 3px; padding: 3px;
   selection-background-color: {p['accent']}; selection-color: {p['sur_accent']}; }}
 QAbstractItemView {{ border-color: {p['bordure']}; }}
+QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px; border: 1px solid {p['contour']};
+  border-radius: 3px; background-color: {p['surface']}; }}
+QRadioButton::indicator {{ border-radius: 8px; }}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background-color: {p['accent']}; }}
+QCheckBox::indicator:hover, QCheckBox::indicator:focus, QRadioButton::indicator:hover, QRadioButton::indicator:focus,
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ border-color: {p['accent']}; }}
+/* Calamares écrit la légende des partitions en noir, sans réglage possible : il lui faut un fond clair. */
+PartitionLabelsView {{ background-color: {p['texte']}; }}
 QPushButton {{ background-color: {p['elevee']}; border: 1px solid {p['contour']}; border-radius: 3px; padding: 5px 12px; }}
 QPushButton:hover, QPushButton:focus, QLineEdit:focus, QComboBox:focus {{ border-color: {p['accent']}; }}
 QPushButton:disabled {{ color: {p['contour']}; border-color: {p['bordure']}; }}
@@ -239,15 +434,22 @@ if sys.argv[1:]:
 
 conf = lire('/usr/share/gulos/theme.conf')
 palettes = {m: palette(conf['ACCENT'], conf['NEUTRE'], m) for m in ('Sombre', 'Clair')}
-xfce = Path('/usr/share/themes/Arc').exists()
+avec_arc, plasma = Path('/usr/share/themes/Arc').exists(), Path('/usr/share/plasma').exists()
 for mode, p in palettes.items():
-    d = Path(f'/usr/share/themes/GulOS-{mode}')
-    d.mkdir()
-    (d / 'index.theme').write_text(f'[Desktop Entry]\nType=X-GNOME-Metatheme\nName=GulOS-{mode}\n')
-    gtk4(d, p)
-    if xfce:
+    for motif in ('themes/GulOS-', 'icons/GulOS-', 'plasma/look-and-feel/org.gulos.'):
+        shutil.rmtree(f'/usr/share/{motif}{mode.lower() if motif.endswith(".") else mode}', ignore_errors=True)
+    if avec_arc:
+        d = Path(f'/usr/share/themes/GulOS-{mode}')
+        d.mkdir()
+        (d / 'index.theme').write_text(f'[Desktop Entry]\nType=X-GNOME-Metatheme\nName=GulOS-{mode}\n')
         arc(d, mode, p)
-        icones(mode, conf['DOSSIERS'])
-if xfce:
+    icones(mode, conf['DOSSIERS'])
+    if plasma:
+        kde(mode, p, palettes)
+gtk4(palettes)
+if Path('/usr/share/gnome-shell/gnome-shell-theme.gresource').exists():
+    gnome(palettes, conf['ACCENT'])
+if Path('/usr/bin/xfce4-terminal').exists():
     terminal(palettes)
-installateur(palettes['Sombre'])
+if Path('/etc/calamares/branding/gulos').exists():
+    installateur(palettes['Sombre'])

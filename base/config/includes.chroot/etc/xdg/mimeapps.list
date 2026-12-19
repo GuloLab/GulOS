@@ -4,4 +4,4 @@ x-scheme-handler/http=brave-origin.desktop;firefox-esr.desktop;
 x-scheme-handler/https=brave-origin.desktop;firefox-esr.desktop;
 text/html=brave-origin.desktop;firefox-esr.desktop;
 application/xhtml+xml=brave-origin.desktop;firefox-esr.desktop;
-application/pdf=atril.desktop;
+application/pdf=atril.desktop;org.kde.okular.desktop;org.gnome.Papers.desktop;

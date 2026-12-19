@@ -1,0 +1,7 @@
+{
+  "uuid": "gulos@gulos",
+  "name": "GulOS",
+  "description": "Couleurs de l'édition, en clair comme en sombre",
+  "shell-version": ["48"],
+  "session-modes": ["user", "unlock-dialog", "gdm"]
+}

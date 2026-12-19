@@ -1,0 +1,7 @@
+#!/bin/sh
+# Konsole ne suit pas le mode du bureau : en clair, son profil par défaut devient le clair.
+# Un profil choisi par l'utilisateur (~/.config/konsolerc) passe toujours avant.
+if [ "$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)" = GulOSClair ]; then
+	export XDG_CONFIG_DIRS="/usr/share/gulos/konsole-clair:${XDG_CONFIG_DIRS:-/etc/xdg}"
+fi
+exec /usr/bin/konsole "$@"

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Bascule tout le bureau Xfce en mode clair ou sombre, aux couleurs de l'édition.
+set -e
+case ${1:-} in
+	clair) t=GulOS-Clair s=prefer-light ;;
+	sombre) t=GulOS-Sombre s=prefer-dark ;;
+	*) echo "Usage : gulos-apparence clair|sombre" >&2; exit 64 ;;
+esac
+regle() { xfconf-query -c "$1" -p "$2" -n -t string -s "$t"; }
+regle xsettings /Net/ThemeName
+regle xsettings /Net/IconThemeName
+regle xfwm4 /general/theme
+gsettings set org.gnome.desktop.interface color-scheme "$s"
