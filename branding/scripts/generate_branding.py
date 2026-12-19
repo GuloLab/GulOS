@@ -312,8 +312,13 @@ def cutout_chromakey(src_path: Path, key_mode: str = "cobalt") -> Image.Image:
     cropped = out.crop(bbox)
     cw, ch = cropped.size
     canvas_size = 1024
-    target = int(canvas_size * 0.86)
-    scale = min(target / cw, target / ch)
+    # Normalisation stricte sur les pixels visibles réels (alpha > 128) pour égaliser les 7 logos
+    opaque_px = int((np.asarray(cropped)[:, :, 3] > 128).sum())
+    target_opaque = 238_000.0
+    scale_area = (target_opaque / max(1, opaque_px)) ** 0.5
+    max_w = canvas_size * 0.96
+    max_h = canvas_size * 0.80
+    scale = min(scale_area, max_w / cw, max_h / ch)
     nw, nh = max(1, round(cw * scale)), max(1, round(ch * scale))
     resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
 
@@ -1517,8 +1522,8 @@ def build_contact_sheets() -> None:
             card_bg = (min(255, card_bg[0] + 10), min(255, card_bg[1] + 10), min(255, card_bg[2] + 12))
             sd.rounded_rectangle([x0 + 10, y0 + 10, x0 + cw - 10, y0 + ch - 10],
                                  radius=16, fill=card_bg, outline=hex_rgb(EDITIONS[ed]["bg_high"]), width=2)
-            logo = Image.open(EDITIONS_DIR / ed / "logo.png").convert("RGBA").resize((272, 272), Image.Resampling.LANCZOS)
-            sheet.paste(logo, (x0 + (cw - 272) // 2, y0 + 24), logo)
+            logo = Image.open(EDITIONS_DIR / ed / "logo.png").convert("RGBA").resize((304, 304), Image.Resampling.LANCZOS)
+            sheet.paste(logo, (x0 + (cw - 304) // 2, y0 + 12), logo)
             t_main, t_tone = titles[ed]
             tw = sd.textlength(t_main, font=f_lbl)
             sd.text((x0 + cw / 2 - tw / 2, y0 + 318), t_main, font=f_lbl, fill=hex_rgb("#F8FAFC"))

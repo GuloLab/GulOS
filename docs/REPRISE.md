@@ -27,9 +27,9 @@ Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Les ISO de 12 h et 12 h 
 | Menu GRUB du système installé | Nom GulOS, icônes et fond noir au chargement ; conservés après une mise à jour de GRUB | 21 h 09 |
 | Mise à jour du noyau, de GRUB et de shim, retrait d'un noyau, retour au noyau précédent par le menu (BIOS et Secure Boot) | Réussis | 20 h 55 |
 | Démarrage quand le firmware a perdu son entrée, Secure Boot | Réussi par le chargeur de secours signé | 20 h 55 |
-| Kit avec les couches de bureau : live (BIOS, UEFI, Secure Boot), installation sans réseau en BIOS et Secure Boot | Réussi, aucun service en échec ; 691 à 721 Mo de RAM en live, 720 à 754 Mo installé ; mêmes paquets qu'avant, moins `hunspell-en-us` | live 12 h 50 ; installation 12 h |
-| Den sous Plasma, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 248 à 1 271 Mo en live, 1 258 Mo installé | live 13 h 08 ; installation 12 h |
-| Ghost sous GNOME, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 110 à 1 256 Mo en live, 1 128 Mo installé | live 13 h 08 ; installation 12 h |
+| Kit avec les couches de bureau : live (BIOS, UEFI, Secure Boot), installation sans réseau en BIOS et Secure Boot | Réussi, aucun service en échec ; 716 à 725 Mo de RAM en live, 720 à 754 Mo installé (735 Mo en ligne, Brave présent) ; mêmes paquets qu'avant, moins `hunspell-en-us` | live 18 h 07 ; installation en ligne 12 h 50, les autres 12 h |
+| Den sous Plasma, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 265 à 1 280 Mo en live, 1 269 Mo installé, Brave présent | live 18 h 07 ; installation 13 h 08 |
+| Ghost sous GNOME, construction d'essai : live (trois firmwares), installation Secure Boot | Réussi, aucun service en échec ; 1 119 à 1 238 Mo en live, 1 134 Mo installé, Brave présent et en tête du dock | live 18 h 07 ; installation 13 h 08, dock corrigé ensuite en VM |
 | Couleurs des 6 éditions sous Xfce, Plasma et GNOME, en clair et en sombre | 36 combinaisons vues à l'écran (fichiers, menu), et 18 écrans de connexion | 12 h |
 | Thèmes clair et sombre de Kit | Connexion, menus, fichiers, terminal, logithèque, Firefox et installateur suivent la palette ; bascule par le bouton de la barre, conservée après redémarrage | 1 h 44 |
 | Habillage | Carcajou entier en grand, première tête en petit ; menu GRUB, chargement, installateur, connexion et bureau conformes | 0 h 22 |
