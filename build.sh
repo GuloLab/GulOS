@@ -102,6 +102,7 @@ rsvg-convert -w 512 -h 512 "$logo_svg" -o "$share/logo.png"
 rsvg-convert -w 96 -h 96 "$logo_svg" -o "$share/watermark.png"
 rsvg-convert -w 1920 -h 1080 "$wp_svg" -o "$share/wallpaper.png"
 cp "$wp_svg" "$share/wallpaper.svg"
+cp "$theme_conf" "$share/theme.conf"
 cp "$ed_brand/wallpaper-sans-logo.jpg" "$share/wallpaper-sans-logo.jpg"
 if [[ -f $ed_brand/grub-bg-800x600.png ]]; then
   cp "$ed_brand/grub-bg-800x600.png" config/bootloaders/grub-pc/splash.png

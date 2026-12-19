@@ -17,16 +17,17 @@
 
 ## Ce qui est vérifié
 
-Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Celle de 0 h 22 correspond au code de `main` :
+Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Celle de 1 h 44 correspond au code de `main` :
 
 | Test | Résultat | ISO |
 |---|---|---|
-| Live de Kit, noyau Debian (BIOS, UEFI, Secure Boot) | Réussi, 40 s environ, 702 à 714 Mo de RAM | 0 h 22 |
-| Installation en clair, en BIOS et en UEFI Secure Boot | Réussie, aucun service en échec, 716 à 760 Mo de RAM au repos (objectif : 700) | 0 h 22 |
+| Live de Kit, noyau Debian (BIOS, UEFI, Secure Boot) | Réussi, 40 s environ, 688 à 702 Mo de RAM | 1 h 44 |
+| Installation en clair, en BIOS et en UEFI Secure Boot | Réussie, aucun service en échec, 742 à 744 Mo de RAM au repos (objectif : 700) | 1 h 44 |
 | Installation chiffrée (LUKS2) sans réseau, en BIOS et en UEFI Secure Boot | Réussie, 718 à 783 Mo de RAM au repos ; clavier AZERTY au déverrouillage, mauvaise phrase refusée ; démarre aussi après régénération de l'initramfs et avec un firmware vierge | 21 h 09 ; refaite sous Secure Boot à 0 h 22 |
 | Menu GRUB du système installé | Nom GulOS, icônes et fond noir au chargement ; conservés après une mise à jour de GRUB | 21 h 09 |
 | Mise à jour du noyau, de GRUB et de shim, retrait d'un noyau, retour au noyau précédent par le menu (BIOS et Secure Boot) | Réussis | 20 h 55 |
 | Démarrage quand le firmware a perdu son entrée, Secure Boot | Réussi par le chargeur de secours signé | 20 h 55 |
+| Thèmes clair et sombre de Kit | Connexion, menus, fichiers, terminal, logithèque, Firefox et installateur suivent la palette ; bascule par le bouton de la barre, conservée après redémarrage | 1 h 44 |
 | Habillage | Carcajou entier en grand, première tête en petit ; menu GRUB, chargement, installateur, connexion et bureau conformes | 0 h 22 |
 | Icône du navigateur | Ouvre Firefox en live et hors ligne, puis Brave une fois installé | 19 h 32 |
 | Brave au retour du réseau | Installé seul par `gulos-navigateur.service`, au plus 15 min après l'échec précédent | 19 h 32 |
@@ -44,7 +45,6 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 Limites connues :
 
-- La boîte de connexion est blanche et les sélections du bureau bleues : elles ne suivent pas encore la palette de l'édition.
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
 - La demande de phrase secrète est en anglais et affiche l'identifiant technique du disque.

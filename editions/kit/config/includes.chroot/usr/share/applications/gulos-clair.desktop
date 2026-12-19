@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Light mode
+Name[fr]=Mode clair
+Comment=Light windows and menus
+Comment[fr]=Fenêtres et menus clairs, aux couleurs de GulOS
+Exec=gulos-apparence clair
+Icon=weather-clear
+Categories=Settings;DesktopSettings;X-XFCE-SettingsDialog;X-XFCE-PersonalSettings;
+OnlyShowIn=XFCE;
+Keywords=appearance;theme;light;dark;
+Keywords[fr]=apparence;thème;clair;sombre;
