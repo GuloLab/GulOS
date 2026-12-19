@@ -9,7 +9,7 @@ pack.
 
 | Idée | Verdict |
 |---|---|
-| **Serveur domestique (Burrow, le terrier)** | Édition : allumé en permanence, sans bureau, il *doit* écouter le réseau, ce que le socle interdit partout ailleurs |
+| **Serveur domestique (Burrow, le terrier)** | Édition : allumé en permanence, administré à distance, il *doit* écouter le réseau, ce que le socle interdit partout ailleurs |
 | Développement, création, IA locale | Pack de Den |
 | Dépannage | Entrée « Réparer GulOS » dans chaque ISO |
 | Éducation, enfants | Pack « Famille » de Den |
@@ -27,7 +27,9 @@ Unraid, OpenMediaVault, YunoHost.
 
 ## Exigences
 
-- Sans bureau ; administration par page web sur le réseau local, avec double authentification.
+- **Interface graphique** (décidée le 2026-12-19) : une seule page web, avec double authentification, ouverte depuis
+  un autre appareil du réseau local ou en plein écran sur le serveur (`cage` et un navigateur lancé à la demande).
+  Pas de bureau. Contenu de l'accueil : [06-paquets.md](06-paquets.md#interface-de-burrow).
 - Applications en conteneurs Podman, choisies dans le catalogue, chacune avec ses droits et sa sauvegarde.
 - Stockage redondant, instantanés, contrôle d'intégrité mensuel, alerte avant panne de disque.
 - **Règle 3-2-1 guidée :** une sauvegarde hors site chiffrée, restauration testée chaque mois.

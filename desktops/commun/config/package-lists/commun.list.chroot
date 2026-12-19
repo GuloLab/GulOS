@@ -14,4 +14,16 @@ pipewire-audio rtkit alsa-ucm-conf
 cups cups-browsed cups-pk-helper ipp-usb avahi-daemon
 # Navigateur (Brave Origin est installé depuis son dépôt, Firefox sert au live et hors ligne)
 firefox-esr firefox-esr-l10n-fr
-gstreamer1.0-libav gstreamer1.0-plugins-bad hunspell-fr flatpak
+gstreamer1.0-libav hunspell-fr flatpak
+# gulo setup : catalogue et fenêtre
+python3-yaml python3-gi gir1.2-gtk-3.0
+# Lecteur d'écran, avec sa voix : orca seul reste muet
+orca speech-dispatcher-espeak-ng
+# Émojis en couleur
+fonts-noto-color-emoji
+# Micrologiciels (recherche à la demande, crochet 0540), état des disques, scanners réseau sans pilote
+fwupd smartmontools sane-airscan
+# Démarrés seulement si le matériel est là : Thunderbolt, empreinte digitale, rotation de l'écran
+bolt fprintd libpam-fprintd iio-sensor-proxy
+# Machine virtuelle : taille d'écran et presse-papiers sous QEMU et VMware
+spice-vdagent open-vm-tools-desktop

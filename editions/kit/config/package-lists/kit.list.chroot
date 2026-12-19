@@ -1,4 +1,6 @@
 # Applications
-mousepad ristretto atril celluloid
+mousepad ristretto evince celluloid
 # Logithèque
 gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
+# Calculatrice, disques, processus, photos d'iPhone, clavier visuel
+galculator gnome-disk-utility xfce4-taskmanager heif-gdk-pixbuf onboard
