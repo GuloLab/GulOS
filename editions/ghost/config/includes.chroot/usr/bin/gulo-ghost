@@ -1,0 +1,106 @@
+#!/bin/bash
+# gulo-ghost : identités de GulOS Ghost. Chacune a sa passerelle et son poste, les images officielles de Whonix,
+# non modifiées et reliées par un câble virtuel à deux bouts : aucun réseau n'est commun à deux identités.
+# La passerelle garde son état (un relais d'entrée Tor se garde longtemps) ; le poste vit en mémoire, sauf « persistant ».
+# GulOS n'est pas affilié à Whonix.
+set -Eeuo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+
+version=18.2.4.3
+source=https://download.whonix.org/libvirt/$version
+cle=/usr/share/gulos/ghost/whonix.asc
+empreinte=916B8D99C38EAF5E8ADC7A2A8D66066A2EEACCDA
+images=/var/lib/gulos/ghost/images
+garde=/var/lib/gulos/ghost/identites
+vif=/run/gulos-ghost
+
+usage() { cat >&2 <<'A'; exit 64; }
+gulo-ghost telecharger [CLI|LXQt]        télécharge par Tor, vérifie et installe les images de Whonix
+gulo-ghost importer <archive>            la même chose avec une archive déjà là, et sa signature .asc à côté
+gulo-ghost ouvrir <identité> [persistant]
+gulo-ghost fermer <identité>
+gulo-ghost liste
+A
+fin() { echo "gulo-ghost : $*" >&2; exit 1; }
+nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus"; }
+
+importer() { # La signature porte le nom du fichier : une vieille version renommée est refusée.
+  local f=$1 s; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale : le piège s'exécute hors de la fonction
+  gpg --homedir "$t" --batch -q --import "$cle"
+  s=$(gpg --homedir "$t" --batch --status-fd 1 --verify "$f.asc" "$f" 2> /dev/null) || fin "signature refusée : $f"
+  grep -q "^\[GNUPG:\] VALIDSIG .* $empreinte\$" <<< "$s" || fin "signature d'une autre clé : $f"
+  grep -qxF "[GNUPG:] NOTATION_DATA ${f##*/}" <<< "$s" || fin "la signature est celle d'un autre fichier : $f"
+  mkdir -p "$images"; rm -rf "$images.neuf"; mkdir "$images.neuf"
+  tar -C "$images.neuf" -I 'xz -T0' -xSf "$f"
+  local r; for r in Gateway Workstation; do mv "$images.neuf"/Whonix-$r-*.qcow2 "$images.neuf/$r-$version.qcow2"; done
+  # Les anciennes images restent : des identités gardées s'appuient dessus.
+  mv -f "$images.neuf"/* "$images/"; rmdir "$images.neuf"
+  echo "Images de Whonix $version installées. Licence : $images/WHONIX_BINARY_LICENSE_AGREEMENT"
+}
+
+telecharger() {
+  local n=Whonix-${1:-LXQt}-$version.Intel_AMD64.qcow2.libvirt.xz d=/var/cache/gulos-ghost s
+  mkdir -p "$d"; chown _apt "$d"
+  for s in .asc ''; do /usr/lib/apt/apt-helper download-file "$source/$n$s" "$d/$n$s"; done
+  importer "$d/$n"; rm -rf "$d"
+}
+
+# Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte et la RAM changent.
+definir() { # Gateway|Workstation nom disque compte cœur
+  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2
+  uid=$(id -u "$4") gid=$(id -g "$4")
+  if [[ $role == Gateway ]]; then # 0,5 Go utilisé sur les 2 prévus. Tor attend un choix au premier démarrage : ce sera ici une connexion directe.
+    plus="<sysinfo type='smbios'><oemStrings><entry>io.systemd.credential.binary:tmpfiles.extra=$(
+      printf 'f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - DisableNetwork 0\\n\n' | base64 -w0)</entry></oemStrings></sysinfo>"
+    os="<smbios mode='sysinfo'/>" go=1
+  fi
+  sed -E "s|<name>.*</name>|<name>$2</name>|
+    s|type=\"volume\" device=\"disk\"|type='file' device='disk'|
+    s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|<source file='$3'/>|
+    s|(['\"])5577\1|'$((20000 + 2 * n))'|; s|(['\"])6688\1|'$((20001 + 2 * n))'|
+    s|cpuset='[01]'|cpuset='$5'|; s|unit='GB'>2<|unit='GB'>$go<|
+    s|</os>|$os</os>$plus|
+    s|</domain>|<seclabel type='static' model='dac' relabel='yes'><label>+$uid:+$gid</label></seclabel></domain>|" "$xml"
+}
+
+ouvrir() {
+  local id=$1 d=$vif/$1 g=$garde/$1 n=0 poste c
+  [[ -e $images/Whonix-Gateway.xml ]] || fin "images absentes : gulo-ghost telecharger"
+  [[ ! -e $d ]] || fin "$id est déjà ouverte"
+  mountpoint -q "$vif" || { mkdir -p "$vif"; mount -t tmpfs -o mode=0711,nosuid,nodev,noexec,size=60% ghost "$vif"; }
+  while grep -qsx "$n" "$vif"/*/numero; do n=$((n + 1)); done; ((n < 100)) || fin "trop d'identités ouvertes"
+  systemctl start libvirtd.service
+  mkdir -p "$g"; chmod 711 "$garde" "$g"; mkdir -m 711 "$d"; echo "$n" > "$d/numero"
+  trap 'fermer "$id"' ERR
+  neuf() { [[ -e $2 ]] || qemu-img create -q -f qcow2 -F qcow2 -b "$images/$1-$version.qcow2" "$2"; }
+  neuf Gateway "$g/passerelle.qcow2"
+  poste=$d/poste.qcow2; [[ ${2:-} != persistant ]] || poste=$g/poste.qcow2
+  neuf Workstation "$poste"
+  c=$(nproc)
+  definir Gateway "passerelle-$id" "$g/passerelle.qcow2" ghost-passerelle $((2 * n % c)) > "$d/passerelle.xml"
+  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) > "$d/poste.xml"
+  # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
+  grep -qE '5577|6688|pool=' "$d"/*.xml && { fermer "$id"; fin "définitions de Whonix inattendues"; }
+  virsh -q create "$d/passerelle.xml"
+  virsh -q create "$d/poste.xml"
+  trap - ERR
+  echo "$id ouverte, poste ${2:-jetable}"
+}
+
+fermer() {
+  local id=$1 v i
+  for v in poste passerelle; do virsh -q shutdown "$v-$id" 2> /dev/null || true; done
+  for ((i = 0; i < 60; i++)); do virsh -q list --name | grep -qxE "(poste|passerelle)-$id" || break; sleep 1; done
+  for v in poste passerelle; do virsh -q destroy "$v-$id" 2> /dev/null || true; done
+  rm -rf "${vif:?}/$id"
+}
+
+[[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
+case ${1:-} in
+  telecharger) [[ ${2:-LXQt} =~ ^(CLI|LXQt)$ ]] || usage; telecharger "${2:-LXQt}" ;;
+  importer) [[ -f ${2:-} ]] || usage; importer "$(readlink -f "$2")" ;;
+  ouvrir) nom "${2:-}"; [[ ${3:-persistant} == persistant ]] || usage; ouvrir "$2" "${3:-}" ;;
+  fermer) nom "${2:-}"; [[ -e $vif/$2 ]] || fin "$2 n'est pas ouverte"; fermer "$2" ;;
+  liste) for d in "$garde"/*/; do [[ -d $d ]] || continue; i=$(basename "$d"); [[ -e $vif/$i ]] && echo "$i ouverte" || echo "$i fermée"; done ;;
+  *) usage ;;
+esac
