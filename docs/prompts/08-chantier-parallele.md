@@ -79,10 +79,12 @@ Ghost reste une suite de lots : le lot 3 ne commence pas si l'essai bloquant du 
 1. **Un dossier de travail par agent :** `GULOS_WORK=/srv/gulos-work/<agent>`, et des VM nommées `<agent>-…`.
 2. **Deux verrous pour tous :** une seule construction, une seule suite lourde (10 Go de RAM ou plus) à la fois.
    ```bash
-   flock /srv/gulos-work/construction.lock env GULOS_WORK=/srv/gulos-work/hunter ./build.sh hunter
+   flock /srv/gulos-work/construction.lock env GULOS_WORK=/srv/gulos-work/hunter \
+     GULOS_MIRROR=http://127.0.0.1:3142/deb.debian.org/debian/ ./build.sh hunter
    flock /srv/gulos-work/lourd.lock        env GULOS_WORK=/srv/gulos-work/ghost  bash tests/ghost.sh <disque>
    ```
    Les petites VM (4 Go au plus) : une par agent, si 6 Go restent libres après l'avoir lancée.
+   Deux suites lourdes en même temps dépassent leurs délais, même avec 48 Go : constaté le 2026-12-20.
 3. **Essayer avant de construire.** Appliquer ses fichiers à un système déjà installé, dans un clone `qcow2`, et n'attendre une
    ISO que pour la preuve finale. C'est le plus gros gain de temps.
 4. Pendant qu'une construction attend son tour : rédiger, relire, contrôler la syntaxe. Jamais d'attente active.
@@ -112,7 +114,8 @@ S'inspirer des usages, ne copier ni code, ni textes, ni images.
 1. **Accueil.** « Essentiel » (rien à faire), « Recommandé » (un clic ; absent si l'édition n'en a pas), « Je choisis ». Un lien
    « Plus tard », et une case « Ouvrir au démarrage ».
 2. **Une question, propre à l'édition** (tableau ci-dessous). La réponse ouvre les bons thèmes ; elle n'installe rien.
-3. **Thèmes.** Catégories à gauche, besoins à droite, recherche en haut, panier en bas.
+3. **Thèmes, une page par type.** Types à gauche avec le nombre de cochés, la page du type choisi à droite rangée par
+   besoins, « Type précédent » et « Type suivant », recherche dans tous les types en haut, panier en bas.
 4. **Récapitulatif.** Nombre, taille à télécharger et sur le disque, et ce qui change : dépôt, service, port, logiciel
    propriétaire, données envoyées.
 5. **Installation.** Un instantané d'abord, puis chaque logiciel avec son état. La fenêtre peut être fermée : le travail
@@ -200,13 +203,8 @@ juridique sur les licences, nom du mainteneur de Ghost.
 ## 10. Première action
 
 Contrôle le § 2. S'il est rempli, fais la vague 0 **sans lancer d'agent** : propose le format de `catalogue.yaml` et de
-`accueil.yaml` sur la seule catégorie Jeu, montre la fenêtre de Frenzy en VM, et pose ces deux questions, avec ta
-recommandation :
-
-1. porter la mémoire de WSL de 31 à 48 Go (le PC en a 64), ce qui redémarre WSL et permet deux suites lourdes à la fois ;
-2. installer un cache de paquets (`apt-cacher-ng`) dans WSL, pour que les constructions ne retéléchargent pas tout.
-
-Attends l'accord, puis lance la vague 1.
+`accueil.yaml` sur la seule catégorie Jeu, puis montre la fenêtre de Frenzy en VM. WSL a 48 Go et `apt-cacher-ng` écoute
+sur 127.0.0.1:3142 depuis le 2026-12-20. Attends l'accord sur le format et la maquette, puis lance la vague 1.
 
 ## Sources des constats
 
