@@ -40,7 +40,7 @@ personne dont la sécurité physique dépend de l'anonymat doit utiliser Tails.
 - Poste **jetable** par défaut, détruit à la fermeture ; poste **persistant** sur choix explicite.
 - Presse-papiers, fichiers et périphériques jamais partagés sans geste volontaire ; fichiers sortants
   proposés au nettoyage des métadonnées (mat2).
-- Le choix d'applications du socle ne s'applique qu'aux postes persistants : moins un poste est
+- Au-delà de cette trousse, le choix d'applications ne s'applique qu'aux postes persistants : moins un poste est
   personnalisé, moins il se distingue.
 
 ## 4. Navigateur : exception à la règle Brave
@@ -71,7 +71,8 @@ personne dont la sécurité physique dépend de l'anonymat doit utiliser Tails.
 ## 7. Applications
 
 Essentiel : Tor Browser, KeePassXC, OnionShare, mat2, messagerie compatible Tor, éditeur de texte,
-visionneuse isolée pour documents suspects. Rien d'autre par défaut.
+visionneuse isolée pour documents suspects. Décidé le 2026-12-20 : trousse complète dans les postes, identique pour tous,
+et hôte presque vide ; voir [32-ghost-logiciels.md](32-ghost-logiciels.md), qui l'emporte.
 
 ## Contraintes
 
