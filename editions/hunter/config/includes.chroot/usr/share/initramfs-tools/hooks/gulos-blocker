@@ -1,0 +1,8 @@
+#!/bin/sh
+[ "$1" != prereqs ] || exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /usr/sbin/blockdev /usr/sbin
+copy_exec /usr/sbin/blkid /usr/sbin
+copy_file script /usr/bin/gulo-blocker
+for f in 01 61; do copy_file rules /usr/lib/udev/rules.d/$f-gulos-blocker.rules; done
+[ ! -e /etc/gulos/bloqueur.conf ] || copy_file conf /etc/gulos/bloqueur.conf

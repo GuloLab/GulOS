@@ -1,0 +1,2 @@
+# Volontairement sans règle : remplace celle de lvm2, qui activerait seule les volumes d'un disque examiné.
+# GulOS n'utilise pas LVM. Activer à la main, sur une copie : vgchange -ay.

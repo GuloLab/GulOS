@@ -1,0 +1,2 @@
+# Avant toute autre règle : lecture seule, sans rien lire du disque. Un échec laisse une trace dans le journal.
+SUBSYSTEM=="block", ACTION=="add|change", PROGRAM=="/usr/bin/gulo-blocker verrou %k", ENV{GULOS_BLOCKER}="1"

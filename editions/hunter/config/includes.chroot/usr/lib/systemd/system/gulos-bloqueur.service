@@ -1,0 +1,14 @@
+[Unit]
+Description=Bloqueur d'écriture : commandes envoyées droit aux disques
+DefaultDependencies=no
+RequiresMountsFor=/sys/fs/bpf
+Before=sysinit.target
+ConditionKernelCommandLine=!gulos.blocker=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/bpftool prog loadall /usr/lib/gulos/bloqueur.bpf.o /sys/fs/bpf/gulos-bloqueur autoattach
+
+[Install]
+WantedBy=sysinit.target

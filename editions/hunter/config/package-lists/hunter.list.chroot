@@ -1,0 +1,2 @@
+# Charge la couche 4 du bloqueur d'écriture (BPF LSM)
+bpftool

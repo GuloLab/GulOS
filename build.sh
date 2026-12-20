@@ -57,6 +57,7 @@ lb config \
   --binary-images iso-hybrid --bootloaders "grub-pc,grub-efi" \
   --uefi-secure-boot enable --memtest memtest86+ \
   --debian-installer none --apt-recommends false \
+  --apt-options "--yes -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0" \
   --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
   --iso-application "$NAME" --iso-publisher "GulOS" \
   --iso-volume "GULOS_${edition^^}" --image-name "gulos-$edition" \
