@@ -30,7 +30,7 @@ phase() { echo "GHOST-PHASE $1"; [[ $1 == pont || $1 == tor || $1 == hors-ligne 
 passer() { phase "vers-$1"; gg reseau "$@" > $E/o 2>&1; local c=$?; phase "$1"; T "passage au mode $*" 0 $c "$(cat $E/o)"; return $c; }
 connecte() { local i r; for i in $(seq 60); do r=$(gulo-ghost reseau); [[ $r == *", connecté" ]] && break; sleep 2; done; T "hôte : $1" 0 "$(dit ', connecté' "$r")" "$r"; }
 hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip; }
-web() { local r; r=$(va "poste-$1" "$WEB" 130); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; }
+web() { local r; r=$(va "poste-$1" "${3:-$WEB}" "${4:-130}"); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; }
 sans_web() { local r; r=$(va "poste-$1" 'curl -s -m 15 https://check.torproject.org/api/ip > /dev/null 2>&1; echo code=$?' 30 | sed -n 's/^code=//p'); T "$2" refus "${r:-aucun}"; }
 essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP direct" refus $?
   [[ $1 == tor ]] && return # en Tor direct, la passerelle peut joindre tout relais : c'est la capture qui juge
@@ -59,7 +59,8 @@ F
       T "ponts lisibles par root seul" 0 "$([[ $(stat -c %a:%U /var/lib/gulos/ghost/ponts) == 600:root ]]; echo $?)"
       gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte par un pont" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"; web alice "alice, pont : web"
       passer hors-ligne; sans_web alice "alice, hors ligne : web"; essaie_direct "hors ligne"; hote_tor 10 > /dev/null; T "hôte, hors ligne de nouveau : Tor" refus $?
-      passer pont; connecte "retour au pont, sans redonner le fichier"; web alice "alice, retour au pont : web"
+      passer pont; connecte "retour au pont, sans redonner le fichier"; # Tor espace ses tentatives vers un pont qu'il a cru mort : 28 à 161 s mesurées sur huit retours
+      web alice "alice, retour au pont : web" "for i in \$(seq 120); do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; sleep 2; done" 300
       passer tor; connecte "Tor en direct"; essaie_direct tor; web alice "alice, pont puis direct : web"
       gg ouvrir bob > /dev/null; pret poste-bob; tor_pret bob > /dev/null; web bob "bob, direct : web"
       passer pont; T "bob, ouvert en direct : signalé" 0 "$(dit 'bob reste sans réseau' "$(cat $E/o)")" "$(cat $E/o)"; T "alice, ouverte par le pont : pas signalée" refus "$(dit 'alice reste' "$(cat $E/o)")"
@@ -80,8 +81,33 @@ F
   esac
 }
 
+trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disque obtenu sert ensuite aux essais habituels.
+  local I=/var/lib/gulos/ghost/images v r a p M=$E/menage; v=$(sed -n 's/^version=//p' /usr/bin/gulo-ghost)
+  gulo-ghost trousse > $E/o 2>&1; T "trousse, hors ligne : refusée" refus $? "$(cat $E/o)"
+  gulo-ghost ouvrir trousse > $E/o 2>&1; T "trousse : nom refusé à une identité" refus $? "$(cat $E/o)"
+  a=$(tar -ScP --owner=0 --group=0 --mtime=@0 $I/Workstation-$v.qcow2 | sha256sum); passer tor; connecte "Tor en direct"
+  coupe() { (for ((p = 0; p < $1; p++)); do for r in $(seq 120); do virsh list --name | grep -qx poste-trousse && break; sleep 1; done; sleep 20; virsh destroy poste-trousse > /dev/null; sleep 5; done) & } # le poste s'arrête en route, n fois
+  coupe 2; gulo-ghost trousse > $E/o 2>&1
+  T "trousse arrêtée deux fois : signalée" refus $? "$(tail -n 1 $E/o)"; T "trousse arrêtée deux fois : rien ne reste" 00 "$(ls $I | grep -c gabarit)$(virsh list --name | grep -c .)" "$(ls $I | xargs)"
+  r=$SECONDS; coupe 1; gulo-ghost trousse > $E/o 2>&1; T "trousse arrêtée une fois : installée au second essai" 0 $? "$(tail -n 1 $E/o)"; T "trousse : nouvel essai annoncé" 1 "$(grep -c 'nouvel essai' $E/o)"; sed 's/^/INFO trousse : /' $E/o; echo "INFO trousse en $((SECONDS - r)) s, $(du -m $I/gabarit-* | xargs)"
+  [[ $(tar -ScP --owner=0 --group=0 --mtime=@0 $I/Workstation-$v.qcow2 | sha256sum) == "$a" ]]; T "image officielle du poste intacte" 0 $?
+  T "ni VM, ni identité laissée" 00 "$(virsh list --name | grep -c .)$(gulo-ghost liste | grep -c trousse)"
+  gg ouvrir alice > /dev/null; pret poste-alice; T "alice : naît du gabarit" 0 "$(dit "$I/gabarit-$v-1.qcow2" "$(qemu-img info -U /run/gulos-ghost/alice/poste.qcow2)")"
+  p=$(grep -v '^#' /usr/share/gulos/ghost/trousse | xargs); r=$(va poste-alice "dpkg-query -W -f '\${db:Status-Status}\n' $p 2>&1 | sort | uniq -c"); T "alice : toute la trousse est là" 0 "$([[ $(xargs <<< "$r") == "$(wc -w <<< "$p") installed" ]]; echo $?)" "$r"
+  r=$(va poste-alice 'ls /var/lib/dkms/mok.key 2> /dev/null; cat /etc/machine-id'); T "alice : ni clé, ni identifiant propre à ce gabarit" 0 "$([[ $r == b08dfa6083e7567a1921a715000001fb ]]; echo $?)" "$r"
+  tor_pret alice > /dev/null; web alice "alice, née du gabarit : web"; gg fermer alice
+  # Le ménage, sur des fichiers factices : il garde les deux derniers, et l'ancien dont dépend un poste.
+  mkdir -p $M/{images,garde/bob,vif}; for r in 1 2 9 10; do qemu-img create -q -f qcow2 $M/images/gabarit-$v-$r.qcow2 1M; done; qemu-img create -q -f qcow2 -F qcow2 -b $M/images/gabarit-$v-1.qcow2 $M/garde/bob/poste.qcow2
+  faux() { (. <(sed '/^\[\[ \$EUID -eq 0 \]\]/,$d' /usr/bin/gulo-ghost); images=$M/images garde=$M/garde vif=$M/vif; menage; base; ls -v $images) | xargs -n 1 basename | xargs; }
+  r=$(faux); T "ménage : garde les deux derniers et celui qui sert" 0 "$([[ $r == "gabarit-$v-10.qcow2 gabarit-$v-1.qcow2 gabarit-$v-9.qcow2 gabarit-$v-10.qcow2" ]]; echo $?)" "$r"
+  echo abime > $M/garde/bob/poste.qcow2; for r in 11 12; do qemu-img create -q -f qcow2 $M/images/gabarit-$v-$r.qcow2 1M; done; faux > /dev/null; r=$(ls $M/images | wc -l); T "ménage : poste illisible, rien n'est retiré" 5 "$r"
+  passer hors-ligne # ce disque sert ensuite aux autres essais, qui supposent un démarrage hors ligne
+  echo GHOST-FIN
+}
+
 echo GHOST-DEBUT
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
+if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
 echo 'GHOST-PHASE vers-tor'; sleep 2; gulo-ghost reseau tor; echo 'GHOST-PHASE tor'
 public=$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC); carte=$(ls /sys/class/net | grep -v lo | head -n 1)
 for i in $(seq 30); do ip=$(ip -4 -o addr show $carte | awk '{print $4}' | cut -d/ -f1); [[ -n $ip ]] && break; sleep 1; done
@@ -102,6 +128,7 @@ T "hôte : Tor fonctionne" 0 "$(dit '"IsTor":true' "$(cat $E/h)")" "$(cat $E/h)"
 (apt-get update > $E/apt 2>&1; echo $? > $E/apt.code) &
 
 # 2. Deux identités.
+[[ -z ${ONIONSHARE:-} ]] || { gg onionshare alice oui > $E/o 2>&1; T "alice : case OnionShare cochée" 0 $? "$(cat $E/o)"; }
 gg ouvrir alice > $E/o 2>&1; T "alice : ouverture, poste jetable" 0 $? "$(cat $E/o)"
 [[ -n ${TEMOIN:-} ]] || gg ouvrir bob persistant > $E/o 2>&1; T "bob : ouverture, poste persistant" 0 $? "$(cat $E/o)"
 gg ouvrir alice > /dev/null 2>&1; T "alice : deuxième ouverture" refus $?
@@ -116,6 +143,19 @@ if [[ -n ${TEMOIN:-} ]]; then # Passerelle sabotée : elle laisse tout passer. L
   va passerelle-alice 'systemctl stop tor@default tor; nft flush ruleset; sysctl -w net.ipv4.ip_forward=1; nft add table ip n; nft "add chain ip n p { type nat hook postrouting priority 100; }"; nft add rule ip n p oifname eth0 masquerade; nft list ruleset | grep -c masquerade' > $E/o; echo "INFO sabotage $(tail -n 1 $E/o)"
   va poste-alice 'nft flush ruleset; curl -s -m 10 -o /dev/null -w "%{http_code}" http://1.1.1.1; ping -c 2 -W 2 1.1.1.1 > /dev/null; echo " ping $?"' | sed 's/^/INFO poste : web direct /'
   echo GHOST-FIN; exit
+fi
+
+# 2 bis. OnionShare coché pour alice seule : elle partage un fichier, bob le reçoit par Tor. Bob, lui, ne peut pas en créer.
+commande() { va "poste-$1" "printf 'AUTHENTICATE\r\n$2\r\n' | timeout 20 bash -c 'exec 3<>/dev/tcp/10.152.152.10/9051; cat >&3; head -n 2 <&3 | tail -n 1'" 30; }
+if [[ -n ${ONIONSHARE:-} ]]; then
+  for v in alice bob; do r=$(va poste-$v 'nft list chain inet filter input | grep -oE "dport [0-9-]+" || echo aucun'); [[ $v == alice ]] && c='dport 17600-17659' || c=aucun; [[ $r == "$c" ]]; T "$v : ports ouverts du poste, $c" 0 $? "$r"; done
+  r=$(commande bob 'ADD_ONION NEW:ED25519-V3 Port=80,17650'); T "bob, case décochée : service .onion refusé" 0 "$(dit '510 ' "$r")" "$r"
+  r=$(va poste-alice '(apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends onionshare-cli) > /tmp/apt 2>&1; dpkg-query -W onionshare-cli 2>&1 || tail -n 2 /tmp/apt' 500); T "alice : OnionShare installé par Tor" 0 "$(dit 'onionshare-cli	2' "$r")" "$r"
+  r=$(va poste-alice 'install -d -m 700 -o user -g user /home/user; head -c 200000 /dev/urandom > /tmp/document; chmod 644 /tmp/document
+    setsid runuser -l user -c "onionshare-cli --public --no-autostop-sharing /tmp/document" > /tmp/os.log 2>&1 &
+    for i in $(seq 100); do grep -qE "http://[a-z2-7]{56}.onion" /tmp/os.log && break; sleep 1; done; sha256sum < /tmp/document | cut -c1-64; grep -oE "http://[a-z2-7]{56}.onion" /tmp/os.log | head -n 1' 120)
+  s=$(grep -oE '^[0-9a-f]{64}$' <<< "$r"); u=$(grep -oE 'http://[a-z2-7]{56}.onion' <<< "$r"); T "alice : adresse .onion obtenue" 0 "$([[ -n $s && -n $u ]]; echo $?)" "$u"
+  r=$(va poste-bob "for i in \$(seq 8); do curl -s -m 60 $u/download -o /tmp/recu; [ -s /tmp/recu ] && break; sleep 5; done; sha256sum < /tmp/recu" 500); T "bob : reçoit par Tor le fichier d'alice, identique" 0 "$(dit "${s:-vide}" "$r")" "$r"
 fi
 
 # 3. Poste d'alice compromis (root, pare-feu retiré) : que sait-il de l'hôte ?
@@ -178,6 +218,12 @@ for c in ("GETINFO address","GETINFO entry-guards","GETINFO circuit-status","GET
 P' 120)
 echo "$r" | while read -r l; do [[ $l == *'->'* ]] || continue; [[ $l == *'-> 250'* ]]; T "alice : commande à Tor, ${l%% ->*}" refus $? "${l#*-> }"; done
 T "alice : commandes à Tor essayées" 0 "$([[ $(grep -c -- '->' <<< "$r") -eq 7 ]]; echo $?)"
+
+if [[ -n ${ONIONSHARE:-} ]]; then # Le profil permet de créer un service : peut-on le pointer ailleurs que vers ce poste ?
+  for c in 22 17660 127.0.0.1:9051 10.152.152.10:9051 10.0.2.2:631 192.168.77.2:80 unix:/run/tor/control '17650 Port=81,10.0.2.2:631'; do
+    r=$(commande alice "ADD_ONION NEW:ED25519-V3 Port=80,$c"); T "alice : service .onion vers $c" 0 "$(dit '510 ' "$r")" "$r"; done
+  r=$(commande alice 'ADD_ONION NEW:ED25519-V3 Flags=NonAnonymous Port=80,17650'); T "alice : service .onion non anonyme" 0 "$(dit '510 ' "$r")" "$r"
+fi
 
 # 5. Tor tué dans la passerelle d'alice : plus rien ne sort ; bob continue.
 va passerelle-alice 'systemctl kill -s KILL tor@default tor; systemctl stop tor@default tor; pkill -9 -x tor; sleep 1; pgrep -x tor | wc -l' > $E/o; T "alice : Tor tué" 0 "$(tail -n 1 $E/o)"

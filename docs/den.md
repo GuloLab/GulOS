@@ -61,6 +61,7 @@ Rien n'est coché, sauf l'Essentiel. Une seule application par fonction ; les va
 
 1. **LibreOffice par défaut**, OnlyOffice proposé pour les documents Word complexes. LibreOffice vient de Debian,
    donc avec ses correctifs de sécurité, et `gulo rollback` le couvre.
-2. **Packs à la demande**, pas dans l'ISO : catalogue commun `packages/catalogue.yaml` et `gulo setup`, à écrire.
+2. **Packs à la demande**, pas dans l'ISO (sauf LibreOffice et Skanpage, installés d'office depuis le 2026-12-20 ;
+   Thunderbird reste au choix) : catalogue commun `packages/catalogue.yaml` et `gulo setup`, à écrire.
 3. **Sauvegarde : Kup** (`kup-backup`) sur un disque externe, intégré aux réglages de Plasma, et **Vorta** (Borg) pour
    une copie distante chiffrée. Aucun des deux n'a encore été essayé : la tâche 9 le dira.

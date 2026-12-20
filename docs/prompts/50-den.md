@@ -16,7 +16,8 @@ ou un créateur travaille aussi sans frein. Références : Linux Mint, Fedora KD
 - KDE Plasma (Wayland), Mesa et noyau récents, Brave Origin, choix d'applications du socle.
 - **Venir de Windows :** reprise des documents, favoris et polices ; tableau d'équivalences des logiciels ;
   liste honnête de ce qui ne marchera pas (Adobe, certains logiciels professionnels).
-- **Packs métier :** Bureautique (LibreOffice ou OnlyOffice, Thunderbird), Création (Krita, GIMP, Inkscape,
+- **Packs métier :** Bureautique (LibreOffice installé d'office, OnlyOffice et Thunderbird au choix ;
+  voir [51-den-logiciels.md](51-den-logiciels.md)), Création (Krita, GIMP, Inkscape,
   Kdenlive, Blender, Ardour, gestion des couleurs), Développement et IA locale (Podman, Distrobox, éditeur au
   choix, modèles locaux selon la carte graphique), Famille (comptes enfants, temps d'écran).
 - **Sauvegarde proposée dès le premier jour** (disque externe ou distant chiffré), avec restauration testée.

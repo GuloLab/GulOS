@@ -47,7 +47,8 @@ applications**, et dont chaque promesse est contrôlée par un test.
 
 - Chaque entrée : identifiant, nom, usage en une phrase, source (Debian, Flathub, éditeur), taille,
   licence, données envoyées, éditions concernées, pack.
-- Seul l'Essentiel est coché. Rien n'est imposé, rien n'est caché ; tout reste modifiable par `gulo setup`.
+- Seul l'Essentiel est coché. Rien n'est imposé, rien n'est caché ; tout reste modifiable par `gulo setup`. Règles communes
+  et gestionnaire de chaque édition : [07-catalogue.md](07-catalogue.md).
 - Cinq écrans au plus, compréhensibles par un débutant, utilisables au clavier et au lecteur d'écran.
 - Un échec de téléchargement n'interrompt jamais l'installation : il est reporté au premier lancement.
 - Packs : Bureautique, Multimédia, Création, Développement et IA locale, Communication, Jeu,

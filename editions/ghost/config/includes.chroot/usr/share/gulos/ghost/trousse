@@ -1,0 +1,30 @@
+# Trousse des postes (ADR 0011, docs/prompts/32-ghost-logiciels.md) : paquets Debian, posés par Tor dans le gabarit.
+# La même pour tous les Ghost. Ce que l'image de Whonix contient déjà n'est pas répété ici.
+# Fichiers et messagerie
+onionshare
+thunderbird
+thunderbird-l10n-fr
+dino-im
+# Bureautique et PDF
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+libreoffice-l10n-fr
+libreoffice-qt6
+hunspell-fr
+evince
+pdfarranger
+xournalpp
+simple-scan
+# Images et son
+gimp
+inkscape
+audacity
+# Chiffrement et secrets
+kleopatra
+scdaemon
+age
+gtkhash
+ssss
+paperkey
+qrencode

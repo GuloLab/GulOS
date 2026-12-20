@@ -49,7 +49,10 @@ uniquement.
 - Journal chaîné par empreintes : qui, quoi, quand, version de l'outil, commande exacte.
 - Rapport PDF et HTML avec chaîne de possession. Horloge et fuseau contrôlés à l'ouverture.
 
-## 3. Arsenal, par packs du catalogue
+## 3. Arsenal, installé d'office
+
+Décidé le 2026-12-20 : l'arsenal est dans l'ISO. Liste, origine et poids : [11-hunter-logiciels.md](11-hunter-logiciels.md),
+qui l'emporte sur le tableau de départ ci-dessous.
 
 | Pack | Contenu de départ |
 |---|---|
@@ -98,7 +101,7 @@ avant toute action visible par la personne recherchée. Brave sert au quotidien,
 1. Test bloquant de la section 1 réussi à 100 %, rapport publié avec ses limites.
 2. Acquisition puis vérification d'un disque témoin par un second outil : empreintes identiques.
 3. Chaque outil du catalogue se lance et traite un échantillon de test.
-4. Base installée : 8 Go au plus hors packs.
+4. Poids : budget de [11-hunter-logiciels.md](11-hunter-logiciels.md).
 
 ## Première action
 

@@ -77,10 +77,10 @@ Noms contrôlés dans Debian 13 le 2026-12-19 (b : backports, c : `contrib`, n :
 |---|---|---|
 | **Socle, éditions à bureau** | `orca`, `fonts-noto-color-emoji`, `fwupd`, `smartmontools`, `sane-airscan`, `spice-vdagent`, `open-vm-tools-desktop`. Seulement si le matériel est là : `bolt`, `fprintd` et `libpam-fprintd`, `iio-sensor-proxy` | `fonts-noto-cjk` |
 | **Kit** | `galculator`, `gnome-disk-utility`, `xfce4-taskmanager`, `heif-gdk-pixbuf`, `onboard` | `catfish` |
-| **Den** | `kcalc`, `partitionmanager`, `kinfocenter`, `plasma-disks`, `kde-config-flatpak`, `maliit-keyboard` | Bureautique, Création, Développement, Famille |
+| **Den** | `kcalc`, `partitionmanager`, `kinfocenter`, `plasma-disks`, `kde-config-flatpak`, `maliit-keyboard` ; LibreOffice et Skanpage ([51](51-den-logiciels.md)) | Thunderbird, Création, Développement, Famille |
 | **Frenzy** | `steam-installer` (c), `steam-devices`, `gamescope` (b, c), `mangohud`, `goverlay`, `gamemode` si la mesure le justifie | `lutris` (c), `retroarch`, `obs-studio`, `piper`, `solaar`, `corectrl` |
-| **Hunter** | `guymager`, `ewf-tools`, `dc3dd`, `gddrescue`, `hashdeep`, `sleuthkit`, `testdisk`, `hdparm`, `nvme-cli`, `libimage-exiftool-perl`, `mat2`, `blktrace` | Tout l'arsenal offensif et l'OSINT, par packs |
-| **Ghost** | Hôte : `tor`, `apt-transport-tor`, `qemu-system-x86`, `libvirt-daemon-system`, `virt-manager`, `usbguard`. Poste : `keepassxc`, `onionshare`, `metadata-cleaner` | Espace « Clair » |
+| **Hunter** | `guymager`, `ewf-tools`, `dc3dd`, `gddrescue`, `hashdeep`, `sleuthkit`, `testdisk`, `hdparm`, `nvme-cli`, `libimage-exiftool-perl`, `mat2`, `blktrace` | Données volumineuses et outils propriétaires : l'arsenal est dans l'ISO depuis le 2026-12-20 ([11](11-hunter-logiciels.md)) |
+| **Ghost** | Hôte : `tor`, `apt-transport-tor`, `qemu-system-x86`, `libvirt-daemon-system`, `virt-manager`, `usbguard`. Poste : trousse complète ([32](32-ghost-logiciels.md)) | Espace « Clair » |
 | **Burrow** | `cockpit` et ses modules `storaged`, `networkmanager`, `podman`, `files` (b) ; `samba`, `wireguard-tools`, `podman`, `borgbackup`, `restic`, `smartmontools`, `nut-client`, `libpam-google-authenticator`, `libpam-u2f` | Médias, photos, domotique, serveurs de jeu, en conteneurs |
 | **Master** | Rien en propre : l'union des éditions validées, en couches | |
 

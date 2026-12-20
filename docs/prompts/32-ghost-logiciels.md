@@ -31,7 +31,8 @@ depuis une identité ouverte.
 
 **Accepté le 2026-12-20** ([ADR 0011](../adr/0011-ghost-whonix.md)), à deux conditions : l'empreinte de Tor Browser reste
 celle de Whonix, et `tests/ghost.sh` passe entièrement. Une mise à jour crée un nouveau gabarit, sans modifier l'ancien :
-les postes persistants en dépendent.
+les postes persistants en dépendent. **Construit et éprouvé le même jour** en machine virtuelle : résultats et limites dans
+l'ADR.
 
 ## 2. La trousse installée par défaut
 
@@ -66,9 +67,9 @@ Ce que l'image impose :
   `gulo-ghost onionshare <identité> oui|non`, éprouvé par `tests/ghost-onionshare.sh`. À la création d'une identité, la
   fenêtre montre une case **décochée** : « Je veux partager des fichiers avec OnionShare », et dessous : « Cette identité
   pourra créer une adresse .onion, joignable tant que le partage est ouvert. » Sans la case, OnionShare n'est pas au menu.
-- **Deux comptes**, `user` et `sysmaint` (`user-sysmaint-split`) : l'installation de la trousse passe sans doute par le
-  second, à éprouver.
-- **L'image est en anglais** (`en_US.UTF-8`), sans lecteur d'écran. Traduire les logiciels sans changer la langue annoncée
+- **Deux comptes**, `user` et `sysmaint` (`user-sysmaint-split`) : la trousse s'installe sans eux, en root,
+  dans un démarrage à part.
+- **L'image est en anglais** (`en_US.UTF-8`), sans lecteur d'écran, et la trousse l'est encore. Traduire les logiciels sans changer la langue annoncée
   par Tor Browser ; mesurer son empreinte avant et après.
 - **Electrum est là d'origine.** Le retirer distinguerait le poste : le laisser, sans le mettre en avant.
 - Audacity et VLC peuvent chercher une mise à jour ou une pochette : couper ces requêtes, puis le prouver par capture.
@@ -127,5 +128,7 @@ ce que Tails fait encore mieux.
 
 ## Première action
 
-Le relevé de l'image est fait (§ 2). Propose le gabarit : compte utilisé, coût en RAM et en temps de premier
-lancement. Attends mon accord avant de le construire.
+Le gabarit est construit (`gulo-ghost trousse`, liste dans `/usr/share/gulos/ghost/trousse`). Trouve d'abord pourquoi le poste
+redémarre pendant la construction sur une machine très chargée, puis réussis-la sur un vrai PC modeste. Ensuite : capture de
+24 h avec chaque logiciel ouvert, interface en français sans changer l'empreinte de Tor Browser, et choix de la trousse par
+la fenêtre « Ghost ».
