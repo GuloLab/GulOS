@@ -20,8 +20,8 @@ démarrage et sans réseau, rien de plus. Une liste est juste quand :
 
 ## État
 
-Kit et Den : faits et essayés en VM le 2026-12-19, listes à jour. Ghost a reçu les ajouts du socle à bureau. Restent le
-reste de Ghost, Frenzy, Hunter, Master et Burrow.
+Kit et Den : faits et essayés en VM le 2026-12-19, listes à jour. Frenzy : Steam, gamescope et MangoHud dans l'image,
+pack Jeu au catalogue. Ghost a reçu les ajouts du socle à bureau. Restent le reste de Ghost, Hunter, Master et Burrow.
 
 ## Contexte vérifié le 2026-12-19, avant ce chantier
 

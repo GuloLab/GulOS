@@ -1,0 +1,7 @@
+# Banc de mesure gulo-bench : relevé image par image, et une scène Vulkan libre toujours identique
+mangohud mangohud:i386 vkmark vulkan-tools
+# Steam : contrib, le client est téléchargé chez Valve au premier lancement. Il exige encore les bibliothèques et les
+# pilotes 32 bits, même dans sa bêta 64 bits (vérifié le 2026-12-19) : à retirer quand Valve et Debian s'en passeront.
+steam-installer steam-devices mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386
+# Limite d'images par jeu, et plus tard la session Salon (backports)
+gamescope

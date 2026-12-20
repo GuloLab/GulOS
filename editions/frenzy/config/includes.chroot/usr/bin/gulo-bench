@@ -1,0 +1,273 @@
+#!/usr/bin/python3
+"""Mesure la régularité des images (frame pacing), puis dit si un réglage mérite d'être gardé.
+
+gulo-bench run <série> [options] -- <commande>   ajoute des passes à une série
+  --passes N    5 par défaut ; avec 1, la commande n'est jamais arrêtée (jeu lancé depuis Steam)
+  --duree S     secondes relevées par passe, 30 par défaut
+  --attente S   secondes ignorées au début (chargement), 5 par défaut
+  --ips N       cadence visée ; sans limite par défaut
+  --charge      ajoute la charge de fond : navigateur, voix et téléchargement simulés
+  --scene NOM   nom de la scène ; celui de la commande par défaut
+gulo-bench reference <série>    scène vkmark à 60, 120 et 240 images/s, au repos puis en charge (environ 20 min)
+gulo-bench show <série>         résultats d'une série
+gulo-bench compare <avant> <après>
+gulo-bench --verifier           contrôle les calculs, sans rien lancer
+
+Jeu natif en OpenGL : mettre « mangohud » devant la commande.
+Steam, options de lancement : gulo-bench run essai --passes 1 --attente 60 --duree 60 -- %command%
+Les relevés sont dans ~/gulo-bench/<série>/<scène>/. Rien n'est envoyé.
+"""
+import argparse, csv, json, math, multiprocessing as mp, os, re, signal, statistics as st, subprocess, sys, tempfile, time
+from pathlib import Path
+
+DOSSIER = Path.home() / 'gulo-bench'
+COLONNES = ('frametime', 'MsBetweenPresents', 'FrameTime')  # MangoHud, puis PresentMon 1 et 2 pour Windows
+MESURES = {  # nom : (titre, unité, sens ; +1 si plus grand vaut mieux)
+    'ips': ('Moyenne', 'i/s', 1), 'bas': ('1 % low', 'i/s', 1), 'p99': ('p99', 'ms', -1), 'p999': ('p99,9', 'ms', -1),
+    'ecart': ('Écart entre images', 'ms', -1), 'saccades': ('Saccades', '/min', -1), 'watts': ('Puissance relevée', 'W', -1)}
+
+
+def lire(chemin):
+    """Temps de chaque image en ms, et puissance moyenne (processeur et carte graphique) si elle est relevée."""
+    with open(chemin, encoding='utf-8-sig', newline='') as f:
+        lignes = list(csv.reader(f))
+    debut, col = next(((i, c) for i, l in enumerate(lignes) for c in COLONNES if c in l), (None, None))
+    if col is None:
+        sys.exit(f'{chemin} : aucune colonne de temps d’image')
+    tete = lignes[debut]
+    corps = [l for l in lignes[debut + 1:] if len(l) >= len(tete)]
+    nombres = lambda nom: [float(l[tete.index(nom)] or 0) for l in corps] if nom in tete else []
+    temps = [t for t in nombres(col) if t > 0]
+    if len(temps) < 100:
+        sys.exit(f'{chemin} : {len(temps)} images seulement, relevé inutilisable')
+    watts = sum(st.fmean(v) for v in map(nombres, ('cpu_power', 'gpu_power')) if v)
+    return temps, watts or None
+
+
+def mesurer(temps, watts=None):
+    tri, n = sorted(temps), len(temps)
+    rang = lambda p: tri[min(n - 1, math.ceil(p * n) - 1)]
+    pires = tri[-max(1, n // 100):]
+    # Saccade : image 1,5 fois plus longue que la médiane de ses 20 voisines, et d'au moins 4 ms. Un changement de
+    # scène, qui ralentit toutes les images, n'en est pas une.
+    sacc = 0
+    for i, t in enumerate(temps):
+        if t > 4:
+            m = st.median_high(temps[max(0, i - 10):i] + temps[i + 1:i + 11])
+            sacc += t > max(1.5 * m, m + 4)
+    return dict(ips=1000 * n / sum(temps), bas=1000 / st.fmean(pires), p99=rang(.99), p999=rang(.999),
+                ecart=st.fmean(abs(a - b) for a, b in zip(temps, temps[1:])), saccades=60000 * sacc / sum(temps), watts=watts)
+
+
+def serie(nom):
+    """{scène : [mesures de chaque passe]}"""
+    d = DOSSIER / nom
+    r = {s.name: [mesurer(*lire(c)) for c in sorted(s.glob('*.csv'))] for s in sorted(d.glob('*/'))}
+    r = {s: p for s, p in r.items() if p}
+    return r or sys.exit(f'Aucun relevé dans {d}')
+
+
+def valeurs(passes, m):
+    return [p[m] for p in passes if p[m] is not None]
+
+
+def verdict(avant, apres, m):
+    """Mieux ou pire seulement si aucune passe ne se recouvre : avec 5 passes de chaque côté, le hasard seul le donne
+    moins d'une fois sur 100."""
+    a, b = valeurs(avant, m), valeurs(apres, m)
+    if min(len(a), len(b)) < 5:
+        return 'trop peu de passes'
+    sens = MESURES[m][2]
+    a, b = [sens * x for x in a], [sens * x for x in b]
+    return 'mieux' if min(b) > max(a) else 'pire' if max(b) < min(a) else 'égal'
+
+
+def decision(scenes):
+    """scenes : [(avant, après)]. Règle d'entrée du prompt 20-frenzy."""
+    v = [(verdict(a, b, 'p99'), verdict(a, b, 'saccades')) for a, b in scenes]
+    if any('trop peu de passes' in x for x in v):
+        return 'INDÉCIS : 5 passes au moins de chaque côté'
+    if any(st.median(valeurs(b, 'ips')) < .99 * st.median(valeurs(a, 'ips')) for a, b in scenes):
+        return 'REFUSÉ : plus de 1 % de moyenne perdu'
+    if any('pire' in x for x in v):
+        return 'REFUSÉ : p99 ou saccades moins bons dans une scène'
+    return 'RETENU' if any('mieux' in x for x in v) else 'REFUSÉ : aucun gain au-delà du bruit de mesure'
+
+
+def nombre(x):
+    return f'{x:.2f}'.replace('.', ',') if x < 100 else f'{x:.0f}'
+
+
+def montrer(nom):
+    for scene, passes in serie(nom).items():
+        print(f'\n{scene} : {len(passes)} passes (médiane, puis de la plus basse à la plus haute)')
+        for m, (titre, unite, _) in MESURES.items():
+            if v := valeurs(passes, m):
+                print(f'  {titre:20}{nombre(st.median(v)):>9} {unite:5} {nombre(min(v))} à {nombre(max(v))}')
+
+
+def comparer(x, y):
+    a, b = serie(x), serie(y)
+    communes = [s for s in a if s in b] or sys.exit('Aucune scène commune aux deux séries')
+    ctx = [json.loads((DOSSIER / n / 'machine.json').read_text()) if (DOSSIER / n / 'machine.json').exists() else {} for n in (x, y)]
+    for c in ctx[0].keys() | ctx[1].keys():
+        if ctx[0].get(c) != ctx[1].get(c):
+            print(f'Différence, {c} : {ctx[0].get(c)} -> {ctx[1].get(c)}')
+    for s in communes:
+        print(f'\n{s}')
+        for m, (titre, unite, _) in MESURES.items():
+            u, v = valeurs(a[s], m), valeurs(b[s], m)
+            if u and v:
+                print(f'  {titre:20}{nombre(st.median(u)):>9} -> {nombre(st.median(v)):>7} {unite:5} {verdict(a[s], b[s], m)}')
+    print('\n' + decision([(a[s], b[s]) for s in communes]))
+
+
+def machine():
+    """Ce qui change un résultat, relevé au moment de la mesure."""
+    def lis(c):
+        try:
+            return Path(c).read_text().strip()
+        except OSError:
+            return None
+    # Sans DISPLAY : vulkaninfo abandonne tout si le serveur X refuse la connexion.
+    vk = subprocess.run(['env', '-u', 'DISPLAY', 'vulkaninfo', '--summary'], capture_output=True, text=True).stdout
+    cpu = re.search(r'model name\s*: (.*)', lis('/proc/cpuinfo') or '')
+    secteur = [lis(p / 'online') for p in Path('/sys/class/power_supply').glob('*') if lis(p / 'type') == 'Mains']
+    return dict(systeme=(re.search(r'PRETTY_NAME="(.*)"', lis('/etc/os-release') or '') or [None, None])[1],
+                noyau=os.uname().release, options=re.sub(r'(BOOT_IMAGE|root|cryptdevice|rd\.luks\S*|resume)=\S+ ?', '', lis('/proc/cmdline') or ''),
+                processeur=cpu and cpu[1], regulateur=lis('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor'),
+                preference=lis('/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference'),
+                profil=lis('/sys/firmware/acpi/platform_profile'), ordonnanceur=lis('/sys/kernel/sched_ext/root/ops') or 'EEVDF',
+                secteur=secteur[0] if secteur else None, cartes=re.findall(r'deviceName\s*= (.*)', vk),
+                pilotes=re.findall(r'driverInfo\s*= (.*)', vk), session=os.environ.get('XDG_SESSION_TYPE'))
+
+
+def navigateur():
+    while True:
+        pass
+
+
+def voix():
+    while True:
+        time.sleep(.001)
+        sum(range(2000))
+
+
+def telechargement():
+    with tempfile.TemporaryFile(dir=DOSSIER) as f:
+        while True:
+            f.seek(0)
+            for _ in range(20):
+                f.write(os.urandom(1 << 20))
+                f.flush()
+                os.fsync(f.fileno())
+                time.sleep(.05)
+
+
+def lancer(nom, commande, scene=None, passes=5, duree=30, attente=5, ips=0, charge=False):
+    if not re.fullmatch(r'[\w.-]+', nom) or nom.startswith('.'):
+        sys.exit('Nom de série : lettres, chiffres, point, tiret')
+    scene = re.sub(r'[^\w.-]', '_', scene or Path(commande[0]).name)
+    d = DOSSIER / nom / f"{scene}-{ips or 'libre'}-{'charge' if charge else 'repos'}"
+    d.mkdir(parents=True, exist_ok=True)
+    ctx, avant = machine(), DOSSIER / nom / 'machine.json'
+    if avant.exists() and json.loads(avant.read_text()) != ctx:
+        sys.exit(f'La machine ou ses réglages ont changé depuis le début de « {nom} » : choisis un autre nom de série.')
+    avant.write_text(json.dumps(ctx, ensure_ascii=False, indent=1))
+    fond = [mp.Process(target=f, daemon=True) for f in [navigateur] * max(1, os.cpu_count() // 4) + [voix, telechargement]] if charge else []
+    for p in fond:
+        p.start()
+    try:
+        for i in range(passes):
+            with tempfile.TemporaryDirectory(dir=d) as t:
+                # Transparent plutôt que no_display, qui coupe aussi le relevé.
+                conf = f'output_folder={t},autostart_log={attente},log_duration={duree},log_interval=0,alpha=0,background_alpha=0'
+                env = os.environ | dict(MANGOHUD='1', MANGOHUD_CONFIG=conf + (f',fps_limit={ips}' if ips else ''))
+                # MANGOHUD=1 suffit en Vulkan, donc avec Proton. Le lanceur « mangohud » empêche vkmark de joindre Wayland.
+                jeu = subprocess.Popen(commande, env=env, start_new_session=True, stdout=subprocess.DEVNULL)
+                try:
+                    jeu.wait(None if passes == 1 else attente + duree + 5)
+                except subprocess.TimeoutExpired:
+                    pass
+                finally:
+                    try:
+                        os.killpg(jeu.pid, signal.SIGTERM)
+                        jeu.wait(10)
+                    except ProcessLookupError:
+                        pass
+                    except subprocess.TimeoutExpired:
+                        os.killpg(jeu.pid, signal.SIGKILL)
+                releves = [c for c in Path(t).glob('*.csv') if not c.stem.endswith('_summary')]
+                if not releves:
+                    sys.exit('Aucun relevé : le jeu s’est fermé trop tôt, ou n’utilise pas Vulkan (OpenGL : mettre « mangohud » devant).')
+                # Un lanceur peut ouvrir plusieurs fenêtres : le jeu est celle qui affiche le plus d'images.
+                plus = max(releves, key=lambda c: c.stat().st_size)
+                n = 1 + max((int(c.stem) for c in d.glob('*.csv') if c.stem.isdigit()), default=0)
+                m = mesurer(*lire(plus))
+                plus.rename(d / f'{n:02}.csv')
+            print(f"{d.name}, passe {n} : {nombre(m['ips'])} i/s, p99 {nombre(m['p99'])} ms, {nombre(m['saccades'])} saccades/min", flush=True)
+    finally:
+        for p in fond:
+            p.kill()
+
+
+def reference(nom, duree=30):
+    for charge in (False, True):
+        for ips in (60, 120, 240):
+            lancer(nom, ['vkmark', '--winsys', 'wayland' if os.environ.get('WAYLAND_DISPLAY') else 'xcb', '--present-mode', 'mailbox', '-b', f'shading:shading=phong:duration={duree + 8}'],
+                   scene='vkmark', duree=duree, ips=ips, charge=charge)
+    montrer(nom)
+
+
+def verifier():
+    net = mesurer([10.0] * 6000)
+    assert abs(net['ips'] - 100) < 1e-6 and net['saccades'] == net['ecart'] == 0 and net['p99'] == net['p999'] == 10
+    # Une image de 30 ms par seconde : 60 saccades par minute ; la moyenne le cache, p99,9 le voit.
+    t = ([10.0] * 97 + [30.0]) * 60
+    s = mesurer(t)
+    assert abs(s['saccades'] - 60) < 1 and s['ips'] > 97 and s['p999'] == 30 and s['p99'] == 30 and s['bas'] < 40, s
+    assert mesurer([5.0] * 500 + [20.0] * 500)['saccades'] == 0  # changement de scène
+    bon = [mesurer([10 + k / 100] * 1000) for k in range(5)]
+    pareil, mieux = [mesurer([10.02 + k / 100] * 1000) for k in range(5)], [mesurer([9.5 + k / 100] * 1000) for k in range(5)]
+    lent = [dict(p, ips=.98 * p['ips'], p99=5) for p in bon]
+    assert decision([(bon, mieux)]) == 'RETENU' and decision([(bon, pareil)]).endswith('bruit de mesure')
+    assert decision([(bon, lent)]).startswith('REFUSÉ : plus de 1 %') and decision([(bon, mieux), (mieux, bon)]).startswith('REFUSÉ')
+    assert decision([(bon[:4], mieux)]).startswith('INDÉCIS')
+    with tempfile.TemporaryDirectory() as d:
+        c = Path(d) / 'a.csv'
+        c.write_text('os,cpu\nGulOS,x\nfps,frametime,cpu_power,gpu_power\n' + '100,10,15,50\n' * 200 + '100,1')
+        assert lire(c) == ([10.0] * 200, 65)
+        c.write_text('Application,MsBetweenPresents\n' + 'jeu.exe,8\n' * 200)
+        assert lire(c) == ([8.0] * 200, None)
+    print('Calculs corrects')
+
+
+def principal():
+    a = sys.argv[1:]
+    if a == ['--verifier']:
+        verifier()
+    elif len(a) == 2 and a[0] == 'reference':
+        reference(a[1])
+    elif len(a) == 2 and a[0] == 'show':
+        montrer(a[1])
+    elif len(a) == 3 and a[0] == 'compare':
+        comparer(*a[1:])
+    elif a[:1] == ['run'] and '--' in a:
+        i = a.index('--')
+        p = argparse.ArgumentParser(prog='gulo-bench run', usage=__doc__)
+        p.add_argument('nom')
+        for o, d in (('passes', 5), ('duree', 30), ('attente', 5), ('ips', 0)):
+            p.add_argument(f'--{o}', type=int, default=d)
+        p.add_argument('--charge', action='store_true')
+        p.add_argument('--scene')
+        o = vars(p.parse_args(a[1:i]))
+        if not a[i + 1:] or min(o['passes'], o['duree']) < 1 or min(o['attente'], o['ips']) < 0:
+            sys.exit(__doc__)
+        lancer(commande=a[i + 1:], **o)
+    else:
+        print(__doc__)
+        sys.exit(0 if a in ([], ['--help'], ['-h']) else 64)
+
+
+if __name__ == '__main__':
+    principal()
