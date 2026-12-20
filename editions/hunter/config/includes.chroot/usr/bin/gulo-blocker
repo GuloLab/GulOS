@@ -9,6 +9,7 @@ ouverts=/run/gulos-bloqueur   # un fichier par disque ouvert, nommé d'après so
 usage() {
   cat <<'U'
 gulo-blocker etat                      état de chaque disque
+gulo-blocker liste                     le même, pour un programme (tabulations)
 gulo-blocker deverrouiller <série>     permet d'écrire sur ce disque, jusqu'à son débranchement ou l'arrêt
 gulo-blocker verrouiller <série>       le remet en lecture seule
 gulo-blocker vue <périphérique>        accès en lecture seule par un périphérique loop
@@ -51,6 +52,8 @@ trouver() { # disque portant exactement cette série
   echo "$1"
 }
 root() { [ "$(id -u)" = 0 ] || { echo "À lancer avec sudo." >&2; exit 1; }; }
+# sudo depuis la console, pkexec depuis l'icône du bureau
+qui() { echo "${SUDO_USER:-$(id -nu "${PKEXEC_UID:-0}" 2>/dev/null || echo "uid $PKEXEC_UID")}"; }
 
 case ${1:-} in
   # --- Appels d'udev
@@ -73,25 +76,34 @@ case ${1:-} in
     [ $# -eq 2 ] || { echo "Disque système non reconnu." >&2; exit 1; }
     printf 'SERIE="%s"\nUUID="%s"\n' "$(champ "$(disque "$1")" ID_SERIAL)" "$2" > $conf ;;
   # --- Enquêteur
-  etat)
-    if inactif; then echo "BLOQUEUR DÉSACTIVÉ (gulos.blocker=0 au démarrage)"
-    elif ! systemctl -q is-active gulos-bloqueur.service; then echo "ATTENTION : les commandes directes (hdparm, sg, nvme) ne sont pas filtrées"; fi
+  liste) # pour l'icône du bureau : l'état du bloqueur, puis une ligne par disque, champs séparés par des tabulations
+    if inactif; then echo "bloqueur	inactif"
+    elif systemctl -q is-active gulos-bloqueur.service; then echo "bloqueur	actif"; else echo "bloqueur	partiel"; fi
     for b in /sys/block/*; do
       n=${b##*/}; physique "$n" || continue
-      e=PROTÉGÉ; [ "$(cat "$b/ro")" = 1 ] || e=INSCRIPTIBLE
-      [ "$(cat "$(jeton "$n")" 2>/dev/null)" != systeme ] || e="$e (disque de GulOS)"
-      printf '%-10s %6s Go  %-28s %s\n' "$n" "$(($(cat "$b/size") / 1953125))" "$(serie "$n")" "$e"
+      e=protege; [ "$(cat "$b/ro")" = 1 ] || e=inscriptible
+      [ "$(cat "$(jeton "$n")" 2>/dev/null)" != systeme ] || e=systeme
+      printf 'disque\t%s\t%s\t%s\t%s\n' "$n" "$(cat "$b/size")" "$(serie "$n")" "$e"
+    done ;;
+  etat)
+    "$0" liste | while IFS='	' read -r type n taille s e; do
+      case $type:$n in
+        bloqueur:inactif) echo "BLOQUEUR DÉSACTIVÉ (gulos.blocker=0 au démarrage)" ;;
+        bloqueur:partiel) echo "ATTENTION : les commandes directes (hdparm, sg, nvme) ne sont pas filtrées" ;;
+        disque:*) case $e in protege) e=PROTÉGÉ ;; inscriptible) e=INSCRIPTIBLE ;; systeme) e="INSCRIPTIBLE (disque de GulOS)" ;; esac
+          printf '%-10s %6s Go  %-28s %s\n' "$n" "$((taille / 1953125))" "$s" "$e" ;;
+      esac
     done ;;
   deverrouiller)
     root; [ -n "${2:-}" ] || usage; d=$(trouver "$2") || exit 1
     mkdir -p $ouverts; echo "$2" > "$(jeton "$d")"; regler --setrw "$d" || exit 1
-    noter "déverrouillé : $d, série $2, par ${SUDO_USER:-root}"; udevadm trigger --settle -c change "/sys/block/$d"
+    noter "déverrouillé : $d, série $2, par $(qui)"; udevadm trigger --settle -c change "/sys/block/$d"
     echo "$d est inscriptible jusqu'à son débranchement ou l'arrêt." ;;
   verrouiller)
     root; [ -n "${2:-}" ] || usage; d=$(trouver "$2") || exit 1
     [ "$(cat "$(jeton "$d")" 2>/dev/null)" != systeme ] || { echo "C'est le disque de GulOS." >&2; exit 1; }
     rm -f "$(jeton "$d")"; regler --setro "$d" || exit 1
-    noter "verrouillé : $d, série $2"; udevadm trigger --settle -c change "/sys/block/$d" ;;
+    noter "verrouillé : $d, série $2, par $(qui)"; udevadm trigger --settle -c change "/sys/block/$d" ;;
   vue) root; [ -b "${2:-}" ] || usage; losetup -rPf --show "$2" ;;
   copie)
     root; [ -b "${2:-}" ] || usage; n=$(basename "$(readlink -f "$2")") f=/dev/shm/gulos-copie-$n

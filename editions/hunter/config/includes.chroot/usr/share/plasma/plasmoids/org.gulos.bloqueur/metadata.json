@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "GulOS" }],
+        "Category": "System Information",
+        "Description": "State of each disk: protected or writable",
+        "Description[fr]": "État de chaque disque : protégé ou inscriptible",
+        "EnabledByDefault": true,
+        "Icon": "security-high",
+        "Id": "org.gulos.bloqueur",
+        "Name": "Write blocker",
+        "Name[fr]": "Bloqueur d'écriture",
+        "Version": "1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

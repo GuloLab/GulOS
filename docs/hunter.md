@@ -47,6 +47,12 @@ partitions est lue) ; matériel branché avant le démarrage de Hunter et touch�
   en mémoire.
 - Installation depuis le live : le disque à installer s'ouvre en retapant son numéro de série.
 - Secours : `gulos.blocker=0` dans la ligne du noyau désactive tout, et `gulo-blocker etat` le dit.
+- Couche 5, `org.gulos.bloqueur` : applet de la barre de Plasma, toujours visible (bouclier vert, rouge dès qu'un disque
+  est inscriptible ou que le bloqueur est coupé). Elle lit `gulo-blocker liste`, donc `/sys/block/*/ro`, toutes les
+  2 s, et affiche chaque disque en texte et en couleur. « Déverrouiller… » demande de retaper la série ; le bouton
+  reste grisé tant qu'elle diffère, puis polkit demande le mot de passe à chaque fois (`org.gulos.bloqueur`, sans
+  mémoire). `gulo-blocker` inscrit au journal qui a ouvert ou refermé quel disque, par `sudo` comme par `pkexec`.
+  Couleurs du thème de Plasma : elles suivent le clair et le sombre.
 
 ## Test bloquant
 
@@ -89,6 +95,20 @@ sur des copies ; installation depuis le live, série retapée.
 - Un administrateur peut retirer le bloqueur : il protège de l'erreur, pas de l'intention.
 - Sans numéro de série, un clone du disque de GulOS n'est pas distingué de l'original.
 
+### Couche 5 : icône et fenêtre de déverrouillage
+
+`tests/bloqueur-icone.sh <disque.qcow2>` démarre un Hunter installé, ouvre la session, branche un disque témoin USB à
+chaud, puis passe par l'icône comme un enquêteur : clics, série tapée au clavier, mot de passe. L'état est relu en
+root dans la VM, et la couleur de l'icône sur l'écran (étapes en images dans le dossier de la VM).
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
+|---|---|
+| Icône visible et verte à l'ouverture de session (compte existant, applet ajoutée seule) | conforme |
+| Témoin branché : protégé ; série fausse : reste protégé, bouton grisé | conforme |
+| Bonne série et mot de passe : inscriptible, icône rouge, journal « déverrouillé : sda, série TEMOIN01, par test » | conforme |
+| Débranché puis rebranché : protégé, icône verte ; déverrouillé puis redémarré : protégé | conforme |
+| Empreinte du témoin | inchangée |
+
 ## Non fait
 
-Icône toujours visible et fenêtre de déverrouillage (couche 5), `gulo-case`, arsenal, trois espaces étanches.
+Icône essayée en session installée seulement : en live, à refaire sur l'ISO. `gulo-case`, arsenal, trois espaces.
