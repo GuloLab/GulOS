@@ -30,9 +30,8 @@ personne dont la sécurité physique dépend de l'anonymat doit utiliser Tails.
   Son seul trafic : ses mises à jour, par Tor.
 - **Passerelle** en machine virtuelle KVM : elle seule accède au réseau, et uniquement par Tor.
 - **Postes de travail** en VM, reliés à la seule passerelle et ignorant l'IP réelle.
-- **À décider avec preuves, en premier :** intégrer les images KVM officielles et non modifiées de Whonix 18
-  (Debian 13), ou construire l'équivalent. Recommandation de départ : intégrer, pour hériter de leur revue et
-  de leurs correctifs. Vérifier licence, marque et signatures.
+- **Décidé le 2026-12-20 :** images KVM officielles et non modifiées de Whonix 18
+  ([ADR 0011](../adr/0011-ghost-whonix.md)).
 - Matériel sans virtualisation ou sous 8 Go de RAM : refuser l'installation et proposer le live.
 
 ## 3. Identités cloisonnées
@@ -94,4 +93,4 @@ visionneuse isolée pour documents suspects. Rien d'autre par défaut.
 
 ## Première action
 
-Écris le modèle de menace et la comparaison « intégrer Whonix ou construire ». Attends mon choix.
+Faite : voir [ghost.md](../ghost.md). Continuer avec [31-ghost-vpn-destruction.md](31-ghost-vpn-destruction.md).

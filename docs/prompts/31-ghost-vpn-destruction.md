@@ -20,8 +20,9 @@ avec deux exigences :
 
 ## Point de départ : ne pas réécrire
 
-`editions/ghost/config/` contient un prototype, **sans essai consigné dans le dépôt**. Il suit l'option A de `ghost.md`
-(images officielles de Whonix, non modifiées).
+`editions/ghost/config/` contient un prototype fondé sur les images officielles de Whonix, choix arrêté par
+l'[ADR 0011](../adr/0011-ghost-whonix.md). **Lot 0 fait le 2026-12-20** : `tests/ghost.sh`, 74 essais conformes sur 74 ;
+résultats et limites dans [ghost.md](../ghost.md).
 
 | Fichier | Rôle |
 |---|---|
@@ -30,14 +31,8 @@ avec deux exigences :
 | `apt.conf.d/70gulos-tor` | mises à jour de l'hôte par Tor |
 | `NetworkManager/conf.d/90-gulos-ghost.conf` | MAC aléatoire, ni mDNS, ni LLMNR, ni test de connexion |
 
-Défauts relevés à la lecture, à confirmer puis corriger :
-
-- **Traces dans les instantanés.** Les identités vivent dans `/var/lib/gulos/ghost`, donc dans le sous-volume `@` que
-  `snapper` photographie ([ADR 0010](../adr/0010-retour-arriere.md)). Un poste supprimé y survit, et `gulo rollback` le
-  ramènerait. Il faut un sous-volume à part, hors instantanés.
-- **Connexion directe imposée** au premier démarrage : aucun choix de pont.
-- **Hôte trop garni :** l'hôte de Ghost ne doit avoir ni Brave, ni Firefox, ni aucune application en ligne.
-- **Heure :** `timesyncd` est coupé sans remplaçant. Une horloge fausse empêche Tor de démarrer.
+Reste ouvert : l'heure de l'hôte, le chiffrement obligatoire à l'installation, les noms d'identités dans les journaux, et
+Tor Browser dans un poste graphique.
 
 Vérifie d'abord avec `git status` et `git log` si une autre session y travaille encore.
 
@@ -198,7 +193,7 @@ Un lot commence quand l'essai bloquant du précédent est vert. S'arrêter à la
 
 | Lot | Livrable | Essai bloquant |
 |---|---|---|
-| **0** | prototype éprouvé et corrigé, `tests/ghost.sh` | Tor tué, réseau changé, poste root : la capture ne montre que des relais Tor |
+| **0** (fait) | prototype éprouvé et corrigé, `tests/ghost.sh` | Tor tué, réseau changé, poste root : la capture ne montre que des relais Tor |
 | **1** | modes Tor, pont, Hors ligne | mêmes captures, par mode et pendant chaque changement de mode |
 | **2** | VPN puis Tor | tableau « VPN » ci-dessous |
 | **3** | cinq espaces, clés par identité | un poste root ne voit ni l'hôte, ni les autres identités, ni l'adresse |
@@ -240,9 +235,8 @@ Séparer toujours « testé », « construit, non testé » et « non fait ».
 
 ## Première action
 
-Lot 0 seulement. Construis l'ISO d'essai, éprouve le prototype, confirme ou réfute les quatre défauts relevés, écris
-`tests/ghost.sh`, puis mets à jour `docs/ghost.md`, qui affirme encore que rien n'est construit. Rends les captures
-résumées et attends l'accord avant le lot 1.
+Lis `docs/ghost.md`, `git log` et `git status`, puis reprends au premier lot dont l'essai bloquant n'est pas vert. Rends
+les captures résumées et attends l'accord avant le lot suivant.
 
 ## Sources
 

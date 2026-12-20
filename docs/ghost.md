@@ -1,8 +1,8 @@
 # Ghost installé : modèle de menace et choix de la base
 
 Répond à la première action de [prompts/30-ghost.md](prompts/30-ghost.md). **Choix du 20 décembre 2026 : intégrer les
-images officielles de Whonix.** Un prototype en ligne de commande existe, voir plus bas. « Non trouvé » veut dire cherché
-sans résultat.
+images officielles de Whonix** ([ADR 0011](adr/0011-ghost-whonix.md)). Un prototype en ligne de commande existe, voir
+plus bas. « Non trouvé » veut dire cherché sans résultat.
 
 ## Promesse
 
