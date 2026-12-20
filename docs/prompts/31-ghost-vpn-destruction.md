@@ -93,6 +93,10 @@ Le pare-feu existant s'étend ; aucun programme de surveillance n'est ajouté. E
 - changer de mode remplace toutes les règles en une transaction `nft -f`, règles **avant** connexion. Au démarrage, le
   mode mémorisé s'applique avant le réseau. En cas d'erreur : Hors ligne.
 
+**L'absence de route n'est pas une protection.** Kodachi 10.0.4 coupe bien quand le tunnel disparaît, faute de route par
+défaut ; mais reconnecter le réseau recrée cette route, et l'adresse réelle sort (mesuré, voir plus bas). Seul le
+pare-feu compte, y compris après un nouveau bail DHCP.
+
 ### Pièges à traiter explicitement
 
 1. **Fichier hostile.** Un `.ovpn` peut contenir des commandes (`up`, `plugin`, `script-security`), un `.conf` WireGuard
@@ -108,7 +112,7 @@ Le pare-feu existant s'étend ; aucun programme de surveillance n'est ajouté. E
    trafic. Le pare-feu doit suffire à le bloquer : essai obligatoire.
 5. **IPv6 et DNS poussés** par le serveur : ignorés.
 6. **Identifiants :** lisibles par root seul, jamais dans les journaux, `gulo report` ou une ligne de commande.
-7. **Veille, changement de Wi-Fi, portail captif :** points de fuite habituels. Le portail s'ouvre dans une VM jetable
+7. **Veille, changement de Wi-Fi, portail captif :** points de fuite avérés. Le portail s'ouvre dans une VM jetable
    dédiée, la seule à sortir en clair, après accord, fermée dès la connexion établie.
 
 ## 3. Cloisonnement : cinq espaces
@@ -181,6 +185,26 @@ l'utilisateur si Tor la juge fausse.
 - **L'état affiché est mesuré**, jamais supposé : « Protégé » exige un circuit Tor établi et les bonnes règles chargées.
 - Premier lancement, trois questions : comment se connecter, quelle image télécharger, armer ou non l'urgence.
 
+## Constats sur Kodachi 10.0.4
+
+Relevés le 2026-12-20 en VM, session live, réglages par défaut, une seule passe par essai.
+
+| Essai | Résultat | Conséquence pour Ghost |
+|---|---|---|
+| Démarrage, avant tout choix et avant d'accepter les conditions | une vingtaine de services joints en direct : le projet, cours de cryptomonnaies, test de connexion, actualités | zéro paquet, DHCP compris, avant le choix du mode |
+| VPN WireGuard, interface supprimée | plus rien ne sort | au moins aussi bien |
+| **Même cas, puis réseau reconnecté** | **l'adresse réelle sort** : sortie en `policy accept`, aucune règle de blocage | **essai bloquant du lot 2** |
+| Tout par Tor (nftables), Tor tué, réseau reconnecté | plus rien ne sort : sortie en `policy drop` | même principe pour le VPN |
+| `.ovpn` avec `up` et `script-security` | options retirées à l'import, avec leur nom affiché | même message |
+| « Destroy » sur un disque virtuel LUKS2 | 16 premiers Mio à zéro, VM éteinte en 2 s | viser 2 s, contrôler la zone des clés après coup |
+
+- **À reprendre :** import d'un fichier quelconque, options retirées nommées à l'écran, mot à taper avant de détruire.
+- **À ne pas reprendre :** destruction programmée, « score de sécurité », bureau qui consulte des sites, serveurs VPN du
+  projet, et tout dans un seul système : sa session live devient root sans mot de passe, donc un programme compromis
+  peut retirer le pare-feu.
+- **Non essayés :** vrai compte de fournisseur, Tor par-dessus le VPN, phrase de destruction au démarrage, effacement de
+  la RAM, surveillance réseau facultative, écrans payants.
+
 ## Ce qui n'est pas demandé
 
 Version live de Ghost, mélange de sites dans un même poste, nettoyeurs de disque, IA locale, portefeuille de
@@ -194,8 +218,8 @@ Un lot commence quand l'essai bloquant du précédent est vert. S'arrêter à la
 | Lot | Livrable | Essai bloquant |
 |---|---|---|
 | **0** (fait) | prototype éprouvé et corrigé, `tests/ghost.sh` | Tor tué, réseau changé, poste root : la capture ne montre que des relais Tor |
-| **1** | modes Tor, pont, Hors ligne | mêmes captures, par mode et pendant chaque changement de mode |
-| **2** | VPN puis Tor | tableau « VPN » ci-dessous |
+| **1** | modes Tor, pont, Hors ligne | mêmes captures, par mode et pendant chaque changement de mode ; aucun paquet avant le premier choix |
+| **2** | VPN puis Tor | **VPN coupé puis réseau reconnecté : rien ne sort**, pour OpenVPN et WireGuard ; puis le reste du tableau « VPN » ci-dessous |
 | **3** | cinq espaces, clés par identité | un poste root ne voit ni l'hôte, ni les autres identités, ni l'adresse |
 | **4** | Couper, Éteindre, Détruire | tableau « Destruction » ci-dessous |
 | **5** | hôte durci, interface, documentation | un débutant ouvre une identité par VPN en moins de 10 min, sans aide |
@@ -207,7 +231,7 @@ savoir échouer : retire la règle visée et montre que la fuite est détectée.
 
 | Domaine | Cas |
 |---|---|
-| **VPN** | serveurs OpenVPN (UDP et TCP) et WireGuard locaux ; démon tué par `kill -9` ; interface supprimée ; serveur muet ; veille ; changement de réseau ; démarrage ; option DHCP 121 ; IPv6 et DNS poussés ; `.ovpn` et `.conf` avec commande piégée. Attendu : seul le serveur VPN apparaît, et plus rien quand il tombe |
+| **VPN** | serveurs OpenVPN (UDP et TCP) et WireGuard locaux ; démon tué par `kill -9` ; interface supprimée, **puis réseau reconnecté et bail DHCP renouvelé** ; serveur muet ; veille ; changement de réseau ; démarrage ; option DHCP 121 ; IPv6 et DNS poussés ; `.ovpn` et `.conf` avec commande piégée. Attendu : seul le serveur VPN apparaît, et plus rien quand il tombe |
 | **Cloisonnement** | depuis un poste root : recherche de l'adresse, de la MAC, du nom d'hôte, des autres postes ; balayage des ports internes ; usurpation d'adresse |
 | **Traces** | marqueur unique écrit dans un poste jetable, fermeture, redémarrage : recherche sur le disque déverrouillé, **instantanés, journaux et espace libre compris** |
 | **Destruction** | phrase de destruction, geste en session, coupure de courant en plein geste : la bonne phrase n'ouvre plus rien. Geste incomplet ou non armé : rien n'est détruit |
