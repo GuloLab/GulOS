@@ -85,7 +85,8 @@ séparation des identités, interface.
 
 Ce choix tient à trois conditions :
 
-1. images officielles **non modifiées**, vérifiées par signature ; nos réglages restent dans l'hôte ;
+1. images officielles **non modifiées**, vérifiées par signature ; nos réglages restent dans l'hôte, sauf la trousse des
+   postes, posée au-dessus de l'image (ADR 0011) ;
 2. un essai bloquant avant toute interface : poste compromis (root), Tor tué, changement de réseau, et capture en sortie
    de machine qui ne montre que des relais Tor ;
 3. une personne nommée suit les avis de Tor, Whonix et Debian, avec un délai écrit. Sans elle, Ghost installé ne se
@@ -152,8 +153,12 @@ Tor, et fouille du disque éteint. `SUITE=modes` éprouve les modes réseau, ave
 | Téléchargement des images par Tor, 965 Mo | 3 à 7 min, 0 fuite |
 | Session live et installation complète, sans mode choisi | 0 paquet émis |
 | Modes réseau, 61 essais : pont, hors ligne, Tor, chaque passage de l'un à l'autre, trois redémarrages | 61 conformes |
-| Capture des modes : 5 407 paquets, jugés selon le mode en cours | 0 fuite ; hors ligne, 0 paquet ; par un pont, rien que les ponts, ARP et DHCP |
+| Capture des modes : 5 407 paquets, puis 7 950 dans la passe avec la trousse, jugés selon le mode en cours | 0 fuite ; hors ligne, 0 paquet ; par un pont, rien que les ponts, ARP et DHCP |
 | Témoin, règle ouverte en mode pont | la capture voit la sortie directe |
+| Les mêmes essais et 16 de plus, OnionShare coché pour alice seule | 90 conformes sur 90, 0 fuite |
+| Les 90 mêmes, postes nés du gabarit avec la trousse | 90 conformes sur 90 en deux passes, 0 fuite sur 20 393 puis 18 137 paquets |
+| Construction du gabarit par Tor, 2,5 Go | 34 à 50 min ; dernière passe, 17 essais conformes sur 17, dont deux arrêts provoqués (abandon propre) puis un arrêt suivi d'une reprise réussie ; 0 fuite sur 92 824 paquets ([ADR 0011](adr/0011-ghost-whonix.md)) |
+| Empreinte de Tor Browser, gabarit contre image officielle | 120 mesures identiques, page vide et sans réseau |
 
 Le poste compromis a essayé : 1 764 trames forgées (ICMP, UDP, TCP, GRE, ESP, SCTP, IPv6 encapsulé, adresses usurpées),
 DNS, NTP, réseau local, services de l'hôte et de la passerelle, commandes à Tor. Il n'a trouvé ni l'adresse publique, ni
@@ -169,12 +174,21 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 - Virtualisation imbriquée et réseau simulé : aucun vrai PC, Wi-Fi ni portail captif. Capture de quelques minutes, pas les
   24 heures demandées.
 - Au passage d'un mode à l'autre, la capture est jugée sur ce que permet l'un ou l'autre, pendant deux secondes environ.
+  Juste après le témoin, les paquets de ses connexions volontairement ouvertes comptent pour lui : deux en sont sortis
+  une fois, au retour hors ligne.
 - En mode Tor direct, le pare-feu de l'hôte ne vérifie pas que l'adresse jointe est un relais : il fait confiance à la
   passerelle. En mode pont, il n'ouvre que les ponts.
 - Un pont réduit la visibilité de Tor, sans la supprimer. Wi-Fi, veille et portail captif ne sont pas essayés.
 - Lancés avec une autre suite lourde, ces essais dépassent leurs délais : une passerelle n'a pas démarré en 4 min. Seuls,
   ils passent. L'effet sur un PC lent n'est pas connu.
-- Images en ligne de commande : Tor Browser et son empreinte ne sont pas encore essayés.
+- Empreinte de Tor Browser mesurée sur une page vide, sans réseau : pas encore sur un vrai site.
+- Trousse : dans les essais, sa machine de construction redémarre parfois en route, cause non établie. Ghost reprend alors
+  la construction une fois, depuis le début ; si elle s'arrête encore, rien ne change et les postes restent sans trousse.
+  Pas encore essayé sur un vrai PC ([ADR 0011](adr/0011-ghost-whonix.md)).
+- Après une coupure, Tor espace ses tentatives vers un pont qu'il a cru mort : de retour au pont, une identité ouverte a
+  retrouvé le web en 28 s à 2 min 41 s sur huit essais.
+- Ghost lui-même lancé dans une machine virtuelle (VirtualBox, VMware…) n'est pas conseillé : ses postes y tournent en
+  imbrication, comme dans nos essais.
 - Un poste compromis lit le modèle exact du processeur, commun à toutes les identités de la machine.
 - Les journaux de l'hôte gardent le nom des identités et leurs horaires d'ouverture.
 - L'horloge de l'hôte n'est plus corrigée (NTP est bloqué). Trop fausse, elle empêcherait Tor de démarrer ; Whonix règle la
@@ -184,7 +198,7 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 ### Ensuite
 
 Les lots 2 à 5 de [prompts/31-ghost-vpn-destruction.md](prompts/31-ghost-vpn-destruction.md). À ne pas oublier : l'heure de
-l'hôte, le chiffrement obligatoire, et Tor Browser dans un poste graphique avec comparaison de son empreinte.
+l'hôte, le chiffrement obligatoire, et l'empreinte de Tor Browser sur un vrai site.
 
 ## Sources
 

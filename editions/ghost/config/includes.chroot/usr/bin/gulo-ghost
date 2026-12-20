@@ -13,6 +13,7 @@ empreinte=916B8D99C38EAF5E8ADC7A2A8D66066A2EEACCDA
 images=/var/lib/gulos/ghost/images
 garde=/var/lib/gulos/ghost/identites
 vif=/run/gulos-ghost
+trousse=/usr/share/gulos/ghost/trousse      # liste des logiciels des postes
 reseau=/var/lib/gulos/ghost/reseau          # tor, pont ou hors-ligne ; absent ou illisible : hors-ligne
 ponts=/var/lib/gulos/ghost/ponts
 torhote=/var/lib/tor/gulos/mode.conf
@@ -22,14 +23,16 @@ gulo-ghost reseau                        dit ce que le pare-feu et Tor font rée
 gulo-ghost reseau tor                    Tor en direct : le fournisseur d'accès voit que vous utilisez Tor
 gulo-ghost reseau pont [fichier]         Tor par un pont obfs4 : il voit une connexion difficile à classer
 gulo-ghost reseau hors-ligne             coupe tout
-gulo-ghost telecharger [CLI|LXQt]        télécharge par Tor, vérifie et installe les images de Whonix
+gulo-ghost telecharger [CLI|LXQt]        télécharge par Tor, vérifie et installe les images de Whonix, puis la trousse (LXQt)
 gulo-ghost importer <archive>            la même chose avec une archive déjà là, et sa signature .asc à côté
+gulo-ghost trousse                       installe ou met à jour par Tor les logiciels des postes, sans toucher aux postes gardés
 gulo-ghost ouvrir <identité> [persistant]
+gulo-ghost onionshare <identité> oui|non   partage de fichiers par OnionShare ; non par défaut, identité fermée
 gulo-ghost fermer <identité>
 gulo-ghost liste
 A
 fin() { echo "gulo-ghost : $*" >&2; exit 1; }
-nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus"; }
+nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus"; [[ $1 != trousse ]] || fin "trousse : nom réservé"; }
 
 lire_mode() { local m; m=$(cat "$reseau" 2> /dev/null) || true; [[ $m =~ ^(tor|pont)$ ]] && echo "$m" || echo hors-ligne; }
 
@@ -131,20 +134,90 @@ telecharger() {
   importer "$d/$n"; rm -rf "$d"
 }
 
+# Le gabarit : une couche posée sur l'image officielle du poste, avec la trousse, d'où naissent les postes (ADR 0011).
+# Il se construit dans sa propre session, et chaque mise à jour repart de l'image officielle, dans un fichier neuf : une
+# couche s'abîme si sa base change. Le poste n'y ouvre aucune session, donc aucun dossier personnel n'est copié ensuite.
+gabarits() { ls -1v "$images/gabarit-"*.qcow2 2> /dev/null || true; } # du plus ancien au plus récent
+
+base() { # ce dont naît un poste : le dernier gabarit de cette version de Whonix, sinon l'image officielle
+  gabarits | grep -F "/gabarit-$version-" | tail -n 1 | grep . || echo "$images/Workstation-$version.qcow2"
+}
+
+pose() { # exécuté en root dans le poste ; rien n'est gardé d'un échec
+  echo "paquets='$(grep -v '^#' "$trousse" | xargs)'"; cat <<'A'
+{ dire() { echo "TROUSSE $*" > /dev/ttyS0; }
+  essai() { local i; for i in 1 2 3 4 5 6; do "$@" && return; [ $i = 6 ] || sleep 20; done; return 1; }
+  export DEBIAN_FRONTEND=noninteractive; o='-y -o Dpkg::Options::=--force-confold --no-install-recommends'
+  dire "recherche par Tor" && essai apt-get update && dire "téléchargement et mises à jour" &&
+  essai apt-get $o full-upgrade && dire "installation de la trousse" && essai apt-get $o install $paquets &&
+  apt-get $o --purge autoremove && apt-get clean && [ -z "$(dpkg --audit)" ] && fait=oui
+  echo SAL_USE_VCLPLUGIN=qt6 >> /etc/environment # LibreOffice ne reconnaît pas ce bureau et prend son interface de secours
+  # Rien de ce qui date ou distingue cette session ne doit se retrouver dans les postes.
+  rm -rf /var/lib/apt/lists/* /var/log/apt/* /var/log/dpkg.log /var/log/alternatives.log /var/log/wtmp /var/lib/systemd/random-seed /var/lib/dkms/mok.*
+  journalctl --rotate; journalctl --vacuum-time=1s; rm -rf /var/log/journal/*; fstrim /; sync
+  [ "$fait" = oui ] || grep -aE '^(E:|W:|dpkg: |Err:)|rror' /run/trousse.log | tail -n 5 | while read -r l; do dire "$l"; done
+  [ "$fait" = oui ] && dire PRETE || dire ECHEC; systemctl poweroff; } < /dev/null > /run/trousse.log 2>&1
+A
+}
+
+trousse() {
+  local d=$vif/trousse neuf n f e; [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
+  [[ ! -e $vif/trousse ]] || fin "déjà en cours"
+  trap 'fermer trousse; rm -f "$images/gabarit.neuf.qcow2"' EXIT
+  # Le poste redémarre parfois en route, cause non établie (ADR 0011) : un redémarrage arrête tout, on repart alors de zéro, une fois.
+  for e in 1 2; do
+    ouvrir trousse; f=$(virsh ttyconsole poste-trousse); stty -F "$f" raw -echo
+    timeout 10800 cat "$f" 2> /dev/null | sed -un 's/\r$//; s/^TROUSSE //p' | tee "$d/suite" || true # finit avec la VM
+    grep -qx PRETE "$d/suite" && break; grep -qx ECHEC "$d/suite" && fin "trousse non installée, rien n'a changé"
+    echo "la machine de la trousse s'est arrêtée en route" >&2; fermer trousse
+    [[ $e == 1 ]] || fin "trousse non installée, rien n'a changé"; echo "nouvel essai, depuis le début"
+  done
+  fermer trousse; qemu-img check -q "$images/gabarit.neuf.qcow2"
+  n=$(gabarits | sed -n "s/.*-$version-\([0-9]*\)\.qcow2$/\1/p" | tail -n 1); neuf=$images/gabarit-$version-$((${n:-0} + 1)).qcow2
+  chown root: "$images/gabarit.neuf.qcow2"; chmod 444 "$images/gabarit.neuf.qcow2"; mv "$images/gabarit.neuf.qcow2" "$neuf"; trap - EXIT
+  menage; echo "Trousse installée : les prochains postes jetables l'auront. Un poste déjà gardé ne change pas."
+}
+
+menage() { # garde les deux derniers gabarits, et ceux dont dépend un poste ; au moindre doute, ne retire rien
+  local f servis; servis=$(for f in "$garde"/*/poste.qcow2 "$vif"/*/poste.qcow2; do [[ ! -e $f ]] || qemu-img info -U -f qcow2 "$f" || exit; done) || return 0
+  gabarits | head -n -2 | while read -r f; do grep -qF "$f" <<< "$servis" || rm -f "$f"; done
+}
+
+# OnionShare, au choix de chaque identité (ADR 0011) : la passerelle accepte ses commandes à Tor, par le profil que Whonix
+# livre éteint, et le poste ouvre les ports de ce profil. « non » retire les deux ; jamais choisi, rien n'est transmis.
+onionshare() { # Gateway|Workstation : lignes tmpfiles.d
+  local c e=/usr/local/etc f v; c=$(cat "$g/onionshare" 2> /dev/null) || return 0
+  if [[ $1 == Gateway ]]; then f=$e/onion-grater-merger.d/40_onionshare.yml v="L+ $f - - - - /usr/share/doc/onion-grater-merger/examples/40_onionshare.yml"
+  else f=$e/whonix_firewall.d/40_onionshare.conf v="f+ $f 0644 root root - EXTERNAL_OPEN_PORTS+=\" 17600-17659 \"\\n"; fi
+  [[ $c == oui ]] && printf 'd %s 0755 root root -\n%s\n' "${f%/*}" "$v" || echo "r $f"
+}
+
 # Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte et la RAM changent.
 definir() { # Gateway|Workstation nom disque compte cœur
-  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2
+  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque=''
+  local nul; nul=$(printf '[Unit]\nConditionPathExists=/nulle-part\n' | base64 -w0)
   uid=$(id -u "$4") gid=$(id -g "$4")
+  regle=$(onionshare "$role")
   if [[ $role == Gateway ]]; then # 0,5 Go utilisé sur les 2 prévus. Tor y attend un choix : c'est celui de l'hôte.
-    plus="<sysinfo type='smbios'><oemStrings><entry>io.systemd.credential.binary:tmpfiles.extra=$(
-      printf 'f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - %s\\n\n' "$(sed ':a;N;$!ba;s/\n/\\n/g' "$d/torrc")" | base64 -w0)</entry></oemStrings></sysinfo>"
-    os="<smbios mode='sysinfo'/>" go=1
+    regle="f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - $(sed ':a;N;$!ba;s/\n/\\n/g' "$d/torrc")\\n"${regle:+$'\n'$regle} go=1
+  elif [[ -n $regle ]]; then # le pare-feu du poste démarre très tôt : lui faire attendre le fichier des ports
+    plus="<entry>$cred:systemd.unit-dropin.whonix-firewall.service=$(printf '[Unit]\nAfter=systemd-tmpfiles-setup.service\n' | base64 -w0)</entry>"
   fi
+  if [[ $2 == poste-trousse ]]; then # un service de ce seul démarrage, ni écran de connexion, ni graine aléatoire gardée
+    # Un redémarrage en pleine installation l'arrête : reprendre sur un disque abîmé ne donnerait rien de sûr.
+    disque="discard='unmap'"; plus=$(printf "<entry>$cred:systemd.%s=%s</entry>" \
+      extra-unit.gulos-trousse.service "$(printf '[Service]\nStandardInput=data\nStandardInputData=%s\nExecStart=/bin/bash\n' "$(pose | base64 -w0)" | base64 -w0)" \
+      unit-dropin.multi-user.target "$(printf '[Unit]\nWants=gulos-trousse.service\n' | base64 -w0)" \
+      unit-dropin.greetd.service "$nul" unit-dropin.systemd-random-seed.service "$nul")
+  fi
+  [[ -z $regle ]] || plus="<entry>$cred:tmpfiles.extra=$(echo "$regle" | base64 -w0)</entry>$plus"
+  [[ -z $plus ]] || plus="<sysinfo type='smbios'><oemStrings>$plus</oemStrings></sysinfo>" os="<smbios mode='sysinfo'/>"
   sed -E "s|<name>.*</name>|<name>$2</name>|
     s|type=\"volume\" device=\"disk\"|type='file' device='disk'|
     s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|<source file='$3'/>|
     s|(['\"])5577\1|'$((20000 + 2 * n))'|; s|(['\"])6688\1|'$((20001 + 2 * n))'|
     s|cpuset='[01]'|cpuset='$5'|; s|unit='GB'>2<|unit='GB'>$go<|
+    ${disque:+s|(<driver name=\"qemu\" type=\"qcow2\")/>|\1 $disque/>|; s|(<on_reboot>)restart|\1destroy|; s|<vcpu (.*) cpuset=.*>1<|<vcpu \1>2<|}
     s|</os>|$os</os>$plus|
     s|</domain>|<seclabel type='static' model='dac' relabel='yes'><label>+$uid:+$gid</label></seclabel></domain>|" "$xml"
 }
@@ -158,10 +231,12 @@ ouvrir() {
   systemctl start libvirtd.service
   mkdir -p "$g"; chmod 711 "$garde" "$g"; mkdir -m 711 "$d"; echo "$n" > "$d/numero"
   trap 'fermer "$id"' ERR
-  neuf() { [[ -e $2 ]] || qemu-img create -q -f qcow2 -F qcow2 -b "$images/$1-$version.qcow2" "$2"; }
-  neuf Gateway "$g/passerelle.qcow2"
+  neuf() { [[ -e $2 ]] || qemu-img create -q -f qcow2 -F qcow2 -b "$1" "$2"; }
+  neuf "$images/Gateway-$version.qcow2" "$g/passerelle.qcow2"
   poste=$d/poste.qcow2; [[ ${2:-} != persistant ]] || poste=$g/poste.qcow2
-  neuf Workstation "$poste"
+  if [[ $id == trousse ]]; then # AppArmor : libvirt ne suit la base d'une couche que si elle finit par .qcow2
+    poste=$images/gabarit.neuf.qcow2; rm -f "$poste"; neuf "$images/Workstation-$version.qcow2" "$poste"
+  else neuf "$(base)" "$poste"; fi
   c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
   definir Gateway "passerelle-$id" "$g/passerelle.qcow2" ghost-passerelle $((2 * n % c)) > "$d/passerelle.xml"
   definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) > "$d/poste.xml"
@@ -189,10 +264,14 @@ case ${1:-} in
       *) usage ;;
     esac ;;
   demarrage) demarrage ;;
-  telecharger) [[ ${2:-LXQt} =~ ^(CLI|LXQt)$ ]] || usage; telecharger "${2:-LXQt}" ;;
+  telecharger) [[ ${2:-LXQt} =~ ^(CLI|LXQt)$ ]] || usage; telecharger "${2:-LXQt}"; [[ ${2:-LXQt} == CLI ]] || exec "$0" trousse ;;
   importer) [[ -f ${2:-} ]] || usage; importer "$(readlink -f "$2")" ;;
+  trousse) trousse ;;
   ouvrir) nom "${2:-}"; [[ ${3:-persistant} == persistant ]] || usage; ouvrir "$2" "${3:-}" ;;
+  onionshare) nom "${2:-}"; [[ ${3:-} =~ ^(oui|non)$ ]] || usage; [[ ! -e $vif/$2 ]] || fin "fermer d'abord $2"
+    if [[ $3 == oui || -e $garde/$2/onionshare ]]; then mkdir -p "$garde/$2"; chmod 711 "$garde" "$garde/$2"; echo "$3" > "$garde/$2/onionshare"; fi
+    echo "$2 : OnionShare $3" ;;
   fermer) nom "${2:-}"; [[ -e $vif/$2 ]] || fin "$2 n'est pas ouverte"; fermer "$2" ;;
-  liste) for d in "$garde"/*/; do [[ -d $d ]] || continue; i=$(basename "$d"); [[ -e $vif/$i ]] && echo "$i ouverte" || echo "$i fermée"; done ;;
+  liste) for d in "$garde"/*/; do [[ -d $d ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] || continue; [[ -e $vif/$i ]] && echo "$i ouverte" || echo "$i fermée"; done ;;
   *) usage ;;
 esac
