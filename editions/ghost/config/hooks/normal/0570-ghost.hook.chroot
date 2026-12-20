@@ -1,0 +1,16 @@
+#!/bin/sh
+# Hôte de Ghost : les comptes existent avant le pare-feu, et rien ne parle au réseau de lui-même.
+set -e
+systemd-sysusers gulos-ghost.conf
+# Le dossier des connexions de passt appartient au compte par défaut de libvirt ; les postes ont le leur (gulo-ghost).
+printf 'user = "ghost-passerelle"\ngroup = "kvm"\n' >> /etc/libvirt/qemu.conf
+systemctl disable systemd-timesyncd.service libvirtd.service
+systemctl mask avahi-daemon.service avahi-daemon.socket
+rm -f /etc/libvirt/qemu/networks/autostart/default.xml
+# Aucune application en ligne sur l'hôte : le navigateur est dans les postes (voir aussi usr/lib/gulos/install-browser).
+DEBIAN_FRONTEND=noninteractive apt-get purge -y firefox-esr firefox-esr-l10n-fr gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
+rm -f /usr/share/applications/gulos-navigateur.desktop
+# Images et identités hors du système : sinon, les instantanés de snapper garderaient une identité supprimée.
+m=/etc/calamares/modules/mount.conf
+sed -i 's|^  - { mountPoint: /.snapshots, .*|&\n  - { mountPoint: /var/lib/gulos/ghost, subvolume: /@ghost }|' $m
+grep -q '/@ghost }' $m

@@ -1,0 +1,13 @@
+# Machines virtuelles : passerelle et postes de Whonix
+qemu-system-x86
+qemu-system-modules-spice
+qemu-utils
+libvirt-daemon-system
+libvirt-daemon-driver-qemu
+libvirt-clients
+passt
+# Trafic de l'hôte lui-même (mises à jour, téléchargement des images), par Tor
+tor
+# Vérification et ouverture des images
+gnupg
+xz-utils

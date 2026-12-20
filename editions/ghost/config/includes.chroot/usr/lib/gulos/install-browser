@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ghost : pas de navigateur sur l'hôte (docs/adr/0008-navigateur.md). Remplace le script du socle, appelé par l'installateur.
+rm -f /var/lib/gulos/navigateur-a-installer

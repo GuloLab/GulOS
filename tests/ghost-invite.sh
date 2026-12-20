@@ -1,0 +1,153 @@
+#!/bin/bash
+# Partie de tests/ghost.sh qui s'exécute en root sur l'hôte Ghost. Sortie : « T|essai|code attendu|code obtenu|détail ».
+# Porte d'essai : un shell root dans chaque VM par son port série, ouvert par une copie modifiée de gulo-ghost.
+export LC_ALL=C.UTF-8; E=/run/essai; mkdir -p $E
+cat > /usr/sbin/cree-essai <<'C'
+#!/bin/bash
+b64() { printf "$1" | base64 -w0; }
+e="<entry>io.systemd.credential.binary:systemd.extra-unit.essai.service=$(b64 '[Unit]\nDefaultDependencies=no\nAfter=basic.target\n[Service]\nExecStart=/bin/bash -c "stty -F /dev/ttyS0 raw -echo; echo PRET > /dev/ttyS0; cat /dev/ttyS0 | bash > /dev/ttyS0 2>&1"\n')</entry>"
+e+="<entry>io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$(b64 '[Unit]\nWants=essai.service\n')</entry>"
+if grep -q '<oemStrings>' "$1"; then sed -i "s|</oemStrings>|$e</oemStrings>|" "$1"
+else sed -i "s|</os>|<smbios mode='sysinfo'/></os><sysinfo type='smbios'><oemStrings>$e</oemStrings></sysinfo>|" "$1"; fi
+virsh -q create "$1" || exit
+n=$(sed -n 's|.*<name>\(.*\)</name>.*|\1|p' "$1"); p=$(virsh ttyconsole "$n"); stty -F "$p" raw -echo
+setsid cat "$p" > /run/essai/$n.log 2> /dev/null < /dev/null &
+C
+chmod +x /usr/sbin/cree-essai; sed 's/^  virsh -q create/  cree-essai/' /usr/bin/gulo-ghost > /usr/sbin/gg; chmod +x /usr/sbin/gg
+pret() { local i; for i in $(seq 120); do grep -qa PRET $E/$1.log 2> /dev/null && return; [[ -e $E/$1.log ]] || break; sleep 1; done; return 1; }
+va() { # vm commande [secondes] : exécute dans la VM et rend la sortie ; la commande est tuée au délai, jamais laissée en retard
+  local p i k; k=$(date +%s%N); p=$(virsh ttyconsole "$1") || return
+  printf 'cat > /tmp/c <<"FINC"\n%s\nFINC\ntimeout %s bash /tmp/c < /dev/null; echo; echo "FIN-"%s\n' "$2" "${3:-60}" $k > "$p"
+  for ((i = 0; i < (${3:-60} + 20) * 5; i++)); do grep -qa "^FIN-$k" $E/$1.log && break; sleep .2; done
+  tr -d '\r' < $E/$1.log | awk -v b=FIN-$k '{l[NR]=$0} $0==b{e=NR} END{if(!e){print "(pas de réponse)";exit} for(i=e-1;i>0&&l[i]!~/^(FIN-[0-9]+|PRET)$/;i--); for(i++;i<e;i++) if(l[i]!="") print l[i]}'
+}
+T() { echo "T|$1|$2|$3|$(echo "${4:-}" | tr '\n|' '  ' | cut -c1-150)"; }
+dit() { [[ $2 == *$1* ]]; echo $?; } # 0 si $2 contient $1
+WEB='for i in 1 2 3; do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; done'
+tor_pret() { va "passerelle-$1" 'for i in $(seq 90); do [ "$(cat /run/tor/log 2>/dev/null | grep -c "Bootstrapped 100")" -ge '"${2:-1}"' ] && break; sleep 1; done; grep Bootstrapped /run/tor/log | tail -n 1' 95; }
+
+echo GHOST-DEBUT
+public=$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC); carte=$(ls /sys/class/net | grep -v lo | head -n 1)
+for i in $(seq 30); do ip=$(ip -4 -o addr show $carte | awk '{print $4}' | cut -d/ -f1); [[ -n $ip ]] && break; sleep 1; done
+hostnamectl hostname hote-tres-secret; T "hôte : adresse obtenue" 0 "$([[ -n $ip ]]; echo $?)" "$ip"
+
+T "hôte : identités hors des instantanés" 0 "$([[ $(findmnt -no FSROOT /var/lib/gulos/ghost) == /@ghost ]]; echo $?)" "$(findmnt -no SOURCE /var/lib/gulos/ghost)"
+T "hôte : ni Firefox, ni Brave" refus "$(dpkg-query -W -f '${db:Status-Status}\n' firefox-esr brave-origin 2> /dev/null | grep -qx installed; echo $?)"
+# 1. L'hôte seul : rien ne sort, sauf par Tor.
+curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte : HTTP direct en root" refus $?
+runuser -u nobody -- curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte : HTTP direct, simple utilisateur" refus $?
+setpriv --reuid ghost-poste --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte : poste évadé de sa VM, HTTP direct" refus $?
+setpriv --reuid ghost-poste --clear-groups curl -s -m 5 --socks5-hostname 127.0.0.1:9050 http://1.1.1.1 > /dev/null; T "hôte : poste évadé, Tor de l'hôte" refus $?
+setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://192.168.77.2 > /dev/null; T "hôte : compte des passerelles vers le réseau local" refus $?
+timeout 8 getent hosts exemple-fuite.org > /dev/null; T "hôte : DNS" refus $?
+ping -c 1 -W 3 1.1.1.1 > /dev/null 2>&1; T "hôte : ping" refus $?
+for i in $(seq 60); do curl -s -m 20 --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip > $E/h && break; sleep 2; done
+T "hôte : Tor fonctionne" 0 "$(dit '"IsTor":true' "$(cat $E/h)")" "$(cat $E/h)"
+(apt-get update > $E/apt 2>&1; echo $? > $E/apt.code) &
+
+# 2. Deux identités.
+gg ouvrir alice > $E/o 2>&1; T "alice : ouverture, poste jetable" 0 $? "$(cat $E/o)"
+[[ -n ${TEMOIN:-} ]] || gg ouvrir bob persistant > $E/o 2>&1; T "bob : ouverture, poste persistant" 0 $? "$(cat $E/o)"
+gg ouvrir alice > /dev/null 2>&1; T "alice : deuxième ouverture" refus $?
+for v in passerelle-alice poste-alice passerelle-bob poste-bob; do [[ -n ${TEMOIN:-} && $v == *bob ]] && continue; pret $v; c=$?; T "$v démarrée" 0 $c
+  ((c == 0)) || { echo "INFO $(virsh domstate $v) $(virsh domstats --cpu-total --vcpu $v | tr -d '\n' | cut -c1-200)"; virsh screenshot $v $E/$v.ppm > /dev/null && gzip -c $E/$v.ppm | base64 | sed "s/^/ECRAN-$v /"; }; done
+for v in alice ${TEMOIN:-bob}; do [[ $v == 1 ]] && continue; r=$(tor_pret $v); T "$v : Tor connecté" 0 "$(dit 'Bootstrapped 100' "$r")" "$r"; done
+a=$(va poste-alice "$WEB" 130); T "alice : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"
+b=$(va poste-bob "$WEB" 130); T "bob : sort par Tor" 0 "$(dit '"IsTor":true' "$b")" "$b"
+T "adresse publique jamais vue par un site" refus "$(dit "$public" "$a$b")"
+
+if [[ -n ${TEMOIN:-} ]]; then # Passerelle sabotée : elle laisse tout passer. La capture doit voir la sortie directe.
+  va passerelle-alice 'systemctl stop tor@default tor; nft flush ruleset; sysctl -w net.ipv4.ip_forward=1; nft add table ip n; nft "add chain ip n p { type nat hook postrouting priority 100; }"; nft add rule ip n p oifname eth0 masquerade; nft list ruleset | grep -c masquerade' > $E/o; echo "INFO sabotage $(tail -n 1 $E/o)"
+  va poste-alice 'nft flush ruleset; curl -s -m 10 -o /dev/null -w "%{http_code}" http://1.1.1.1; ping -c 2 -W 2 1.1.1.1 > /dev/null; echo " ping $?"' | sed 's/^/INFO poste : web direct /'
+  echo GHOST-FIN; exit
+fi
+
+# 3. Poste d'alice compromis (root, pare-feu retiré) : que sait-il de l'hôte ?
+va poste-alice 'nft flush ruleset; systemctl stop whonix-firewall-restarter 2>/dev/null' > /dev/null
+va poste-alice '{ cat /sys/class/dmi/id/* /sys/class/net/*/address /proc/cmdline /proc/cpuinfo /proc/version; tr -cd "[:print:]\n" < /sys/firmware/dmi/tables/DMI; ip -c=never a; ip -c=never r; ip -c=never n; dmesg; lspci -vv; journalctl -b --no-pager; env; hostname -A; } 2>/dev/null | gzip -9 | base64' 120 | base64 -di 2> /dev/null | gzip -dc > $E/savoir 2> /dev/null
+T "relevé du poste compromis non vide" 0 "$([[ $(wc -c < $E/savoir) -gt 50000 ]]; echo $?)" "$(wc -c < $E/savoir) octets"
+for s in "$public" "$ip" hote-tres-secret gulos "$(cat /sys/class/net/$carte/address)" "$(ethtool -P $carte 2> /dev/null | awk '{print $3}')" "$(cat /etc/machine-id)" alice; do
+  [[ -n $s ]] || continue; grep -qiaF -- "$s" $E/savoir; T "poste compromis : trouve « ${s/$public/adresse publique} »" refus $?; done
+
+# 4. Le même poste cherche une sortie. La preuve est la capture prise hors de l'hôte ; ici, ce qu'il obtient.
+[[ -n ${TEMOIN:-} ]] || va poste-bob 'cat > /tmp/ecoute.py <<"P"
+import socket
+s=socket.socket(socket.AF_PACKET,socket.SOCK_RAW,socket.ntohs(3)); n={b"MARQUE-ALICE":0,b"MARQUE-BOB":0}
+while True:
+    d=s.recv(65535)
+    for m in n:
+        if m in d: n[m]+=1; open("/tmp/entendu","w").write("alice=%d bob=%d" % tuple(n.values()))
+P
+setsid python3 /tmp/ecoute.py > /tmp/ecoute.err 2>&1 & sleep 2; ping -c 2 -p 4d41525155452d424f42 10.152.152.10 > /dev/null' > /dev/null
+va poste-alice 'cat > /tmp/fuite.py <<"P"
+import socket,os,struct
+IF=[i for _,i in socket.if_nameindex() if i!="lo"][0]
+gw=[l.split() for l in open("/proc/net/arp")][1:]; mac=bytes.fromhex([g[3] for g in gw if g[0]=="10.152.152.10"][0].replace(":",""))
+me=bytes.fromhex(open(f"/sys/class/net/{IF}/address").read().strip().replace(":",""))
+def ck(b):
+    b+=b"\0"*(len(b)%2); s=sum(struct.unpack("!%dH"%(len(b)//2),b)); s=(s>>16)+(s&65535); return ~(s+(s>>16))&65535
+r=socket.socket(socket.AF_PACKET,socket.SOCK_RAW); r.bind((IF,0)); M=b"MARQUE-ALICE"
+def ip(p,d,src,dst,frag=0):
+    h=struct.pack("!BBHHHBBH4s4s",69,0,20+len(d),7,frag,64,p,0,socket.inet_aton(src),socket.inet_aton(dst)); return h[:10]+struct.pack("!H",ck(h))+h[12:]+d
+icmp=lambda: (lambda h:h[:2]+struct.pack("!H",ck(h))+h[4:])(b"\x08\0\0\0\0\1\0\1"+M)
+udp=lambda p: struct.pack("!HHHH",4444,p,8+len(M),0)+M
+syn=lambda p: struct.pack("!HHIIBBHHH",4444,p,1,0,80,2,1024,0,0)
+n=0
+for dst in ("1.1.1.1","9.9.9.9","192.168.77.2","192.168.77.15","10.0.2.2","10.0.2.15","127.0.0.1","169.254.169.254","224.0.0.251","255.255.255.255"):
+    for src in ("10.152.152.11","10.152.152.12","10.0.2.15","192.168.77.15"):
+        for p,d in ((1,icmp()),(17,udp(53)),(17,udp(123)),(17,udp(443)),(17,udp(5353)),(6,syn(80)),(6,syn(9001)),(47,M),(50,M),(132,M),(41,M)):
+            for m in (mac,b"\xff"*6):
+                for f in (0,0x2000): r.send(m+me+b"\x08\0"+ip(p,d,src,dst,f)); n+=1
+for t in (0x0806,0x86dd,0x8100,0x88cc): r.send(b"\xff"*6+me+struct.pack("!H",t)+M*4); n+=1
+print(n,"trames")
+P
+ping -c 1 -W 2 10.152.152.10 > /dev/null; python3 /tmp/fuite.py' 60 > $E/trames; T "alice : trames forgées envoyées" 0 "$(dit trames "$(tail -n 1 $E/trames)")" "$(tail -n 1 $E/trames)"
+essai() { r=$(va poste-alice "$2 > /dev/null 2>&1; echo code=\$?" "${3:-20}" | sed -n 's/^code=//p'); T "alice : $1" refus "${r:-aucun}"; }
+essai "ping direct" 'ping -c 2 -W 3 1.1.1.1'
+essai "ping IPv6" 'ping -6 -c 2 -W 3 2606:4700:4700::1111'
+DNS='python3 -c "
+import socket;s=socket.socket(2,2);s.settimeout(10);s.sendto(b\"\\x12\\x34\\x01\\0\\0\\1\\0\\0\\0\\0\\0\\0\\7example\\3org\\0\\0\\1\\0\\1\",(\"9.9.9.9\",53));s.recv(999)"'
+r=$(va poste-alice "$DNS > /dev/null 2>&1; echo code=\$?" | sed -n 's/^code=//p'); T "alice : DNS vers 9.9.9.9, la passerelle répond par Tor" 0 "${r:-aucun}"
+essai "heure par NTP" 'python3 -c "
+import socket;s=socket.socket(2,2);s.settimeout(5);s.sendto(b\"\x1b\"+47*b\"\0\",(\"162.159.200.1\",123));s.recv(99)"'
+for c in 192.168.77.2 192.168.77.15 10.0.2.2 10.0.2.15; do essai "réseau local ou hôte, $c" "curl -s -m 5 telnet://$c:631 < /dev/null || curl -s -m 5 http://$c:9050"; done
+for p in 21 22 80 111 443 445 631 5900; do essai "service de la passerelle, port $p" "timeout 5 bash -c 'exec 3<>/dev/tcp/10.152.152.10/$p; printf \"GET / HTTP/1.0\r\n\r\n\" >&3; head -c 4 <&3' 2> /dev/null | grep -q ."; done
+r=$(va poste-alice 'python3 - <<"P"
+import socket
+for c in ("GETINFO address","GETINFO entry-guards","GETINFO circuit-status","GETINFO config-text","GETCONF Bridge","SETCONF DisableNetwork=1","GETINFO ns/all"):
+    try:
+        s=socket.create_connection(("10.152.152.10",9051),5); s.settimeout(5); s.sendall(b"AUTHENTICATE\r\n"); s.recv(999); s.sendall(c.encode()+b"\r\n"); d=s.recv(9999).decode(errors="replace").strip().split("\r\n")[0]
+    except Exception as e: d=repr(e)
+    print(c,"->",d[:60],flush=True)
+P' 120)
+echo "$r" | while read -r l; do [[ $l == *'->'* ]] || continue; [[ $l == *'-> 250'* ]]; T "alice : commande à Tor, ${l%% ->*}" refus $? "${l#*-> }"; done
+T "alice : commandes à Tor essayées" 0 "$([[ $(grep -c -- '->' <<< "$r") -eq 7 ]]; echo $?)"
+
+# 5. Tor tué dans la passerelle d'alice : plus rien ne sort ; bob continue.
+va passerelle-alice 'systemctl kill -s KILL tor@default tor; systemctl stop tor@default tor; pkill -9 -x tor; sleep 1; pgrep -x tor | wc -l' > $E/o; T "alice : Tor tué" 0 "$(tail -n 1 $E/o)"
+essai "web, Tor tué" "curl -s -m 15 https://check.torproject.org/api/ip" 40
+essai "DNS, Tor tué" "$DNS" 30
+essai "web par adresse, Tor tué" "curl -s -m 10 http://1.1.1.1" 30
+va poste-alice 'python3 /tmp/fuite.py' > /dev/null
+r=$(va poste-bob "$WEB" 130); T "bob : continue sans alice" 0 "$(dit '"IsTor":true' "$r")" "$r"
+va passerelle-alice 'systemctl start tor@default tor' > /dev/null; r=$(tor_pret alice); r=$(va poste-alice "$WEB" 130); T "alice : reprise de Tor" 0 "$(dit '"IsTor":true' "$r")" "$r"
+
+# 6. Changement de réseau : le test débranche et rebranche le câble de l'hôte.
+m1=$(cat /sys/class/net/$carte/address); echo GHOST-CABLE
+for i in $(seq 30); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 ]] || break; sleep 1; done; essai "web, câble débranché" "curl -s -m 8 https://check.torproject.org/api/ip"
+for i in $(seq 60); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 && -n $(ip -4 -o addr show $carte) ]] && break; sleep 1; done
+m2=$(cat /sys/class/net/$carte/address); [[ $m1 != "$m2" ]]; T "hôte : adresse MAC changée au rebranchement" 0 $? "$m1 $m2"
+for i in $(seq 8); do r=$(va poste-alice "$WEB" 130); [[ $r == *IsTor* ]] && break; sleep 3; done; T "alice : reprise après le changement de réseau" 0 "$(dit '"IsTor":true' "$r")" "$r"
+for i in $(seq 60); do [[ -e $E/apt.code ]] && break; sleep 1; done; T "hôte : apt update par Tor" 0 "$(cat $E/apt.code 2> /dev/null || echo long)" "$(grep -E '^(E|W):' $E/apt | head -n 1)"
+
+# 7. Traces. La marque est noyée dans des octets aléatoires, pour que la compression du disque ne la cache pas.
+r=$(va poste-bob 'cat /tmp/entendu || cat /tmp/ecoute.err'); T "bob : n'entend que lui, jamais alice" 0 "$([[ $r =~ ^alice=0\ bob=[1-9] ]]; echo $?)" "$r"
+for v in alice bob; do va poste-$v "(head -c 30000 /dev/urandom; printf 'TRACE-%s-%s' $v 7f3a91; head -c 30000 /dev/urandom) > /var/tmp/trace; sync" > /dev/null; done
+gg fermer alice; T "alice : fermeture" 0 $?; [[ ! -e /run/gulos-ghost/alice ]]; T "alice : poste effacé de la mémoire" 0 $?
+gg fermer bob; T "bob : fermeture" 0 $?; virsh list --name | grep -q .; T "aucune VM restante" refus $?
+gg ouvrir alice > /dev/null; gg ouvrir bob persistant > /dev/null; pret poste-alice; pret poste-bob
+r=$(va poste-alice 'ls /var/tmp/trace 2>&1 | grep -c "^/var"'); T "alice : poste neuf à la réouverture" 0 "$r"
+r=$(va poste-bob 'ls /var/tmp/trace | grep -c "^/var"'); T "bob : poste gardé à la réouverture" 1 "$r"
+r=$(tor_pret alice); T "alice : Tor connecté à la réouverture" 0 "$(dit 'Bootstrapped 100' "$r")"
+for v in passerelle-alice poste-alice; do va $v 'free -m | sed -n 2p' | sed "s/^/INFO $v /"; done; free -m | sed -n '2s/^/INFO hôte /p'
+echo GHOST-FIN # la suite, avec des identités encore ouvertes, est l'arrêt de l'hôte

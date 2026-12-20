@@ -12,6 +12,7 @@ prompt d'édition. Une session par édition.
 | [20-frenzy.md](20-frenzy.md) | Frenzy, jeu | 3 |
 | [10-hunter.md](10-hunter.md) | Hunter, forensic, pentest, OSINT | 4 |
 | [30-ghost.md](30-ghost.md) | Ghost, anonymat | 5 |
+| [31-ghost-vpn-destruction.md](31-ghost-vpn-destruction.md) | Ghost, après 30-ghost : VPN, cloisonnement, urgence | 5, à faire |
 | [60-master.md](60-master.md) | Master, intégrale | 6 |
 | [70-burrow.md](70-burrow.md) | Burrow, serveur domestique | 8 |
 

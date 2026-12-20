@@ -10,10 +10,11 @@
 # « bios » se choisit à l'installation et vaut ensuite pour toute la vie de la VM.
 # « install » crée le compte test / testgulos ; avec luks, la phrase secrète est azqwm1 (touches propres à l'AZERTY).
 # VM_PLUS : options QEMU en plus (sans espace dans les chemins).
+# VM_NET : réglages du réseau simulé, par exemple « ,net=192.168.77.0/24 ».
 # Écran : <dossier de la VM>/s.png ; trafic : net-*.pcap. Positions calées sur un écran de 1280x800.
 set -uo pipefail
 cmd=${1:-} n=${2:-}
-[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 64; }
+[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 64; }
 shift 2
 d=${GULOS_WORK:-/srv/gulos-work}/vm-$n; mkdir -p "$d"
 
@@ -69,7 +70,7 @@ start() { # [iso] [hors] [bios]
   setsid qemu-system-x86_64 "${accel[@]}" -machine q35,smm=on -smp 8 -m 6144 \
     "${fw[@]}" -device qemu-xhci -device usb-tablet "${usb[@]}" \
     -drive "if=none,id=hd,format=qcow2,file=$d/disk.qcow2" -device virtio-blk-pci,drive=hd,serial=GULOS-VM,bootindex=2 \
-    -vga std -display none -nic user,id=n0,model=virtio-net-pci \
+    -vga std -display none -nic "user,id=n0,model=virtio-net-pci${VM_NET:-}" \
     -object "filter-dump,id=f0,netdev=n0,file=$d/net-$(date +%H%M%S).pcap" \
     -serial "file:$d/serial.log" -monitor "unix:$d/mon,server,nowait" -qmp "unix:$d/qmp,server,nowait" \
     -smbios type=11,value=io.systemd.credential:gulos.selftest=1 ${VM_PLUS:-} > "$d/qemu.log" 2>&1 < /dev/null &
