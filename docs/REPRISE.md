@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 19 décembre 2026 : phase 1 (base et édition Kit) et début de la phase 2 (Den), avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 19 décembre 2026 : phase 1 (base et édition Kit), début de la phase 2 (Den) et de Frenzy, avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -51,6 +51,18 @@ Nouvelles listes de paquets de Kit et Den ([prompts/06-paquets.md](prompts/06-pa
 | `gulo setup` | Essayé dans Den : Kup, Timekpr et Signal installés ; fenêtre vue aussi sous Kit |
 | Logo et nom agrandis dans GRUB, icône de l'édition comme image de compte | Vus sur les trois éditions installées |
 
+Frenzy et Den, ISO du 20 décembre à 1 h 09 ; les installations viennent de celles de la veille au soir, où seul Lutris diffère :
+
+| Test | Résultat |
+|---|---|
+| Live de Frenzy (BIOS, UEFI, Secure Boot) | Réussi, aucun service en échec ; 1 242 à 1 309 Mo de RAM ; 1 533 paquets, ISO de 2,34 Go |
+| Installation de Frenzy sous Secure Boot, en ligne | Réussie en 165 s, aucun service en échec, 1 330 Mo de RAM ; gamescope, MangoHud 32 bits et Steam présents |
+| Steam | S'installe et s'ouvre jusqu'à l'écran de connexion ; aucun jeu lancé |
+| Pack Jeu par `gulo setup` | Les neuf applications s'installent et s'ouvrent ; aucun jeu lancé. gamescope refuse la carte graphique de la VM : à essayer sur un vrai PC |
+| `gulo-bench` | 30 passes complètes en live ; chiffres sans valeur en VM |
+| Écran noir au démarrage de Plasma | Corrigé : 10 démarrages bloqués sur 172 sans le correctif, 0 sur 201 avec |
+| Den corrigé : live (trois firmwares), installation Secure Boot, écran de connexion sans toucher au clavier | Réussis |
+
 Sous QEMU sans KVM, sur des ISO antérieures :
 
 | Test | Résultat |
@@ -60,7 +72,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 ## À faire, dans l'ordre
 
-1. Frenzy : `gulo-bench` et les mesures de référence de Debian sans réglage, avant toute optimisation ([prompts/20-frenzy.md](prompts/20-frenzy.md)).
+1. Frenzy : `gulo-bench` est écrit ; mesurer la référence sur un vrai PC, depuis une clé USB ([frenzy.md](frenzy.md)), avant toute optimisation.
 2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
 3. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth, empreinte, Thunderbolt, scanner. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
@@ -77,6 +89,8 @@ Limites connues :
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
 - `fwupd` ne cherche rien de lui-même (crochet `0540-firmwares`) : la recherche se lance depuis la logithèque de Den ou par `fwupdmgr refresh`. Aucune mise à jour de micrologiciel n'a été essayée.
 - Haruna (Den) a affiché un quadrillage noir sur une vidéo, en VM sans carte graphique : à revoir sur du matériel réel.
+- Le pare-feu refuse toute connexion entrante sauf mDNS : KDE Connect (catalogue de Den) ne peut sans doute pas être joint. Non essayé ; ouvrir un port demande une décision.
+- Plasma et Frenzy installés avant le 19 décembre à 22 h 48 : écran noir possible au démarrage, qu'un changement de console (Ctrl+Alt+F2 puis F1) débloque. Corrigé par `sddm.service.d/gulos.conf`.
 - Archives RAR : aucune solution retenue. Den n'a pas de clavier visuel.
 - `gulo profile` et l'interface graphique de `gulo` ne sont pas écrits. Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
 

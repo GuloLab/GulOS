@@ -11,7 +11,7 @@
 packs:
   - id: bureautique
     nom: {fr: Bureautique, en: Office}
-    editions: [kit, den]
+    editions: [kit, den, frenzy]
     applications:
       - id: libreoffice
         nom: LibreOffice
@@ -60,7 +60,7 @@ packs:
 
   - id: sauvegarde
     nom: {fr: Sauvegarde, en: Backup}
-    editions: [kit, den]
+    editions: [kit, den, frenzy]
     applications:
       - id: kup
         nom: Kup
@@ -90,7 +90,7 @@ packs:
 
   - id: creation
     nom: {fr: Création, en: Creation}
-    editions: [kit, den]
+    editions: [kit, den, frenzy]
     applications:
       - id: krita
         nom: Krita
@@ -179,7 +179,7 @@ packs:
 
   - id: developpement
     nom: {fr: Développement et IA locale, en: Development and local AI}
-    editions: [kit, den]
+    editions: [kit, den, frenzy]
     applications:
       - id: conteneurs
         nom: Podman et Distrobox
@@ -218,7 +218,7 @@ packs:
 
   - id: famille
     nom: {fr: Famille, en: Family}
-    editions: [kit, den]
+    editions: [kit, den, frenzy]
     applications:
       - id: timekpr
         nom: Timekpr-nExt
@@ -231,7 +231,7 @@ packs:
 
   - id: communication
     nom: {fr: Communication, en: Communication}
-    editions: [kit, den]
+    editions: [kit, den, frenzy]
     applications:
       - id: signal
         nom: Signal
@@ -266,4 +266,83 @@ packs:
         taille: 253
         licence: {fr: propriétaire, en: proprietary}
         donnees: {fr: "compte et données d'usage, envoyés à l'éditeur", en: "account and usage data, sent to the publisher"}
+        variante: true
+
+  - id: jeu
+    nom: {fr: Jeu, en: Gaming}
+    editions: [frenzy]
+    applications:
+      - id: heroic
+        nom: Heroic
+        usage: {fr: "Tes jeux Epic, GOG et Amazon", en: "Your Epic, GOG and Amazon games"}
+        source: flathub
+        paquets: [com.heroicgameslauncher.hgl]
+        taille: 323
+        licence: GPL-3.0
+        donnees: {fr: "compte de la boutique, chez elle", en: "store account, to that store"}
+      - id: protonplus
+        nom: ProtonPlus
+        usage: {fr: "Autres versions de Proton, dont GE-Proton, pour les jeux Windows récalcitrants", en: "Other Proton versions, including GE-Proton, for stubborn Windows games"}
+        source: flathub
+        paquets: [com.vysp3r.ProtonPlus]
+        taille: 2
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: goverlay
+        nom: GOverlay
+        usage: {fr: "Affichage des images par seconde et des températures, à régler à la souris", en: "Frame rate and temperature overlay, set up with the mouse"}
+        source: debian
+        paquets: [goverlay]
+        taille: 12
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: obs
+        nom: OBS Studio
+        usage: {fr: "Enregistrer ou diffuser une partie", en: "Record or stream your games"}
+        source: debian
+        paquets: [obs-studio, obs-plugins]
+        taille: 7
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+      - id: retroarch
+        nom: RetroArch
+        usage: {fr: "Émulateur de consoles ; fournir ses propres jeux", en: "Console emulator; bring your own games"}
+        source: debian
+        # Cœurs libres de Debian : NES, Super Nintendo, Game Boy, Game Boy Advance, DS.
+        paquets: [retroarch, libretro-core-info, libretro-nestopia, libretro-bsnes-mercury-balanced, libretro-gambatte, libretro-mgba, libretro-desmume]
+        taille: 205
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: moonlight
+        nom: Moonlight
+        usage: {fr: "Jouer ici à un PC du réseau qui diffuse ses jeux", en: "Play games streamed by another PC"}
+        source: flathub
+        paquets: [com.moonlight_stream.Moonlight]
+        taille: 8
+        licence: GPL-3.0+
+        donnees: {fr: rien, en: nothing}
+      - id: piper
+        nom: Piper
+        usage: {fr: "Boutons, sensibilité et lumières des souris de jeu", en: "Buttons, sensitivity and lights of gaming mice"}
+        source: debian
+        paquets: [piper]
+        taille: 3
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+      - id: solaar
+        nom: Solaar
+        usage: {fr: "Souris et claviers sans fil Logitech", en: "Logitech wireless mice and keyboards"}
+        source: debian
+        paquets: [solaar]
+        taille: 1
+        licence: GPL-2.0
+        donnees: {fr: rien, en: nothing}
+      - id: lutris
+        nom: Lutris
+        usage: {fr: "Autre lanceur, pour les jeux hors boutique ; fait en partie double emploi avec Heroic", en: "Another launcher, for games outside stores; overlaps with Heroic"}
+        source: flathub
+        paquets: [net.lutris.Lutris]
+        taille: 334
+        licence: GPL-3.0+
+        donnees: {fr: "contacte lutris.net et y prend ses composants à l'ouverture", en: "contacts lutris.net for its components when opened"}
         variante: true
