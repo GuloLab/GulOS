@@ -14,7 +14,7 @@ n=$(sed -n 's|.*<name>\(.*\)</name>.*|\1|p' "$1"); p=$(virsh ttyconsole "$n"); s
 setsid cat "$p" > /run/essai/$n.log 2> /dev/null < /dev/null &
 C
 chmod +x /usr/sbin/cree-essai; sed 's/^  virsh -q create/  cree-essai/' /usr/bin/gulo-ghost > /usr/sbin/gg; chmod +x /usr/sbin/gg
-pret() { local i; for i in $(seq 120); do grep -qa PRET $E/$1.log 2> /dev/null && return; [[ -e $E/$1.log ]] || break; sleep 1; done; return 1; }
+pret() { local i; for i in $(seq 240); do grep -qa PRET $E/$1.log 2> /dev/null && return; [[ -e $E/$1.log ]] || break; sleep 1; done; return 1; }
 va() { # vm commande [secondes] : exécute dans la VM et rend la sortie ; la commande est tuée au délai, jamais laissée en retard
   local p i k; k=$(date +%s%N); p=$(virsh ttyconsole "$1") || return
   printf 'cat > /tmp/c <<"FINC"\n%s\nFINC\ntimeout %s bash /tmp/c < /dev/null; echo; echo "FIN-"%s\n' "$2" "${3:-60}" $k > "$p"
@@ -24,9 +24,65 @@ va() { # vm commande [secondes] : exécute dans la VM et rend la sortie ; la com
 T() { echo "T|$1|$2|$3|$(echo "${4:-}" | tr '\n|' '  ' | cut -c1-150)"; }
 dit() { [[ $2 == *$1* ]]; echo $?; } # 0 si $2 contient $1
 WEB='for i in 1 2 3; do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; done'
-tor_pret() { va "passerelle-$1" 'for i in $(seq 90); do [ "$(cat /run/tor/log 2>/dev/null | grep -c "Bootstrapped 100")" -ge '"${2:-1}"' ] && break; sleep 1; done; grep Bootstrapped /run/tor/log | tail -n 1' 95; }
+tor_pret() { va "passerelle-$1" 'for i in $(seq 180); do [ "$(cat /run/tor/log 2>/dev/null | grep -c "Bootstrapped 100")" -ge '"${2:-1}"' ] && break; sleep 1; done; grep Bootstrapped /run/tor/log | tail -n 1' 190; }
+
+phase() { echo "GHOST-PHASE $1"; [[ $1 == pont || $1 == tor || $1 == hors-ligne ]] || sleep 2; } # l'extérieur juge chaque paquet selon la phase ; ses dates avancent d'1 s au plus
+passer() { phase "vers-$1"; gg reseau "$@" > $E/o 2>&1; local c=$?; phase "$1"; T "passage au mode $*" 0 $c "$(cat $E/o)"; return $c; }
+connecte() { local i r; for i in $(seq 60); do r=$(gulo-ghost reseau); [[ $r == *", connecté" ]] && break; sleep 2; done; T "hôte : $1" 0 "$(dit ', connecté' "$r")" "$r"; }
+hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip; }
+web() { local r; r=$(va "poste-$1" "$WEB" 130); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; }
+sans_web() { local r; r=$(va "poste-$1" 'curl -s -m 15 https://check.torproject.org/api/ip > /dev/null 2>&1; echo code=$?' 30 | sed -n 's/^code=//p'); T "$2" refus "${r:-aucun}"; }
+essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP direct" refus $?
+  [[ $1 == tor ]] && return # en Tor direct, la passerelle peut joindre tout relais : c'est la capture qui juge
+  setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "passerelle, $1 : HTTP direct" refus $?; }
+
+modes() { # Les modes réseau. Le script reprend après chaque redémarrage à l'étape notée sur le disque.
+  local e=/var/lib/essai-etape l i n; n=$(cat $e 2> /dev/null || echo 1); tr -d '\000' < /dev/disk/by-id/virtio-PONTS > $E/ponts; echo "INFO étape $n"
+  case $n in
+    1) # Premier démarrage : rien n'est choisi, donc rien ne sort (phase « hors-ligne » depuis l'allumage).
+      T "premier démarrage : hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")" "$(gulo-ghost reseau)"; essaie_direct "hors ligne"
+      l=$(findmnt -no SOURCE /var/lib/tor); T "relais d'entrée de l'hôte hors des instantanés" 0 "$(dit '[/@tor]' "$l")" "$l"
+      hote_tor 10 > /dev/null; T "hôte, hors ligne : Tor" refus $?; gulo-ghost telecharger CLI > /dev/null 2>&1; T "hors ligne : téléchargement" refus $?
+      l=$(grep -m 1 obfs4 $E/ponts)
+      while IFS= read -r i; do printf "$i" > $E/faux; gulo-ghost reseau pont $E/faux > $E/o 2>&1; T "pont refusé : ${i:0:50}" refus $? "$(cat $E/o)"; done <<F
+$l\\nDisableNetwork 0
+$l; reboot
+${l/ / [2001:db8::1]:443 }
+${l/:[0-9]* /:99999 }
+snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72
+webtunnel 192.0.2.4:443 2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://exemple.org/x
+obfs4 1.2.3.4:443 2B280B23E1107BB62ABFC40DDCC8824814F80A72 cert=\$(id) iat-mode=0
+# rien
+F
+      T "ponts refusés : toujours hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")"
+      passer pont $E/ponts; connecte "Tor par un pont"; l=$(hote_tor); T "hôte : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"; essaie_direct pont
+      T "ponts lisibles par root seul" 0 "$([[ $(stat -c %a:%U /var/lib/gulos/ghost/ponts) == 600:root ]]; echo $?)"
+      gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte par un pont" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"; web alice "alice, pont : web"
+      passer hors-ligne; sans_web alice "alice, hors ligne : web"; essaie_direct "hors ligne"; hote_tor 10 > /dev/null; T "hôte, hors ligne de nouveau : Tor" refus $?
+      passer pont; connecte "retour au pont, sans redonner le fichier"; web alice "alice, retour au pont : web"
+      passer tor; connecte "Tor en direct"; essaie_direct tor; web alice "alice, pont puis direct : web"
+      gg ouvrir bob > /dev/null; pret poste-bob; tor_pret bob > /dev/null; web bob "bob, direct : web"
+      passer pont; T "bob, ouvert en direct : signalé" 0 "$(dit 'bob reste sans réseau' "$(cat $E/o)")" "$(cat $E/o)"; T "alice, ouverte par le pont : pas signalée" refus "$(dit 'alice reste' "$(cat $E/o)")"
+      sans_web bob "bob, ouvert en direct, mode pont : web"; web alice "alice, pont : web continue"
+      gg fermer bob; gg ouvrir bob > /dev/null; pret poste-bob; tor_pret bob > /dev/null; web bob "bob rouvert par le pont : web"
+      echo 2 > $e; sync; systemctl reboot; sleep 60 ;;
+    2) # Redémarrage : le pont, et lui seul, dès l'allumage.
+      connecte "pont gardé au redémarrage"; essaie_direct "pont, redémarré"
+      phase vers-hors-ligne; echo 'tor; nft flush ruleset' > /var/lib/gulos/ghost/reseau; echo 3 > $e; sync; systemctl reboot; sleep 60 ;;
+    3) phase hors-ligne; T "mode illisible : hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")"; essaie_direct "mode illisible"
+      echo tor > /var/lib/gulos/ghost/reseau; cp /etc/nftables.conf $e.nft; echo 'ceci n est pas une règle' >> /etc/nftables.conf; echo 4 > $e; sync; systemctl reboot; sleep 60 ;;
+    4) T "pare-feu en erreur : pas de réseau" refus "$(systemctl is-active -q NetworkManager; echo $?)"; curl -s -m 5 http://1.1.1.1 > /dev/null; T "pare-feu en erreur : HTTP direct" refus $?
+      phase vers-tor; cp $e.nft /etc/nftables.conf; systemctl start nftables && systemctl start gulos-ghost && systemctl start NetworkManager; systemctl restart tor@default; phase tor; connecte "pare-feu réparé"
+      passer pont; connecte "pont avant l'arrêt du pare-feu"
+      systemctl stop nftables; essaie_direct "pare-feu arrêté"; systemctl start nftables; essaie_direct "pare-feu relancé"
+      T "pare-feu relancé : sortie fermée" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")"
+      passer pont; connecte "pont après l'arrêt du pare-feu"; phase temoin; nft insert rule inet filter mode accept; curl -s -m 10 -o /dev/null http://1.1.1.1; echo "INFO témoin : sortie directe, code $?"; sleep 2; passer hors-ligne; sleep 5; rm -f $e; echo GHOST-FIN ;;
+  esac
+}
 
 echo GHOST-DEBUT
+if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
+echo 'GHOST-PHASE vers-tor'; sleep 2; gulo-ghost reseau tor; echo 'GHOST-PHASE tor'
 public=$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC); carte=$(ls /sys/class/net | grep -v lo | head -n 1)
 for i in $(seq 30); do ip=$(ip -4 -o addr show $carte | awk '{print $4}' | cut -d/ -f1); [[ -n $ip ]] && break; sleep 1; done
 hostnamectl hostname hote-tres-secret; T "hôte : adresse obtenue" 0 "$([[ -n $ip ]]; echo $?)" "$ip"

@@ -13,8 +13,15 @@ empreinte=916B8D99C38EAF5E8ADC7A2A8D66066A2EEACCDA
 images=/var/lib/gulos/ghost/images
 garde=/var/lib/gulos/ghost/identites
 vif=/run/gulos-ghost
+reseau=/var/lib/gulos/ghost/reseau          # tor, pont ou hors-ligne ; absent ou illisible : hors-ligne
+ponts=/var/lib/gulos/ghost/ponts
+torhote=/var/lib/tor/gulos/mode.conf
 
 usage() { cat >&2 <<'A'; exit 64; }
+gulo-ghost reseau                        dit ce que le pare-feu et Tor font réellement
+gulo-ghost reseau tor                    Tor en direct : le fournisseur d'accès voit que vous utilisez Tor
+gulo-ghost reseau pont [fichier]         Tor par un pont obfs4 : il voit une connexion difficile à classer
+gulo-ghost reseau hors-ligne             coupe tout
 gulo-ghost telecharger [CLI|LXQt]        télécharge par Tor, vérifie et installe les images de Whonix
 gulo-ghost importer <archive>            la même chose avec une archive déjà là, et sa signature .asc à côté
 gulo-ghost ouvrir <identité> [persistant]
@@ -23,6 +30,84 @@ gulo-ghost liste
 A
 fin() { echo "gulo-ghost : $*" >&2; exit 1; }
 nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus"; }
+
+lire_mode() { local m; m=$(cat "$reseau" 2> /dev/null) || true; [[ $m =~ ^(tor|pont)$ ]] && echo "$m" || echo hors-ligne; }
+
+lire_ponts() { # N'accepte que des lignes entièrement reconnues : elles finissent dans la configuration de Tor et du pare-feu.
+  local l n=0 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  while IFS= read -r l || [[ -n $l ]]; do
+    l=${l%$'\r'}; [[ -n ${l// /} && $l != \#* ]] || continue; l=${l#Bridge }
+    case $l in
+      snowflake*|webtunnel*|meek*) fin "pont ${l%% *} refusé : Ghost ne laisse sortir que du TCP vers une adresse connue ; utiliser un pont obfs4" ;;
+    esac
+    [[ $l =~ ^obfs4\ $o\.$o\.$o\.$o:[0-9]{1,5}\ [0-9A-Fa-f]{40}\ cert=[A-Za-z0-9+/]{70}\ iat-mode=[012]$ ]] || fin "ligne de pont non reconnue (obfs4 en IPv4 attendu) : ${l:0:40}"
+    ((10#$(cut -d' ' -f2 <<< "$l" | cut -d: -f2) < 65536)) || fin "port de pont impossible"
+    ((++n <= 10)) || fin "10 ponts au plus"; echo "$l"
+  done < "$1"
+  ((n)) || fin "aucun pont dans $1"
+}
+
+torrc() { # configuration de Tor pour le mode $1, la même sur l'hôte et dans les passerelles
+  echo "DisableNetwork 0"; [[ $1 == pont ]] || return 0
+  printf 'UseBridges 1\nClientTransportPlugin obfs4 exec /usr/bin/obfs4proxy\n'; sed 's/^/Bridge /' "$ponts"
+}
+
+# Remplace d'un coup les règles de sortie. Hors ligne, la chaîne reste vide et la politique de sortie jette tout.
+regles() {
+  local qui='meta skuid { ghost-passerelle, debian-tor }'
+  echo 'flush chain inet filter mode'; [[ $1 != hors-ligne ]] || return 0
+  echo 'add rule inet filter mode udp sport 68 udp dport 67 accept comment "DHCP"'
+  echo 'add rule inet filter mode ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop'
+  if [[ $1 == tor ]]; then echo "add rule inet filter mode $qui meta l4proto tcp accept"
+  else echo "add rule inet filter mode $qui ip daddr . tcp dport { $(cut -d' ' -f2 "$ponts" | sort -u | sed 's/:/ . /' | paste -sd,) } accept"; fi
+}
+
+appliquer() { # mode ; les règles passent toujours avant la connexion
+  regles "$1" | nft -f - && install -d -m 755 "${torhote%/*}" || return
+  if [[ $1 == hors-ligne ]]; then echo 'DisableNetwork 1' > "$torhote"; else torrc "$1" | install -m 640 -g debian-tor /dev/stdin "$torhote"; fi
+}
+
+demarrage() { # appelé avant le réseau ; toute erreur laisse le pare-feu fermé et NetworkManager éteint
+  local m ok=false; m=$(lire_mode)
+  if [[ $m == pont ]] && ! (lire_ponts "$ponts") > /dev/null; then m=hors-ligne; fi
+  appliquer "$m" || { nft flush chain inet filter mode; m=hors-ligne; }
+  [[ $m == hors-ligne ]] || ok=true
+  mkdir -p /var/lib/NetworkManager
+  printf '[main]\nNetworkingEnabled=%s\nWirelessEnabled=true\nWWANEnabled=true\n' $ok > /var/lib/NetworkManager/NetworkManager.state
+}
+
+changer() { # mode [fichier de ponts]
+  local m=$1 i t
+  if [[ $m == pont ]]; then
+    [[ -n ${2:-} || -s $ponts ]] || fin "donner un fichier de ponts : https://bridges.torproject.org, depuis un autre appareil ou un autre réseau"
+    t=$(lire_ponts "${2:-$ponts}"); (umask 077; echo "$t" > "$ponts")
+  fi
+  trap 'nft flush chain inet filter mode; echo hors-ligne > "$reseau"; nmcli networking off; echo "gulo-ghost : échec, réseau coupé" >&2' ERR
+  systemctl start nftables NetworkManager # arrêter le pare-feu arrête aussi le réseau
+  appliquer "$m"; echo "$m" > "$reseau"
+  if [[ $m == hors-ligne ]]; then nmcli networking off; systemctl reload-or-restart tor@default.service
+  else nmcli networking on; systemctl reload-or-restart tor@default.service; fi
+  trap - ERR
+  for i in "$vif"/*/; do # une passerelle ouverte garde ses réglages ; le pare-feu, lui, a déjà changé
+    [[ $m == pont && -e $i/torrc ]] && ! cmp -s <(torrc pont) "$i/torrc" && echo "$(basename "$i") reste sans réseau : la fermer puis la rouvrir"
+  done
+  etat
+}
+
+etat() { # mesuré, jamais supposé : règles chargées dans le noyau, et circuit établi selon Tor
+  local n t; n=$(nft list chain inet filter mode 2> /dev/null) || fin "pare-feu absent"
+  case $n in
+    *'ip daddr . tcp dport'*) n="Tor par un pont" ;; *'l4proto tcp accept'*) n="Tor en direct" ;;
+    *accept*) n="règles inconnues" ;; *) echo "Réseau : hors ligne, rien ne sort"; return ;;
+  esac
+  t=$(python3 - 2> /dev/null <<'P'
+import socket
+s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/run/tor/control"); f=s.makefile("rw",newline="\r\n")
+f.write("AUTHENTICATE %s\nGETINFO status/circuit-established\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); f.readline(); print(f.readline().strip()[-1])
+P
+  ) || true
+  [[ $t == 1 ]] && echo "Réseau : $n, connecté" || echo "Réseau : $n, pas encore connecté"
+}
 
 importer() { # La signature porte le nom du fichier : une vieille version renommée est refusée.
   local f=$1 s; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale : le piège s'exécute hors de la fonction
@@ -39,6 +124,7 @@ importer() { # La signature porte le nom du fichier : une vieille version renomm
 }
 
 telecharger() {
+  [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
   local n=Whonix-${1:-LXQt}-$version.Intel_AMD64.qcow2.libvirt.xz d=/var/cache/gulos-ghost s
   mkdir -p "$d"; chown _apt "$d"
   for s in .asc ''; do /usr/lib/apt/apt-helper download-file "$source/$n$s" "$d/$n$s"; done
@@ -49,9 +135,9 @@ telecharger() {
 definir() { # Gateway|Workstation nom disque compte cœur
   local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2
   uid=$(id -u "$4") gid=$(id -g "$4")
-  if [[ $role == Gateway ]]; then # 0,5 Go utilisé sur les 2 prévus. Tor attend un choix au premier démarrage : ce sera ici une connexion directe.
+  if [[ $role == Gateway ]]; then # 0,5 Go utilisé sur les 2 prévus. Tor y attend un choix : c'est celui de l'hôte.
     plus="<sysinfo type='smbios'><oemStrings><entry>io.systemd.credential.binary:tmpfiles.extra=$(
-      printf 'f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - DisableNetwork 0\\n\n' | base64 -w0)</entry></oemStrings></sysinfo>"
+      printf 'f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - %s\\n\n' "$(sed ':a;N;$!ba;s/\n/\\n/g' "$d/torrc")" | base64 -w0)</entry></oemStrings></sysinfo>"
     os="<smbios mode='sysinfo'/>" go=1
   fi
   sed -E "s|<name>.*</name>|<name>$2</name>|
@@ -76,7 +162,7 @@ ouvrir() {
   neuf Gateway "$g/passerelle.qcow2"
   poste=$d/poste.qcow2; [[ ${2:-} != persistant ]] || poste=$g/poste.qcow2
   neuf Workstation "$poste"
-  c=$(nproc)
+  c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
   definir Gateway "passerelle-$id" "$g/passerelle.qcow2" ghost-passerelle $((2 * n % c)) > "$d/passerelle.xml"
   definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) > "$d/poste.xml"
   # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
@@ -97,6 +183,12 @@ fermer() {
 
 [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
 case ${1:-} in
+  reseau) case ${2:-} in
+      '') etat ;; tor|hors-ligne) changer "$2" ;;
+      pont) [[ -z ${3:-} || -f $3 ]] || usage; changer pont "${3:-}" ;;
+      *) usage ;;
+    esac ;;
+  demarrage) demarrage ;;
   telecharger) [[ ${2:-LXQt} =~ ^(CLI|LXQt)$ ]] || usage; telecharger "${2:-LXQt}" ;;
   importer) [[ -f ${2:-} ]] || usage; importer "$(readlink -f "$2")" ;;
   ouvrir) nom "${2:-}"; [[ ${3:-persistant} == persistant ]] || usage; ouvrir "$2" "${3:-}" ;;

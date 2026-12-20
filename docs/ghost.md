@@ -96,37 +96,64 @@ abandonne KVM.
 
 ## Prototype
 
-`gulo-ghost`, en ligne de commande et sans interface : `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`.
+`gulo-ghost`, en ligne de commande et sans interface : `reseau`, `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`.
 
 - **Images intactes.** Signature OpenPGP exigée, avec la clé de Whonix livrée dans l'ISO et le nom du fichier signé : une
   archive modifiée, ou une ancienne version renommée, est refusée. De leurs définitions de VM ne changent que le disque,
   les ports du câble, le processeur attribué, le compte, et la RAM de la passerelle : 1 Go au lieu de 2.
 - **Tor activé depuis l'hôte.** Les images attendent un choix au premier démarrage. L'hôte le transmet par un mécanisme
-  prévu par systemd ; aujourd'hui, toujours une connexion directe, sans pont.
+  prévu par systemd : connexion directe, ou ponts de l'utilisateur.
 - **Une passerelle par identité, gardée.** Tor choisit ses relais d'entrée pour des mois : en changer à chaque session
   affaiblirait l'anonymat. Plusieurs identités utilisent donc plusieurs relais d'entrée.
 - **Poste jetable par défaut.** Ses écritures restent en mémoire vive et disparaissent à la fermeture.
 - **Deux comptes système.** Seul celui des passerelles peut sortir. Un programme échappé d'un poste reste bloqué par le
   pare-feu de l'hôte.
-- **Pare-feu de l'hôte.** Rien n'entre ; ne sortent que DHCP et le TCP de Tor. Ni UDP ni IPv6 : pas de pont Snowflake.
+- **Pare-feu de l'hôte.** Rien n'entre ; ne sort que ce que permet le mode réseau. Ni UDP ni IPv6.
 - **Rien dans les instantanés.** Images et identités ont leur sous-volume, que snapper ne photographie pas : sinon, une
   identité supprimée y survivrait.
 - **Hôte sans application en ligne** : ni Firefox, ni Brave, ni logithèque.
 - **Hôte discret.** Adresse MAC aléatoire à chaque connexion, nom d'hôte tu, mises à jour par Tor.
 
+### Modes réseau
+
+Un seul à la fois, pour toute la machine. **Rien ne sort avant le premier choix**, pas même une demande d'adresse.
+
+| Commande | Le fournisseur d'accès voit | Ce que le pare-feu laisse sortir |
+|---|---|---|
+| `gulo-ghost reseau hors-ligne` (au départ) | rien | rien |
+| `gulo-ghost reseau tor` | que vous utilisez Tor | DHCP ; le TCP de Tor, vers toute adresse publique |
+| `gulo-ghost reseau pont <fichier>` | une connexion difficile à classer | DHCP ; les ponts du fichier, à leur port, et rien d'autre |
+
+- **Les règles passent avant la connexion**, remplacées d'un coup. Au démarrage, le mode gardé s'applique avant le
+  réseau. Mode illisible, pont invalide, erreur du pare-feu : hors ligne. Arrêter le service du pare-feu coupe le réseau.
+- **L'état affiché est mesuré** : règles chargées dans le noyau, circuit établi selon Tor.
+- **Ponts obfs4 en IPv4**, dix au plus, lus par root seul. Chaque ligne est contrôlée en entier, car elle finit dans la
+  configuration de Tor et du pare-feu. GulOS n'en fournit aucun : à demander sur
+  [bridges.torproject.org](https://bridges.torproject.org), depuis un autre appareil ou un autre réseau.
+- **Refusés :** Snowflake, qui sort en UDP vers des adresses changeantes ; WebTunnel et meek, qui passent par un nom de
+  domaine, alors que l'hôte ne fait aucune requête DNS.
+- **Identité déjà ouverte.** Sa passerelle garde les réglages de son ouverture. Ouverte en direct, elle perd le réseau au
+  passage en mode pont, sans fuite : la commande dit de la rouvrir. Ouverte par un pont, elle continue par ce pont même
+  en mode direct.
+- Les relais d'entrée de l'hôte et les ponts sont hors des instantanés, comme les identités.
+
 ### Test bloquant
 
 `tests/ghost.sh` fait tourner l'hôte dans une VM, et les VM de Whonix dans la sienne. Un poste y est supposé compromis :
 root, pare-feu retiré. La preuve vient de l'extérieur : capture de l'allumage à l'arrêt, comparée à la liste des relais
-Tor, et fouille du disque éteint.
+Tor, et fouille du disque éteint. `SUITE=modes` éprouve les modes réseau, avec de vrais ponts obfs4.
 
 | Passe du 20 décembre 2026, Ghost installé depuis son ISO | Résultat |
 |---|---|
 | 74 essais, deux identités ouvertes | 74 conformes |
-| Capture : 3 783 paquets vers 10 relais Tor | 0 fuite, démarrage et arrêt compris |
+| Capture : 3 839 paquets, tous vers des relais Tor, hors ARP et DHCP | 0 fuite, démarrage et arrêt compris |
 | Témoin, passerelle sabotée pour laisser passer | la capture voit la sortie directe ; l'hôte bloque quand même l'UDP et l'ICMP |
 | Poste jetable d'alice, hôte éteint | aucune trace sur le disque ; celle du poste gardé de bob s'y trouve |
-| Téléchargement des images par Tor, 965 Mo | 3 à 4 min, 0 fuite |
+| Téléchargement des images par Tor, 965 Mo | 3 à 7 min, 0 fuite |
+| Session live et installation complète, sans mode choisi | 0 paquet émis |
+| Modes réseau, 61 essais : pont, hors ligne, Tor, chaque passage de l'un à l'autre, trois redémarrages | 61 conformes |
+| Capture des modes : 5 407 paquets, jugés selon le mode en cours | 0 fuite ; hors ligne, 0 paquet ; par un pont, rien que les ponts, ARP et DHCP |
+| Témoin, règle ouverte en mode pont | la capture voit la sortie directe |
 
 Le poste compromis a essayé : 1 764 trames forgées (ICMP, UDP, TCP, GRE, ESP, SCTP, IPv6 encapsulé, adresses usurpées),
 DNS, NTP, réseau local, services de l'hôte et de la passerelle, commandes à Tor. Il n'a trouvé ni l'adresse publique, ni
@@ -141,6 +168,12 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 
 - Virtualisation imbriquée et réseau simulé : aucun vrai PC, Wi-Fi ni portail captif. Capture de quelques minutes, pas les
   24 heures demandées.
+- Au passage d'un mode à l'autre, la capture est jugée sur ce que permet l'un ou l'autre, pendant deux secondes environ.
+- En mode Tor direct, le pare-feu de l'hôte ne vérifie pas que l'adresse jointe est un relais : il fait confiance à la
+  passerelle. En mode pont, il n'ouvre que les ponts.
+- Un pont réduit la visibilité de Tor, sans la supprimer. Wi-Fi, veille et portail captif ne sont pas essayés.
+- Lancés avec une autre suite lourde, ces essais dépassent leurs délais : une passerelle n'a pas démarré en 4 min. Seuls,
+  ils passent. L'effet sur un PC lent n'est pas connu.
 - Images en ligne de commande : Tor Browser et son empreinte ne sont pas encore essayés.
 - Un poste compromis lit le modèle exact du processeur, commun à toutes les identités de la machine.
 - Les journaux de l'hôte gardent le nom des identités et leurs horaires d'ouverture.
@@ -150,7 +183,7 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 
 ### Ensuite
 
-Les lots 1 à 5 de [prompts/31-ghost-vpn-destruction.md](prompts/31-ghost-vpn-destruction.md). À ne pas oublier : l'heure de
+Les lots 2 à 5 de [prompts/31-ghost-vpn-destruction.md](prompts/31-ghost-vpn-destruction.md). À ne pas oublier : l'heure de
 l'hôte, le chiffrement obligatoire, et Tor Browser dans un poste graphique avec comparaison de son empreinte.
 
 ## Sources

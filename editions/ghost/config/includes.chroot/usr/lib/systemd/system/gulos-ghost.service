@@ -1,0 +1,15 @@
+[Unit]
+Description=Mode réseau de GulOS Ghost
+Requires=nftables.service
+After=nftables.service
+Wants=network-pre.target
+Before=network-pre.target NetworkManager.service tor@default.service
+RequiresMountsFor=/var/lib/gulos/ghost /var/lib/tor
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/gulo-ghost demarrage
+
+[Install]
+WantedBy=multi-user.target

@@ -21,13 +21,14 @@ avec deux exigences :
 ## Point de départ : ne pas réécrire
 
 `editions/ghost/config/` contient un prototype fondé sur les images officielles de Whonix, choix arrêté par
-l'[ADR 0011](../adr/0011-ghost-whonix.md). **Lot 0 fait le 2026-12-20** : `tests/ghost.sh`, 74 essais conformes sur 74 ;
+l'[ADR 0011](../adr/0011-ghost-whonix.md). **Lots 0 et 1 faits le 2026-12-20** : `tests/ghost.sh`, 74 essais conformes sur 74, et 61 sur 61 pour les modes ;
 résultats et limites dans [ghost.md](../ghost.md).
 
 | Fichier | Rôle |
 |---|---|
 | `usr/bin/gulo-ghost` | télécharge et vérifie les images ; ouvre et ferme une identité : une passerelle et un poste, reliés par un câble virtuel privé ; poste en mémoire, sauf « persistant » |
-| `etc/nftables.conf` | tout refusé ; seuls `ghost-passerelle` et `debian-tor` sortent, en TCP et en IPv4 |
+| `etc/nftables.conf` | tout refusé ; `gulo-ghost reseau` remplit la chaîne `mode` : Tor ou ponts, pour `ghost-passerelle` et `debian-tor`, en TCP et en IPv4 |
+| `gulos-ghost.service` | applique au démarrage le mode gardé, avant le réseau ; en cas d'erreur, hors ligne |
 | `apt.conf.d/70gulos-tor` | mises à jour de l'hôte par Tor |
 | `NetworkManager/conf.d/90-gulos-ghost.conf` | MAC aléatoire, ni mDNS, ni LLMNR, ni test de connexion |
 
@@ -218,7 +219,7 @@ Un lot commence quand l'essai bloquant du précédent est vert. S'arrêter à la
 | Lot | Livrable | Essai bloquant |
 |---|---|---|
 | **0** (fait) | prototype éprouvé et corrigé, `tests/ghost.sh` | Tor tué, réseau changé, poste root : la capture ne montre que des relais Tor |
-| **1** | modes Tor, pont, Hors ligne | mêmes captures, par mode et pendant chaque changement de mode ; aucun paquet avant le premier choix |
+| **1** (fait) | modes Tor, pont, Hors ligne, `SUITE=modes tests/ghost.sh` | mêmes captures, par mode et pendant chaque changement de mode ; aucun paquet avant le premier choix |
 | **2** | VPN puis Tor | **VPN coupé puis réseau reconnecté : rien ne sort**, pour OpenVPN et WireGuard ; puis le reste du tableau « VPN » ci-dessous |
 | **3** | cinq espaces, clés par identité | un poste root ne voit ni l'hôte, ni les autres identités, ni l'adresse |
 | **4** | Couper, Éteindre, Détruire | tableau « Destruction » ci-dessous |
