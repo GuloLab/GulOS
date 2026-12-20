@@ -1,0 +1,10 @@
+# Après 60-persistent-storage (ID_SERIAL connu) et avant RAID, LVM et Btrfs.
+SUBSYSTEM!="block", GOTO="gulos_fin"
+ACTION!="add|change", GOTO="gulos_fin"
+ENV{DEVTYPE}=="disk", PROGRAM=="/usr/bin/gulo-blocker systeme %k $env{ID_SERIAL}", ENV{GULOS_BLOCKER}="0"
+# SYSTEMD_READY écarte mdadm, btrfs et systemd ; lvm2 l'est par /etc/udev/rules.d/69-lvm.rules. La priorité évite
+# qu'un clone du disque système ne prenne sa place dans /dev/disk/by-uuid.
+PROGRAM=="/usr/bin/gulo-blocker protege %k", ENV{SYSTEMD_READY}="0", ENV{UDISKS_AUTO}="0", OPTIONS+="link_priority=-100"
+# Rien ne s'assemble seul non plus sur les copies en mémoire : l'enquêteur le demande.
+ENV{DM_NAME}=="gulos-copie-*", ENV{SYSTEMD_READY}="0", ENV{UDISKS_AUTO}="0"
+LABEL="gulos_fin"

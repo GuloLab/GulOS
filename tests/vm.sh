@@ -9,10 +9,11 @@
 #   tests/vm.sh stop <nom>
 # « bios » se choisit à l'installation et vaut ensuite pour toute la vie de la VM.
 # « install » crée le compte test / testgulos ; avec luks, la phrase secrète est azqwm1 (touches propres à l'AZERTY).
+# VM_PLUS : options QEMU en plus (sans espace dans les chemins).
 # Écran : <dossier de la VM>/s.png ; trafic : net-*.pcap. Positions calées sur un écran de 1280x800.
 set -uo pipefail
 cmd=${1:-} n=${2:-}
-[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 64; }
+[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 64; }
 shift 2
 d=${GULOS_WORK:-/srv/gulos-work}/vm-$n; mkdir -p "$d"
 
@@ -29,12 +30,13 @@ click() { # x y nombre ; coordonnées absolues via QMP, la souris relative déri
 }
 
 key() { # QEMU envoie des touches physiques (QWERTY) ; l'invité est en AZERTY
-  local c=$1
+  local c=$1 maj=
+  [[ $c != [[:upper:]] ]] || { maj=shift-; c=${c,,}; }
   case $c in
     a) c=q ;; q) c=a ;; z) c=w ;; w) c=z ;; m) c=semicolon ;; [0-9]) c=shift-$c ;;
     -) c=6 ;; .) c=shift-comma ;; /) c=shift-dot ;; :) c=dot ;; ' ') c=spc ;;
   esac
-  mon "sendkey $c"
+  mon "sendkey $maj$c"
 }
 
 act() {
@@ -66,11 +68,11 @@ start() { # [iso] [hors] [bios]
   rm -f "$d/serial.log"
   setsid qemu-system-x86_64 "${accel[@]}" -machine q35,smm=on -smp 8 -m 6144 \
     "${fw[@]}" -device qemu-xhci -device usb-tablet "${usb[@]}" \
-    -drive "if=none,id=hd,format=qcow2,file=$d/disk.qcow2" -device virtio-blk-pci,drive=hd,bootindex=2 \
+    -drive "if=none,id=hd,format=qcow2,file=$d/disk.qcow2" -device virtio-blk-pci,drive=hd,serial=GULOS-VM,bootindex=2 \
     -vga std -display none -nic user,id=n0,model=virtio-net-pci \
     -object "filter-dump,id=f0,netdev=n0,file=$d/net-$(date +%H%M%S).pcap" \
     -serial "file:$d/serial.log" -monitor "unix:$d/mon,server,nowait" -qmp "unix:$d/qmp,server,nowait" \
-    -smbios type=11,value=io.systemd.credential:gulos.selftest=1 > "$d/qemu.log" 2>&1 < /dev/null &
+    -smbios type=11,value=io.systemd.credential:gulos.selftest=1 ${VM_PLUS:-} > "$d/qemu.log" 2>&1 < /dev/null &
   sleep 3
   [[ $cable == on ]] || mon "set_link n0 off"
 }

@@ -1,0 +1,111 @@
+#!/bin/sh
+# Bloqueur d'écriture de GulOS Hunter. udev l'appelle dès l'initramfs : tout disque passe en lecture seule à sa
+# détection, puis celui de GulOS est rouvert s'il porte le numéro de série ET l'UUID relevés à l'installation.
+# /bin/sh de busybox : pas de bash ici.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+conf=/etc/gulos/bloqueur.conf # SERIE= et UUID= ; absent en live, où tout est verrouillé
+ouverts=/run/gulos-bloqueur   # un fichier par disque ouvert, nommé d'après son numéro d'apparition : rebrancher referme
+
+usage() {
+  cat <<'U'
+gulo-blocker etat                      état de chaque disque
+gulo-blocker deverrouiller <série>     permet d'écrire sur ce disque, jusqu'à son débranchement ou l'arrêt
+gulo-blocker verrouiller <série>       le remet en lecture seule
+gulo-blocker vue <périphérique>        accès en lecture seule par un périphérique loop
+gulo-blocker copie <périphérique>      copie inscriptible en mémoire ; le disque n'est jamais modifié
+gulo-blocker fermer <périphérique>     referme la vue ou la copie
+U
+  exit 64
+}
+inactif() { grep -qw gulos.blocker=0 /proc/cmdline; }
+disque() { p=$(readlink -f "/sys/class/block/$1"); [ ! -e "$p/partition" ] || p=${p%/*}; echo "${p##*/}"; }
+# Numéro illisible : un nom qui n'existe jamais, donc un disque qui reste fermé.
+jeton() { n=$(cat "/sys/class/block/$(disque "$1")/diskseq" 2>/dev/null); echo "$ouverts/${n:-inconnu}"; }
+physique() { case $1 in loop*|ram*|zram*|dm-*|md*|sr*|fd*) return 1 ;; esac; }
+noter() { logger -t gulo-blocker -- "$*" 2>/dev/null || echo "gulo-blocker: $*" > /dev/kmsg; }
+
+protege() { # vrai si ce périphérique, ou l'un de ceux qu'il recouvre, doit rester en lecture seule
+  inactif && return 1
+  if physique "$1"; then [ ! -e "$(jeton "$1")" ]; return; fi
+  case $(cat "/sys/class/block/$1/dm/name" 2>/dev/null) in gulos-copie-*) return 1 ;; esac
+  for s in "/sys/class/block/$1/slaves/"*; do
+    [ -e "$s" ] && [ "$(cat "$s/ro" 2>/dev/null || cat "$s/../ro")" = 1 ] && return 0
+  done
+  return 1
+}
+regler() { # --setro|--setrw disque : le disque entier puis ses partitions
+  for s in "/sys/class/block/$2" "/sys/class/block/$2/$2"*; do
+    [ ! -e "$s" ] || blockdev "$1" "/dev/${s##*/}" || return 1
+  done
+}
+champ() { udevadm info -q property -n "/dev/$1" | sed -n "s/^$2=//p"; }
+serie() { s=$(champ "$1" ID_SERIAL_SHORT); s=${s:-$(champ "$1" ID_SERIAL)}; echo "${s:-sans-serie-$1}"; }
+trouver() { # disque portant exactement cette série
+  t=
+  for b in /sys/block/*; do
+    n=${b##*/}; physique "$n" && [ "$1" = "$(serie "$n")" ] && t="$t $n"
+  done
+  # shellcheck disable=SC2086
+  set -- $t
+  [ $# -eq 1 ] || { echo "Série introuvable, ou portée par plusieurs disques :${t:- aucun}" >&2; exit 1; }
+  echo "$1"
+}
+root() { [ "$(id -u)" = 0 ] || { echo "À lancer avec sudo." >&2; exit 1; }; }
+
+case ${1:-} in
+  # --- Appels d'udev
+  verrou) protege "$2" || exit 1; blockdev --setro "/dev/$2" || { noter "ÉCHEC du verrou sur $2"; exit 1; } ;;
+  protege) protege "$2" ;;
+  systeme) # disque série
+    [ -r $conf ] && ! inactif || exit 1
+    . $conf
+    [ -n "${UUID:-}" ] && [ "${3:-}" = "${SERIE:-}" ] || exit 1
+    for s in "/sys/class/block/$2/$2"*; do
+      [ "$(blkid -p -s UUID -o value "/dev/${s##*/}")" = "$UUID" ] || continue
+      mkdir -p $ouverts; echo systeme > "$(jeton "$2")"; regler --setrw "$2"; exit
+    done
+    exit 1 ;;
+  # --- Installation : relève l'identité du disque qui porte /
+  identifier)
+    root; mkdir -p /etc/gulos
+    # shellcheck disable=SC2046
+    set -- $(lsblk -snro NAME,TYPE,UUID "$(findmnt -nvo SOURCE /)" | awk '$2 == "part" {print $1, $3; exit}')
+    [ $# -eq 2 ] || { echo "Disque système non reconnu." >&2; exit 1; }
+    printf 'SERIE="%s"\nUUID="%s"\n' "$(champ "$(disque "$1")" ID_SERIAL)" "$2" > $conf ;;
+  # --- Enquêteur
+  etat)
+    if inactif; then echo "BLOQUEUR DÉSACTIVÉ (gulos.blocker=0 au démarrage)"
+    elif ! systemctl -q is-active gulos-bloqueur.service; then echo "ATTENTION : les commandes directes (hdparm, sg, nvme) ne sont pas filtrées"; fi
+    for b in /sys/block/*; do
+      n=${b##*/}; physique "$n" || continue
+      e=PROTÉGÉ; [ "$(cat "$b/ro")" = 1 ] || e=INSCRIPTIBLE
+      [ "$(cat "$(jeton "$n")" 2>/dev/null)" != systeme ] || e="$e (disque de GulOS)"
+      printf '%-10s %6s Go  %-28s %s\n' "$n" "$(($(cat "$b/size") / 1953125))" "$(serie "$n")" "$e"
+    done ;;
+  deverrouiller)
+    root; [ -n "${2:-}" ] || usage; d=$(trouver "$2") || exit 1
+    mkdir -p $ouverts; echo "$2" > "$(jeton "$d")"; regler --setrw "$d" || exit 1
+    noter "déverrouillé : $d, série $2, par ${SUDO_USER:-root}"; udevadm trigger --settle -c change "/sys/block/$d"
+    echo "$d est inscriptible jusqu'à son débranchement ou l'arrêt." ;;
+  verrouiller)
+    root; [ -n "${2:-}" ] || usage; d=$(trouver "$2") || exit 1
+    [ "$(cat "$(jeton "$d")" 2>/dev/null)" != systeme ] || { echo "C'est le disque de GulOS." >&2; exit 1; }
+    rm -f "$(jeton "$d")"; regler --setro "$d" || exit 1
+    noter "verrouillé : $d, série $2"; udevadm trigger --settle -c change "/sys/block/$d" ;;
+  vue) root; [ -b "${2:-}" ] || usage; losetup -rPf --show "$2" ;;
+  copie)
+    root; [ -b "${2:-}" ] || usage; n=$(basename "$(readlink -f "$2")") f=/dev/shm/gulos-copie-$n
+    [ ! -e "$f" ] || { echo "Copie déjà ouverte." >&2; exit 1; }
+    # Seules les écritures occupent la mémoire ; pleine, la copie devient invalide et le disque reste intact.
+    truncate -s "$(blockdev --getsize64 "$2")" "$f" && l=$(losetup -f --show "$f") &&
+      dmsetup create "gulos-copie-$n" --table "0 $(blockdev --getsz "$2") snapshot /dev/$n $l N 8" &&
+      echo "/dev/mapper/gulos-copie-$n" ;;
+  fermer)
+    root; case ${2:-} in
+      /dev/loop*) losetup -d "$2" ;;
+      # --retry : le bureau peut encore être en train de lire la copie.
+      /dev/mapper/gulos-copie-*) n=${2##*/}; f=/dev/shm/$n; dmsetup remove --retry "$n" && losetup -d "$(losetup -nO NAME -j "$f")" && rm -f "$f" ;;
+      *) usage ;;
+    esac ;;
+  *) usage ;;
+esac

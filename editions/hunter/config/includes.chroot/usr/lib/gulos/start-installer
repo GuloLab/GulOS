@@ -1,0 +1,11 @@
+#!/bin/sh
+# En live, Hunter a tout verrouillé : le disque qui recevra GulOS s'ouvre en retapant son numéro de série.
+[ "${1:-}" = choix ] || exec konsole --hide-menubar --hide-tabbar -e "$0" choix
+echo "Tous les disques sont en lecture seule. L'installation efface des données : choisis son disque."
+echo; gulo-blocker etat; echo
+while printf "Numéro de série du disque où installer GulOS : " && read -r s; do
+  [ -n "$s" ] && sudo gulo-blocker deverrouiller "$s" && break
+done
+[ -n "$s" ] || exit 1
+setsid -f sudo --preserve-env=DISPLAY,XAUTHORITY,LANG calamares > /dev/null 2>&1
+sleep 1

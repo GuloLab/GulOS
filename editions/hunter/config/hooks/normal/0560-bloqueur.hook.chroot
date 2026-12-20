@@ -1,0 +1,12 @@
+#!/bin/sh
+# Compile la couche 4 du bloqueur ; rien de ce qui sert à compiler ne reste dans l'image.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+liste() { dpkg-query -W -f '${binary:Package}\n' | sort; }
+liste > /tmp/avant
+apt-get install -y --no-install-recommends clang libbpf-dev linux-libc-dev
+clang -O2 -g -target bpf -I/usr/include/x86_64-linux-gnu -Wall -Werror -c /usr/src/gulos/bloqueur.bpf.c -o /usr/lib/gulos/bloqueur.bpf.o
+liste | comm -13 /tmp/avant - | xargs apt-get purge -y
+liste | cmp - /tmp/avant
+rm /tmp/avant
+systemctl enable gulos-bloqueur.service

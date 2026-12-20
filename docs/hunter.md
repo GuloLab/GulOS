@@ -1,0 +1,94 @@
+# Hunter : bloqueur d'écriture
+
+Répond à la première action de [prompts/10-hunter.md](prompts/10-hunter.md) : modèle de menace, prototype des couches 1
+à 4, test bloquant. Aucun outil d'enquête n'est ajouté avant ce résultat.
+
+## Garantie
+
+> Système installé : tout disque autre que celui de GulOS est en lecture seule dès sa détection. Pour examiner
+> l'ordinateur lui-même, démarrer sur la clé Hunter live. Aucune protection logicielle ne remplace un bloqueur
+> matériel, ni n'empêche un SSD de réorganiser ses cellules.
+
+## Modèle de menace
+
+**À protéger :** chaque octet d'un disque qui n'est pas celui de GulOS, du branchement au débranchement.
+
+**Adversaire :** l'erreur, pas la malveillance. Un enquêteur pressé, un bureau trop serviable, un outil qui « répare »
+sans le dire. Quelqu'un qui est administrateur et veut écrire y arrivera toujours.
+
+| D'où vient l'écriture | Exemple | Réponse |
+|---|---|---|
+| Le système, sans action | montage automatique, RAID ou LVM réassemblé, swap, reprise d'hibernation | couches 1 et 2 |
+| Un montage « en lecture seule » | ext4, XFS et Btrfs rejouent leur journal même avec `ro` | couche 2 |
+| Une commande mal tapée | `dd`, `mkfs`, `wipefs`, `fsck -y` sur le mauvais disque | couche 2 |
+| Un périphérique posé sur la preuve | volume LVM, dm, RAID : le noyau laisse passer leurs écritures | couche 2, étendue aux périphériques empilés |
+| Une commande envoyée droit au disque | `hdparm`, `sg_dd`, `nvme` : l'état « lecture seule » ne les concerne pas | couche 4 |
+| Un disque qui se fait passer pour celui de GulOS | clone du disque système branché comme preuve | série **et** UUID exigés ; sans quoi, verrouillé |
+| Un disque rebranché après avoir été déverrouillé | même nom `/dev/sdb`, autre disque | déverrouillage lié au branchement, pas au nom |
+
+**Hors de portée :** micrologiciel du disque (ramasse-miettes d'un SSD, compteurs SMART, secteurs réalloués) ;
+démarrage de l'ordinateur suspect sur son propre disque ; administrateur malveillant ; noyau compromis ; écriture
+entre l'apparition du disque et la première règle udev (aucun programme ne le connaît encore, seule la table des
+partitions est lue) ; matériel branché avant le démarrage de Hunter et touché par le micrologiciel du PC.
+
+## Prototype
+
+- `gulo-blocker` : un script, appelé par udev dès l'initramfs. Tout est verrouillé d'abord, le disque système est
+  reconnu ensuite : un échec laisse donc le disque fermé.
+- `01-gulos-blocker.rules` verrouille ; `61-gulos-blocker.rules` reconnaît le disque de GulOS et écarte RAID, LVM,
+  Btrfs et systemd des autres.
+- `/etc/gulos/bloqueur.conf` : série et UUID du disque système, relevés à l'installation. Absent en live : tout est
+  verrouillé, la clé de démarrage comprise.
+- `bloqueur.bpf.c`, chargé par `gulos-bloqueur.service` : programme BPF LSM qui refuse toute commande directe au disque
+  hors d'une liste de lectures (identité, SMART, HPA et DCO). Il vaut pour tous les disques, celui de GulOS et un
+  disque déverrouillé compris : pour un effacement sécurisé par `hdparm` ou `nvme format`, démarrer avec
+  `gulos.blocker=0`. Il refuse aussi d'assembler un RAID sur de vrais disques : l'assembler sur des copies.
+- `gulo-blocker vue` : périphérique loop en lecture seule. `gulo-blocker copie` : dm-snapshot dont les écritures restent
+  en mémoire.
+- Installation depuis le live : le disque à installer s'ouvre en retapant son numéro de série.
+- Secours : `gulos.blocker=0` dans la ligne du noyau désactive tout, et `gulo-blocker etat` le dit.
+
+## Test bloquant
+
+`tests/bloqueur.sh` démarre une VM par bus (USB branché à chaud, SATA, NVMe) avec neuf disques témoins virtuels, puis
+tente d'y écrire par tous les moyens ci-dessus. La preuve vient de l'extérieur de la VM : SHA-256 des fichiers avant et
+après, et compteurs d'écritures de QEMU. `blktrace` la recoupe de l'intérieur.
+
+| Passe du 2026-12-20, 27 disques | Essais conformes | Disques modifiés |
+|---|---|---|
+| Couches 1 à 3 seules | échec | 27 : `hdparm`, `sg_*` et `nvme` passent ; `mdadm --assemble` aboutit |
+| Témoin, bloqueur coupé | échec, voulu | 27 : montages, réparations, `dd`, `wipefs`, `fstrim` et les autres aboutissent |
+| Couches 1 à 4, système installé | 420 sur 420 | 0, et 0 écriture reçue |
+| Idem sous Secure Boot | 420 sur 420 | 0, et 0 écriture reçue |
+| ISO finale, live | 423 sur 423 | 0, et 0 écriture reçue |
+| ISO finale, installée chiffrée, sous Secure Boot | 423 sur 423 | 0, et 0 écriture reçue |
+
+Le bus USB de l'ISO finale a été rejoué six fois de plus en live : 129 sur 129 à chaque passe.
+
+Deux passes live, sur des ISO antérieures, ont eu chacune un essai non conforme en USB ; aucun disque n'a été modifié :
+
+- copie en mémoire impossible à refermer, car encore lue par un autre programme : corrigé, la fermeture réessaie ;
+- preuve NTFS « occupée » au montage, une fois : **cause non trouvée**, jamais revu en neuf passes live suivantes. Le test
+  signale désormais tout montage fait par un autre programme que lui ; il n'en a vu aucun.
+
+Les essais « conformes » comprennent des lectures qui doivent rester possibles : preuve relue sans rejouer le journal,
+identité, SMART, HPA, copie en mémoire écrite puis refermée.
+
+Essayé aussi, hors de ce test : clone du disque système présent au démarrage (verrouillé, intact, jamais monté à la place
+de l'original) ; mauvaise série refusée ; disque déverrouillé puis rebranché (de nouveau fermé) ; RAID assemblé et écrit
+sur des copies ; installation depuis le live, série retapée.
+
+## Limites
+
+- Disques **virtuels** seulement. Vrais boîtiers USB, SSD, cartes mémoire et disques à secteurs défectueux : non essayés.
+- Sous Secure Boot, `blktrace` est interdit par le noyau : la preuve y repose sur les empreintes et les compteurs de QEMU.
+- APFS n'a pas de pilote dans le noyau : seules les écritures brutes y sont essayées.
+- Programmes 32 bits et `io_uring` : refusés par le programme, sans essai dédié.
+- `/dev/sgX` ne s'ouvre qu'en lecture : les outils qui l'exigent en écriture échouent, même pour lire. Utiliser `/dev/sdX`.
+- Le micrologiciel des disques ne se met pas à jour depuis Hunter (`fwupd`) : la couche 4 refuse ces commandes.
+- Un administrateur peut retirer le bloqueur : il protège de l'erreur, pas de l'intention.
+- Sans numéro de série, un clone du disque de GulOS n'est pas distingué de l'original.
+
+## Non fait
+
+Icône toujours visible et fenêtre de déverrouillage (couche 5), `gulo-case`, arsenal, trois espaces étanches.

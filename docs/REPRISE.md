@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 19 décembre 2026 : phase 1 (base et édition Kit), début de la phase 2 (Den) et de Frenzy, avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 20 décembre 2026 : phase 1 (base et édition Kit), début de la phase 2 (Den), de Frenzy et de Hunter (bloqueur d'écriture seulement), avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -62,6 +62,7 @@ Frenzy et Den, ISO du 20 décembre à 1 h 09 ; les installations viennent de cel
 | `gulo-bench` | 30 passes complètes en live ; chiffres sans valeur en VM |
 | Écran noir au démarrage de Plasma | Corrigé : 10 démarrages bloqués sur 172 sans le correctif, 0 sur 201 avec |
 | Den corrigé : live (trois firmwares), installation Secure Boot, écran de connexion sans toucher au clavier | Réussis |
+| Hunter, test bloquant du bloqueur d'écriture : live, puis installé chiffré sous Secure Boot | Réussi : 423 essais conformes sur 423 dans chaque cas, 27 disques témoins virtuels intacts ([hunter.md](hunter.md)) |
 
 Sous QEMU sans KVM, sur des ISO antérieures :
 
@@ -74,7 +75,9 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 1. Frenzy : `gulo-bench` est écrit ; mesurer la référence sur un vrai PC, depuis une clé USB ([frenzy.md](frenzy.md)), avant toute optimisation.
 2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
-3. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth, empreinte, Thunderbolt, scanner. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
+3. Hunter : seul le bloqueur est écrit. Restent l'icône et la fenêtre de déverrouillage, `gulo-case`, l'arsenal et les trois espaces ([hunter.md](hunter.md)). Rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur.
+4. Ghost installé : choisir entre intégrer Whonix et construire l'équivalent, avant d'écrire quoi que ce soit ([prompt](prompts/30-ghost.md)).
+5. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth, empreinte, Thunderbolt, scanner. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
 Limites connues :
 
