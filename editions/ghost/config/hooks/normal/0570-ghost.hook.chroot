@@ -10,7 +10,11 @@ rm -f /etc/libvirt/qemu/networks/autostart/default.xml
 # Aucune application en ligne sur l'hôte : le navigateur est dans les postes (voir aussi usr/lib/gulos/install-browser).
 DEBIAN_FRONTEND=noninteractive apt-get purge -y firefox-esr firefox-esr-l10n-fr gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
 rm -f /usr/share/applications/gulos-navigateur.desktop
-# Images et identités hors du système : sinon, les instantanés de snapper garderaient une identité supprimée.
+# Images, identités et relais d'entrée de Tor hors du système : sinon, les instantanés de snapper les garderaient.
 m=/etc/calamares/modules/mount.conf
-sed -i 's|^  - { mountPoint: /.snapshots, .*|&\n  - { mountPoint: /var/lib/gulos/ghost, subvolume: /@ghost }|' $m
-grep -q '/@ghost }' $m
+sed -i 's|^  - { mountPoint: /.snapshots, .*|&\n  - { mountPoint: /var/lib/gulos/ghost, subvolume: /@ghost }\n  - { mountPoint: /var/lib/tor, subvolume: /@tor }|' $m
+grep -q '/@tor }' $m
+# Sans mode choisi, Tor n'essaie rien ; gulo-ghost écrit le fichier inclus. Les ponts y figurent, d'où son dossier.
+printf 'DisableNetwork 1\n%%include /var/lib/tor/gulos/*.conf\n' >> /etc/tor/torrc
+install -d /var/lib/tor/gulos
+systemctl enable gulos-ghost.service

@@ -5,7 +5,7 @@
 ## Préparer un autre PC
 
 1. Windows : `wsl --install -d Debian --no-launch` en administrateur (fait sur un PC Intel sous 26H2, sans redémarrage), puis lancer les commandes avec `wsl -d Debian -u root`. Linux : Debian 13 directement, ou une VM.
-2. Cloner le dépôt (privé, compte ShadowMazo).
+2. Cloner le dépôt `GuloLab/GulOS` (privé ; ShadowMazo y est collaborateur).
 3. `tools/setup-build-env.sh`, puis `./build.sh kit`. L'ISO arrive dans `out/`. Les ISO ne sont pas dans le dépôt.
 4. `tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso` vérifie le live en BIOS, UEFI et Secure Boot.
 5. `tests/vm.sh` pilote une VM d'installation ; son mode d'emploi s'affiche sans argument. Toutes ses commandes ont été essayées.
@@ -76,7 +76,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 1. Frenzy : `gulo-bench` est écrit ; mesurer la référence sur un vrai PC, depuis une clé USB ([frenzy.md](frenzy.md)), avant toute optimisation.
 2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
 3. Hunter : seul le bloqueur est écrit. Restent l'icône et la fenêtre de déverrouillage, `gulo-case`, l'arsenal et les trois espaces ([hunter.md](hunter.md)). Rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur.
-4. Ghost installé : les images de Whonix sont intégrées par un prototype en ligne de commande, `gulo-ghost`, éprouvé par `tests/ghost.sh` ([ghost.md](ghost.md)). Suite : pont Tor et heure de l'hôte.
+4. Ghost installé : les images de Whonix sont intégrées par un prototype en ligne de commande, `gulo-ghost`, éprouvé par `tests/ghost.sh` ([ghost.md](ghost.md)). Modes réseau faits : hors ligne tant que rien n'est choisi, Tor, ou Tor par un pont. Suite : VPN puis Tor, lot 2 du [prompt 31](prompts/31-ghost-vpn-destruction.md), et l'heure de l'hôte.
 5. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth, empreinte, Thunderbolt, scanner. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
 
 Limites connues :

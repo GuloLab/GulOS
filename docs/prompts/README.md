@@ -1,20 +1,30 @@
 # Prompts par édition
 
 Donner à l'agent, dans cet ordre : [PROMPT.md](../../PROMPT.md), [00-socle.md](00-socle.md), puis **un seul**
-prompt d'édition. Une session par édition.
+prompt d'édition. Une session par édition. Pour les logiciels installés, proposés et leur gestionnaire : ajouter
+[07-catalogue.md](07-catalogue.md), puis le prompt « logiciels » de l'édition.
 
 | Prompt | Édition | Phase |
 |---|---|---|
 | [05-themes-bureaux.md](05-themes-bureaux.md) | Toutes : couleurs, clair et sombre, bureaux | 1, en cours |
 | [06-paquets.md](06-paquets.md) | Toutes : paquets de base, interface de Burrow | 1, Kit et Den faits |
+| [07-catalogue.md](07-catalogue.md) | Toutes : logiciels, noyau protégé, gestionnaire, catalogue ([liste](../catalogue-reference.md)) | 1, à faire |
+| [08-chantier-parallele.md](08-chantier-parallele.md) | Toutes : finir le reste à plusieurs agents, un par édition ; fenêtre de fin d'installation | après Ghost |
 | [40-kit.md](40-kit.md) | Kit, minimaliste | 1, en cours |
+| [41-kit-logiciels.md](41-kit-logiciels.md) | Kit : logiciels | 1, à faire |
 | [50-den.md](50-den.md) | Den, généraliste | 2 |
+| [51-den-logiciels.md](51-den-logiciels.md) | Den : logiciels | 2, à faire |
 | [20-frenzy.md](20-frenzy.md) | Frenzy, jeu | 3 |
+| [21-frenzy-logiciels.md](21-frenzy-logiciels.md) | Frenzy : logiciels | 3, à faire |
 | [10-hunter.md](10-hunter.md) | Hunter, forensic, pentest, OSINT | 4 |
+| [11-hunter-logiciels.md](11-hunter-logiciels.md) | Hunter : arsenal complet d'office | 4, à faire |
 | [30-ghost.md](30-ghost.md) | Ghost, anonymat | 5 |
 | [31-ghost-vpn-destruction.md](31-ghost-vpn-destruction.md) | Ghost, après 30-ghost : VPN, cloisonnement, urgence | 5, à faire |
+| [32-ghost-logiciels.md](32-ghost-logiciels.md) | Ghost : trousse complète des postes | 5, à faire |
 | [60-master.md](60-master.md) | Master, intégrale | 6 |
+| [61-master-logiciels.md](61-master-logiciels.md) | Master : logiciels | 6, à faire |
 | [70-burrow.md](70-burrow.md) | Burrow, serveur domestique | 8 |
+| [71-burrow-logiciels.md](71-burrow-logiciels.md) | Burrow : services | 8, à faire |
 
 ## Faits vérifiés le 2026-12-18
 

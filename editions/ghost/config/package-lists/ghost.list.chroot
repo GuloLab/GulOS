@@ -8,6 +8,7 @@ libvirt-clients
 passt
 # Trafic de l'hôte lui-même (mises à jour, téléchargement des images), par Tor
 tor
+obfs4proxy
 # Vérification et ouverture des images
 gnupg
 xz-utils
