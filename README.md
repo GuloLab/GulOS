@@ -25,3 +25,5 @@ tools/setup-build-env.sh                        # une seule fois
 ./build.sh kit                                  # ISO dans out/
 tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso     # live en BIOS, UEFI et Secure Boot
 ```
+
+GulOS est un projet de [GuloLab](https://github.com/GuloLab) ([gulolab@gulolab.fr](mailto:gulolab@gulolab.fr)).
