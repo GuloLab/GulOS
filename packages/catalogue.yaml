@@ -8,6 +8,8 @@
 # taille    Mo à télécharger, mesurés sur Den le 2026-12-19. Flathub : sans les composants communs (environ 1 Go la 1re fois).
 # donnees   ce que l'application envoie sans qu'on le lui demande
 # variante  application proposée, mais non comprise dans « Tout le pack »
+# besoins   (pack) les besoins de la catégorie, dans l'ordre d'affichage ; besoin (application) : celui qu'elle sert
+# conseille l'application à prendre pour qui ne veut pas comparer : une au plus par besoin
 packs:
   - id: bureautique
     nom: {fr: Bureautique, en: Office}
@@ -271,9 +273,18 @@ packs:
   - id: jeu
     nom: {fr: Jeu, en: Gaming}
     editions: [frenzy]
+    besoins:
+      - {id: lanceurs, nom: {fr: Lanceurs, en: Launchers}}
+      - {id: proton, nom: {fr: Proton, en: Proton}}
+      - {id: peripheriques, nom: {fr: "Manettes, souris et volants", en: "Controllers, mice and wheels"}}
+      - {id: mesures, nom: {fr: Mesures et réglages, en: Monitoring and tuning}}
+      - {id: emulateurs, nom: {fr: Émulateurs, en: Emulators}}
+      - {id: diffusion, nom: {fr: Diffusion et jeu à distance, en: Streaming and remote play}}
     applications:
       - id: heroic
         nom: Heroic
+        besoin: lanceurs
+        conseille: true
         usage: {fr: "Tes jeux Epic, GOG et Amazon", en: "Your Epic, GOG and Amazon games"}
         source: flathub
         paquets: [com.heroicgameslauncher.hgl]
@@ -282,6 +293,8 @@ packs:
         donnees: {fr: "compte de la boutique, chez elle", en: "store account, to that store"}
       - id: protonplus
         nom: ProtonPlus
+        besoin: proton
+        conseille: true
         usage: {fr: "Autres versions de Proton, dont GE-Proton, pour les jeux Windows récalcitrants", en: "Other Proton versions, including GE-Proton, for stubborn Windows games"}
         source: flathub
         paquets: [com.vysp3r.ProtonPlus]
@@ -290,6 +303,8 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: goverlay
         nom: GOverlay
+        besoin: mesures
+        conseille: true
         usage: {fr: "Affichage des images par seconde et des températures, à régler à la souris", en: "Frame rate and temperature overlay, set up with the mouse"}
         source: debian
         paquets: [goverlay]
@@ -298,6 +313,8 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: obs
         nom: OBS Studio
+        besoin: diffusion
+        conseille: true
         usage: {fr: "Enregistrer ou diffuser une partie", en: "Record or stream your games"}
         source: debian
         paquets: [obs-studio, obs-plugins]
@@ -306,6 +323,8 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: retroarch
         nom: RetroArch
+        besoin: emulateurs
+        conseille: true
         usage: {fr: "Émulateur de consoles ; fournir ses propres jeux", en: "Console emulator; bring your own games"}
         source: debian
         # Cœurs libres de Debian : NES, Super Nintendo, Game Boy, Game Boy Advance, DS.
@@ -315,6 +334,7 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: moonlight
         nom: Moonlight
+        besoin: diffusion
         usage: {fr: "Jouer ici à un PC du réseau qui diffuse ses jeux", en: "Play games streamed by another PC"}
         source: flathub
         paquets: [com.moonlight_stream.Moonlight]
@@ -323,6 +343,8 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: piper
         nom: Piper
+        besoin: peripheriques
+        conseille: true
         usage: {fr: "Boutons, sensibilité et lumières des souris de jeu", en: "Buttons, sensitivity and lights of gaming mice"}
         source: debian
         paquets: [piper]
@@ -331,6 +353,7 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: solaar
         nom: Solaar
+        besoin: peripheriques
         usage: {fr: "Souris et claviers sans fil Logitech", en: "Logitech wireless mice and keyboards"}
         source: debian
         paquets: [solaar]
@@ -339,6 +362,7 @@ packs:
         donnees: {fr: rien, en: nothing}
       - id: lutris
         nom: Lutris
+        besoin: lanceurs
         usage: {fr: "Autre lanceur, pour les jeux hors boutique ; fait en partie double emploi avec Heroic", en: "Another launcher, for games outside stores; overlaps with Heroic"}
         source: flathub
         paquets: [net.lutris.Lutris]

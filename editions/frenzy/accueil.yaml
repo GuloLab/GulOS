@@ -1,0 +1,23 @@
+# Accueil de « gulo setup » pour Frenzy (docs/prompts/08-chantier-parallele.md, § 6 ; 21-frenzy-logiciels.md, § 2).
+# Ne cite que des identifiants de packages/catalogue.yaml ; « gulo setup --verifier » le contrôle.
+#
+# recommandes  cochés d'avance par « Recommandé » ; trois au plus
+# question     écran 2 ; une réponse ouvre des thèmes et coche des applications, elle n'installe rien
+# ordre        thèmes en tête de l'écran 3 ; les autres suivent dans l'ordre du catalogue
+recommandes: [heroic, protonplus, goverlay]
+question:
+  texte: {fr: "Où sont tes jeux ?", en: "Where are your games?"}
+  reponses:
+    - nom: Steam
+      ouvre: [jeu]
+      coche: []
+    - nom: {fr: "Epic, GOG ou Amazon", en: "Epic, GOG or Amazon"}
+      ouvre: [jeu]
+      coche: [heroic]
+    - nom: {fr: "Battle.net, EA, Ubisoft et autres", en: "Battle.net, EA, Ubisoft and others"}
+      ouvre: [jeu]
+      coche: [lutris]
+    - nom: {fr: "Anciennes consoles", en: "Retro consoles"}
+      ouvre: [jeu]
+      coche: [retroarch]
+ordre: [jeu, communication, creation]

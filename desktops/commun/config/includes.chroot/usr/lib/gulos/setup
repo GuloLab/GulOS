@@ -17,6 +17,7 @@ from pathlib import Path
 import yaml
 
 CATALOGUE = "/usr/share/gulos/catalogue.yaml"
+ACCUEIL = "/usr/share/gulos/accueil.yaml"  # propre à l'édition, facultatif
 ICONE = "/usr/share/gulos/icone.png"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=300"]
@@ -39,9 +40,9 @@ def paquets(app, bureau=BUREAU):
     return app.get("paquets", []) + app.get("paquets_" + bureau, [])
 
 
-def lire(edition=None):
+def lire(edition=None, catalogue=CATALOGUE):
     """Packs de cette édition, réduits aux applications prévues pour le bureau en place."""
-    packs = yaml.safe_load(Path(CATALOGUE).read_text(encoding="utf-8"))["packs"]
+    packs = yaml.safe_load(Path(catalogue).read_text(encoding="utf-8"))["packs"]
     for p in packs:
         p["applications"] = [a for a in p["applications"] if edition is None or paquets(a)]
     return [p for p in packs if p["applications"] and (edition is None or edition in p["editions"])]
@@ -100,9 +101,15 @@ def installer(ids, apps):
     return 0
 
 
-def verifier():
-    fautes, vus = [], set()
-    for pack in lire():
+def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
+    fautes, vus, themes = [], set(), set()
+    for pack in lire(catalogue=catalogue):
+        themes.add(pack["id"])
+        besoins = [b["id"] for b in pack.get("besoins", [])]
+        conseilles = [a.get("besoin") for a in pack["applications"] if a.get("conseille")]
+        fautes += [f"{pack['id']} : besoin {b} conseillé deux fois" for b in sorted(set(conseilles)) if conseilles.count(b) > 1]
+        fautes += [f"{a['id']} : besoin {a['besoin']} inconnu de {pack['id']}" for a in pack["applications"]
+                   if "besoin" in a and a["besoin"] not in besoins]
         for a in pack["applications"]:
             fautes += [f"{a.get('id')} : champ {c} absent" for c in sorted(CHAMPS - a.keys())]
             if a["id"] in vus:
@@ -116,6 +123,14 @@ def verifier():
                                    capture_output=True, text=True)
                 if r.returncode:
                     fautes.append(f"{a['id']} : {r.stderr.strip()}")
+    if os.path.exists(accueil):
+        acc = yaml.safe_load(Path(accueil).read_text(encoding="utf-8"))
+        cites = acc.get("recommandes", []) + [i for r in acc.get("question", {}).get("reponses", []) for i in r.get("coche", [])]
+        fautes += [f"accueil : application {i} inconnue" for i in cites if i not in vus]
+        ouverts = acc.get("ordre", []) + [i for r in acc.get("question", {}).get("reponses", []) for i in r.get("ouvre", [])]
+        fautes += [f"accueil : thème {i} inconnu" for i in ouverts if i not in themes]
+        if len(acc.get("recommandes", [])) > 3:
+            fautes.append("accueil : plus de trois recommandés")
     print("\n".join(fautes) or f"Catalogue : {len(vus)} applications, aucune faute.")
     return 1 if fautes else 0
 
