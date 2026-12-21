@@ -115,6 +115,11 @@ de celles des trois éditions, sans liste propre.
   configuration générée avant `lb build` est identique avant et après, octet pour octet : listes de paquets et
   `config/` entier, comparés par SHA-256.
 
+| Essai (2026-12-21, ISO d'essai zstd 3, 3,9 Gio) | Résultat |
+|---|---|
+| Configuration de Kit, Den, Frenzy, Hunter, Ghost, Burrow, avant et après la modification de `build.sh` | identique à l'octet (listes et `config/` entier) |
+| `tests/master-profils.sh` : installation, puis sonde au démarrage | vert, 44 vérifications : comptes et dossiers en 0700, 12 lectures croisées refusées, profils hors de `sudo`, 9 refus polkit et le compte de l'installation non visé, témoin inscriptible, aucun bloqueur, logiciels des trois éditions |
+
 Pas encore fait : les applications de Hunter sont visibles et lançables dans Den et Frenzy (prompt 61, § 3), la vitrine par
 profil, `gulo profile remove`, les données de Hunter chiffrées par affaire.
 
