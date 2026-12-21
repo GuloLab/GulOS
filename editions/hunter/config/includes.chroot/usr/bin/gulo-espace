@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# gulo-espace : les trois espaces de GulOS Hunter. Même compte, même bureau, mais chaque espace a son espace réseau et
+# sa vue des fichiers, imposés par le noyau (espaces de noms), et que garde tout ce qui s'y lance, sudo compris.
+#   labo                      réseau coupé ; lit les preuves
+#   attaque <affaire>         réseau limité au périmètre déclaré de l'affaire de pentest ; ~/Affaires inaccessible
+#   enquete <affaire>         réseau à part ; profil de navigateur propre à l'affaire ; ~/Affaires inaccessible
+# Sans commande, un terminal marqué de la couleur de l'espace.
+set -uo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}} in fr*) fr=1 ;; *) fr= ;; esac
+t() { if [[ -n $fr ]]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+erreur() { t "gulo-espace : $1" "gulo-espace: $2" >&2; exit 1; }
+usage() {
+  t "gulo-espace labo [commande...]                réseau coupé, preuves lisibles
+gulo-espace attaque <affaire> [commande...]   réseau limité au périmètre de l'affaire de pentest, sans les preuves
+gulo-espace enquete <affaire> [commande...]   réseau à part, navigateur propre à l'affaire, sans les preuves
+gulo-espace etat" \
+"gulo-espace labo [command...]                 network cut, evidence readable
+gulo-espace attaque <case> [command...]       network limited to the pentest case's scope, no evidence
+gulo-espace enquete <case> [command...]       separate network, browser profile per case, no evidence
+gulo-espace etat                              state of the spaces"
+  exit 64
+}
+
+# --- Compte de l'enquêteur : pkexec ne garde pas l'environnement graphique, on le passe en arguments.
+if ((EUID != 0)); then
+  [[ ${1:-} =~ ^(labo|attaque|enquete|etat)$ ]] || usage
+  exec pkexec "$0" _env "${WAYLAND_DISPLAY:-}" "${DISPLAY:-}" "${XAUTHORITY:-}" "${LANG:-}" "$@"
+fi
+w= x= xa= lg=
+if [[ ${1:-} == _env ]]; then w=$2 x=$3 xa=$4 lg=$5; shift 5; fi
+[[ $w =~ ^[A-Za-z0-9._/-]*$ && $x =~ ^[A-Za-z0-9.:_-]*$ && $xa =~ ^[A-Za-z0-9._/-]*$ && $lg =~ ^[A-Za-z0-9._@-]*$ ]] || exit 64
+uid=${PKEXEC_UID:-${SUDO_UID:-0}}
+u=$(id -nu "$uid") maison=$(getent passwd "$uid" | cut -d: -f6)
+espace=${1:-}; shift || true
+[[ $espace =~ ^(labo|attaque|enquete|etat)$ ]] || usage
+
+# --- Réseaux à part : une paire veth, NAT vers l'interface de la route par défaut, filtre dans inet filter.
+declare -A n=([attaque]=1 [enquete]=2)
+reseau() { # espace [destinations autorisées...] ; sans destination, tout est permis
+  local e=$1 ns=gulos-$1 h=gulos-${1:0:3}0 i=${n[$1]} sortie dest r
+  shift
+  sortie=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)
+  [[ -n $sortie ]] || erreur "aucune route vers le réseau." "no network route."
+  ip netns list | grep -qw "$ns" || ip netns add "$ns"
+  if ! ip link show "$h" > /dev/null 2>&1; then
+    ip link add "$h" type veth peer name eth0 netns "$ns"
+    ip addr add "10.213.$i.1/30" dev "$h"; ip link set "$h" up
+    ip -n "$ns" addr add "10.213.$i.2/30" dev eth0
+    ip -n "$ns" link set lo up; ip -n "$ns" link set eth0 up; ip -n "$ns" route add default via "10.213.$i.1"
+  fi
+  sysctl -qw "net.ipv4.conf.$h.forwarding=1" "net.ipv4.conf.$sortie.forwarding=1"
+  mkdir -p "/etc/netns/$ns"; grep '^nameserver [0-9.]*$' /etc/resolv.conf > "/etc/netns/$ns/resolv.conf"
+  nft -f - <<N || erreur "règles réseau refusées." "network rules refused."
+table ip gulos_espaces
+delete table ip gulos_espaces
+table ip gulos_espaces {
+  chain nat { type nat hook postrouting priority srcnat; ip saddr 10.213.0.0/16 oifname "$sortie" masquerade; }
+}
+N
+  nft list chain inet filter gulos_espaces > /dev/null 2>&1 || nft add chain inet filter gulos_espaces
+  nft list chain inet filter forward | grep -q 'jump gulos_espaces' || nft insert rule inet filter forward jump gulos_espaces
+  # Une chaîne par espace, refaite à chaque lancement : seules les destinations déclarées sortent.
+  nft list chain inet filter "gulos_$e" > /dev/null 2>&1 || nft add chain inet filter "gulos_$e"
+  nft flush chain inet filter "gulos_$e"
+  nft list chain inet filter gulos_espaces | grep -q "jump gulos_$e" || {
+    nft add rule inet filter gulos_espaces ct state established,related accept
+    nft add rule inet filter gulos_espaces iifname "$h" jump "gulos_$e"
+  }
+  if (($#)); then
+    for r in $(sed -n 's/^nameserver //p' "/etc/netns/$ns/resolv.conf"); do
+      nft add rule inet filter "gulos_$e" oifname "$sortie" ip daddr "$r" meta l4proto '{ tcp, udp }' th dport 53 accept
+    done
+    for dest in "$@"; do nft add rule inet filter "gulos_$e" oifname "$sortie" ip daddr "$dest" accept; done
+  else
+    nft add rule inet filter "gulos_$e" oifname "$sortie" accept
+  fi
+  nft add rule inet filter "gulos_$e" counter drop
+}
+
+affaire() { # affaire type : le dossier doit être ouvert ; écrit le périmètre déclaré dans $perimetre
+  local j l; af=${1:-}
+  if [[ -z $af ]]; then # depuis le menu : la seule affaire ouverte qui convient
+    mapfile -t l < <(for j in "$maison"/Affaires/*/journal/journal.tsv; do
+      [[ -r $j && ( $2 != pentest || $(head -n 1 "$j") == *type=pentest* ) ]] && basename "${j%/journal/journal.tsv}"; done)
+    ((${#l[@]} == 1)) && af=${l[0]}
+  fi
+  [[ $af =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || erreur "précise l'affaire : gulo-espace $espace <affaire>" "name the case: gulo-espace $espace <case>"
+  j=$maison/Affaires/$af/journal/journal.tsv
+  [[ -r $j ]] || erreur "l'affaire $af n'est pas ouverte : gulo-case ouvrir $af" "case $af is not open: gulo-case ouvrir $af"
+  l=$(head -n 1 "$j" | cut -f6)
+  [[ $2 != pentest || $l == *type=pentest* ]] || erreur "l'affaire $af n'est pas une affaire de pentest." "case $af is not a pentest case."
+  perimetre=$(sed -n 's/.*perimetre=\(.*\) taille=.*/\1/p' <<< "$l")
+}
+
+cibles() { # périmètre en texte libre : adresses et réseaux IPv4, noms résolus maintenant
+  local m
+  for m in $(tr ',;()' '    ' <<< "$1"); do
+    if [[ $m =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$ ]]; then echo "$m"
+    elif [[ $m =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then getent ahostsv4 "$m" | awk '{print $1}' | sort -u; fi
+  done
+}
+
+lancer() { # espace couleur titre propriétés... -- commande...
+  local e=$1 c=$2 titre=$3 p=() rt=/run/user/$uid
+  shift 3
+  while [[ $1 != -- ]]; do p+=(-p "$1"); shift; done; shift
+  (($#)) || set -- konsole --hide-menubar -p "LocalTabTitleFormat=$titre · %d" -e bash --rcfile /usr/share/gulos/espaces/bashrc
+  logger -t gulo-espace -- "$e ouvert par $u : $*"
+  systemd-run --quiet --collect --slice="gulos-$e.slice" --uid="$uid" --gid="$(id -g "$uid")" --working-directory="$maison" \
+    -p "SupplementaryGroups=$(id -Gn "$uid" | tr ' ' '\n' | grep -vx "$(id -gn "$uid")" | paste -sd' ')" "${p[@]}" \
+    --setenv=XDG_RUNTIME_DIR="$rt" --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
+    --setenv=WAYLAND_DISPLAY="$w" --setenv=DISPLAY="$x" --setenv=XAUTHORITY="$xa" --setenv=LANG="$lg" \
+    --setenv=GULOS_ESPACE="$e" --setenv=GULOS_ESPACE_COULEUR="$c" --setenv=GULOS_ESPACE_TITRE="$titre" -- "$@"
+}
+
+case $espace in
+  labo) lancer labo 32 "LABO · réseau coupé" PrivateNetwork=yes -- "$@" ;;
+  attaque)
+    affaire "${1:-}" pentest; shift || true; a=$af
+    mapfile -t d < <(cibles "$perimetre")
+    ((${#d[@]})) || erreur "aucune adresse dans le périmètre déclaré : « $perimetre »." "no address in the declared scope: “$perimetre”."
+    reseau attaque "${d[@]}"
+    logger -t gulo-espace -- "attaque, affaire $a, périmètre : ${d[*]}"
+    lancer attaque 31 "ATTAQUE · $a" NetworkNamespacePath=/run/netns/gulos-attaque "InaccessiblePaths=-$maison/Affaires" -- "$@" ;;
+  enquete)
+    affaire "${1:-}" any; shift || true; a=$af
+    reseau enquete
+    runuser -u "$u" -- mkdir -p -m 700 "$maison/.local/share/gulos/enquete/$a"
+    (($#)) || t "Avant toute action en ligne : une visite de profil, un abonnement, un « j'aime » ou un message peuvent être vus par la personne recherchée. Les données personnelles collectées doivent avoir une base légale." \
+      "Before any online action: a profile visit, a follow, a like or a message can be seen by the person being investigated. Personal data collected needs a legal basis." >&2
+    lancer enquete 35 "ENQUÊTE · $a" NetworkNamespacePath=/run/netns/gulos-enquete "InaccessiblePaths=-$maison/Affaires" \
+      "Environment=GULOS_PROFIL=$maison/.local/share/gulos/enquete/$a" -- "$@" ;;
+  etat)
+    for e in labo attaque enquete; do
+      k=$(systemctl list-units --plain --no-legend "gulos-$e.slice" 2>/dev/null | grep -c active)
+      t "$e : $( ((k)) && echo ouvert || echo fermé)" "$e: $( ((k)) && echo open || echo closed)"
+    done
+    nft list chain inet filter gulos_attaque 2>/dev/null | grep -o 'ip daddr [^ ]*' | sed 's/^/  attaque → /' ;;
+esac

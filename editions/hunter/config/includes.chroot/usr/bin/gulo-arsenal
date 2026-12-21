@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# gulo-arsenal : l'arsenal de GulOS Hunter.
+#   gulo-arsenal doctor [outil...]   lance chaque outil sur un échantillon connu, fabriqué ici, sans réseau
+# Un outil qui ne traite pas son échantillon est un outil mort : il sort du catalogue ou l'échec est écrit.
+set -uo pipefail
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}} in fr*) fr=1 ;; *) fr= ;; esac
+t() { if [[ -n $fr ]]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+
+# Chaque essai : domaine, puis une fonction qui réussit si l'outil a traité l'échantillon.
+declare -A domaine=(
+  [sleuthkit]=disques [mactime]=disques [ewf-tools]=acquisition [foremost]=disques [yara]="logiciels malveillants"
+  [binwalk]="logiciels malveillants" [capstone]="logiciels malveillants" [gdb]="logiciels malveillants"
+  [john]="mots de passe" [hashcat]="mots de passe" [nmap]="pentest réseau" [scapy-tshark]=réseau [exiftool]=osint
+)
+ordre=(ewf-tools sleuthkit mactime foremost yara binwalk capstone gdb john hashcat nmap scapy-tshark exiftool)
+
+disque() { # image ext4 de 8 Mo portant preuve.txt, fabriquée sans droits root
+  [[ -f $e/disque.img ]] && return
+  mkdir -p "$e/contenu"; echo "GULOS-ECHANTILLON" > "$e/contenu/preuve.txt"
+  truncate -s 8M "$e/disque.img"; mkfs.ext4 -q -d "$e/contenu" "$e/disque.img"
+}
+jpeg() { [[ -f $e/photo.jpg ]] || convert -size 16x16 xc:'#00E5FF' "$e/photo.jpg"; }
+
+essai_ewf-tools() {
+  disque; ewfacquire -q -u -t "$e/acq" -c none -f encase6 "$e/disque.img" > /dev/null 2>&1 &&
+    ewfverify -q "$e/acq.E01" 2>&1 | grep -qi "MD5 hash calculated over data:.*$(md5sum < "$e/disque.img" | cut -c1-32)"
+}
+essai_sleuthkit() { disque; fls -r "$e/disque.img" | grep -q 'preuve.txt'; }
+essai_mactime() { disque; fls -m / -r "$e/disque.img" > "$e/corps" && mactime -b "$e/corps" 2> /dev/null | grep -q '/preuve.txt'; }
+essai_foremost() {
+  jpeg; { head -c 4096 /dev/urandom; cat "$e/photo.jpg"; head -c 4096 /dev/urandom; } > "$e/bloc"
+  foremost -q -i "$e/bloc" -o "$e/carve" > /dev/null 2>&1 && cmp -s "$e/carve/jpg/"*.jpg "$e/photo.jpg"
+}
+essai_yara() {
+  disque; printf 'rule gulos_echantillon { strings: $a = "GULOS-ECHANTILLON" condition: $a }\n' > "$e/r.yar"
+  yara "$e/r.yar" "$e/contenu/preuve.txt" | grep -q '^gulos_echantillon '
+}
+essai_binwalk() {
+  { head -c 2048 /dev/urandom; gzip -c /etc/os-release; head -c 2048 /dev/urandom; } > "$e/micro"
+  binwalk "$e/micro" | grep -qi 'gzip compressed data'
+}
+essai_capstone() {
+  python3 -c 'import capstone; m = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+print(" ; ".join(i.mnemonic + " " + i.op_str for i in m.disasm(bytes.fromhex("554889e5c3"), 0)))' | grep -q '^push rbp ; mov rbp, rsp ; ret'
+}
+essai_gdb() { gdb -q -batch -ex run --args /bin/true 2>&1 | grep -q 'exited normally'; }
+essai_john() { # john de Debian : version de base (md5crypt, pas raw-md5) ; son fichier pot va dans $HOME/.john
+  echo 'enqueteur:$1$gulos$bNKMVUl142XsyNHsQyMcs.' > "$e/empreinte"; printf 'azerty\nsecret\n' > "$e/mots"
+  HOME=$e john --format=md5crypt --wordlist="$e/mots" "$e/empreinte" > /dev/null 2>&1
+  HOME=$e john --show "$e/empreinte" 2>/dev/null | grep -q '^enqueteur:secret\(:\|$\)'
+}
+essai_hashcat() { # OpenCL sur le processeur (pocl) : marche sans carte graphique ; noyaux compilés dans $HOME
+  echo '5ebe2294ecd0e0f08eab7690d2a6ee69' > "$e/h"; printf 'azerty\nsecret\n' > "$e/mots"
+  env -u XDG_CACHE_HOME -u XDG_DATA_HOME HOME="$e" hashcat --quiet -m 0 -a 0 --potfile-disable -o "$e/trouve" "$e/h" "$e/mots" > /dev/null 2>&1
+  grep -q ':secret$' "$e/trouve"
+}
+essai_nmap() { nmap -n -sT -p 1-1024 127.0.0.1 -oG - 2>/dev/null | grep -q 'Host: 127.0.0.1 .*Status: Up'; }
+essai_scapy-tshark() {
+  python3 -c "from scapy.all import IP, UDP, DNS, DNSQR, wrpcap
+wrpcap('$e/dns.pcap', IP(dst='10.0.0.1')/UDP(dport=53)/DNS(qd=DNSQR(qname='gulos.test')))" 2> /dev/null &&
+    tshark -r "$e/dns.pcap" -T fields -e dns.qry.name 2> /dev/null | grep -qx 'gulos.test'
+}
+essai_exiftool() { jpeg; exiftool -q -overwrite_original -Artist=GulOS "$e/photo.jpg" && exiftool -s3 -Artist "$e/photo.jpg" | grep -qx GulOS; }
+
+doctor() {
+  local o r=0 rate=0
+  (($#)) || set -- "${ordre[@]}"
+  e=$(mktemp -d -t gulo-arsenal.XXXXXX); trap 'rm -rf -- "$e"' EXIT
+  for o in "$@"; do
+    [[ -n ${domaine[$o]:-} ]] || { t "Outil inconnu : $o" "Unknown tool: $o" >&2; r=1; continue; }
+    if (cd "$e" && "essai_$o"); then printf '%-14s %-24s OK\n' "$o" "${domaine[$o]}"
+    else printf '%-14s %-24s %s\n' "$o" "${domaine[$o]}" "$(t ÉCHEC FAILED)"; r=1 rate=$((rate + 1)); fi
+  done
+  t "$(($# - rate)) sur $# outils ont traité leur échantillon." "$(($# - rate)) of $# tools processed their sample."
+  return $r
+}
+
+case ${1:-} in
+  doctor) shift; doctor "$@" ;;
+  *) t "gulo-arsenal doctor [outil...]   lance chaque outil sur un échantillon connu" \
+       "gulo-arsenal doctor [tool...]    runs each tool on a known sample"; exit 64 ;;
+esac

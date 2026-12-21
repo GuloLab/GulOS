@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Software
+Name[fr]=Logithèque
+Comment=Find and install more software from Debian
+Comment[fr]=Trouver et installer d'autres logiciels de Debian
+Exec=gulo-logitheque
+Icon=system-software-install
+Categories=System;PackageManager;
+Keywords=install;software;applications;store;
+Keywords[fr]=installer;logiciels;applications;logithèque;

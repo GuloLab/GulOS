@@ -1,0 +1,32 @@
+# Accueil de « gulo setup » pour Kit (docs/prompts/08-chantier-parallele.md, § 6 ; 41-kit-logiciels.md, § 2).
+# Ne cite que des identifiants de packages/catalogue.yaml ; « gulo setup --verifier » le contrôle.
+#
+# recommandes  cochés d'avance par « Recommandé » ; trois au plus. Un seul pour Kit : la sauvegarde.
+# question     écran 2 ; une réponse ouvre des thèmes et coche des applications, elle n'installe rien
+# ordre        thèmes en tête de l'écran 3 ; les autres suivent dans l'ordre du catalogue
+#
+# Par besoin, le « léger » (peu de RAM et de disque) vient avant le « complet » ; Kit ne coche jamais un logiciel lourd
+# sans que la personne l'ait demandé. Navigateur : Firefox ESR est déjà dans l'image, Brave arrive au premier réseau.
+recommandes: [deja-dup]
+question:
+  texte: {fr: "Que fait ce PC ?", en: "What does this PC do?"}
+  reponses:
+    - nom: {fr: "Web et courrier, léger", en: "Web and mail, light"}
+      ouvre: [navigateurs, courrier]
+      coche: [claws-mail]
+    - nom: {fr: "Web et courrier, complet", en: "Web and mail, full"}
+      ouvre: [navigateurs, courrier]
+      coche: [thunderbird]
+    - nom: {fr: "Bureautique légère", en: "Light office work"}
+      ouvre: [bureautique]
+      coche: [abiword, gnumeric]
+    - nom: {fr: "Bureautique complète", en: "Full office suite"}
+      ouvre: [bureautique]
+      coche: [libreoffice]
+    - nom: {fr: "Musique et vidéo", en: "Music and video"}
+      ouvre: [creation]
+      coche: []
+    - nom: {fr: "Entretien : sauvegarde, disques, état du PC", en: "Maintenance: backups, disks, PC health"}
+      ouvre: [sauvegarde, systeme]
+      coche: []
+ordre: [navigateurs, courrier, bureautique, creation, sauvegarde, systeme]

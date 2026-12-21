@@ -1,0 +1,23 @@
+#!/bin/sh
+# Aucun service de l'arsenal ne démarre seul (prompt 11, § 2) : chacun se lance à la demande, par systemctl start.
+# La liste vient des unités que ces paquets activent eux-mêmes ; tests/boot.sh et le rapport de gulos-selftest
+# montrent ce qui tourne et ce qui écoute.
+set -e
+for u in \
+  suricata.service clamav-freshclam.service hostapd.service \
+  libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket libvirt-guests.service \
+  virtlogd.service virtlogd.socket virtlogd-admin.socket virtlockd.service virtlockd.socket virtlockd-admin.socket \
+  virtqemud.service virtqemud.socket virtqemud-ro.socket virtqemud-admin.socket \
+  virtnetworkd.socket virtstoraged.socket virtinterfaced.socket virtnodedevd.socket virtnwfilterd.socket \
+  virtproxyd.socket virtsecretd.socket \
+  mdmonitor.service mdcheck_start.timer mdcheck_continue.timer mdmonitor-oneshot.timer \
+  lvm2-monitor.service lvm2-lvmpolld.socket blk-availability.service \
+  nvmf-autoconnect.service nvmefc-boot-connections.service xfs_scrub_all.timer \
+  podman.socket podman-restart.service podman-auto-update.timer podman-clean-transient.service \
+  netavark-dhcp-proxy.socket netavark-dhcp-proxy.service netavark-firewalld-reload.service dm-event.socket \
+  clamav-freshclam-once.timer clamav-freshclam-once.service chkrootkit.timer lynis.timer; do
+  systemctl disable "$u" 2> /dev/null || true
+done
+# Le réseau « default » de libvirt démarrerait dnsmasq, qui écoute : il se lance depuis virt-manager s'il le faut.
+rm -f /etc/libvirt/qemu/networks/autostart/default.xml
+# freshclam ne tourne pas seul : les signatures de ClamAV se mettent à jour à la demande (sudo freshclam).

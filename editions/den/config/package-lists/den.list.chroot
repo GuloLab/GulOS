@@ -1,0 +1,5 @@
+# Installés d'office (docs/prompts/51-den-logiciels.md, § 1) : les mêmes paquets que packages/catalogue.yaml
+# (libreoffice : paquets + paquets_kde ; skanpage : paquets_kde). Thunderbird reste au choix.
+libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-l10n-fr libreoffice-kf6
+fonts-crosextra-carlito fonts-crosextra-caladea
+skanpage sane-airscan

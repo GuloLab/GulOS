@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hunter: Attack
+Name[fr]=Hunter : Attaque
+Comment=Network limited to the authorised scope, no evidence
+Comment[fr]=réseau limité au périmètre autorisé, sans les preuves
+Icon=network-wired
+Exec=gulo-espace attaque
+Terminal=false
+Categories=System;Security;

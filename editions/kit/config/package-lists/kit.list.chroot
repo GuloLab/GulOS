@@ -1,6 +1,5 @@
 # Applications
 mousepad ristretto evince celluloid
-# Logithèque
-gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
+# Logithèque : absente, installée au premier geste (gulo-logitheque), pour que rien ne tourne au repos
 # Calculatrice, disques, processus, photos d'iPhone, clavier visuel
 galculator gnome-disk-utility xfce4-taskmanager heif-gdk-pixbuf onboard
