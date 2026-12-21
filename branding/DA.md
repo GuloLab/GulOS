@@ -35,7 +35,27 @@ Stockées directement à la racine du thème `branding/grub/theme/` (requis par 
 
 ---
 
-## 4. Prompts, Planches & Régénération
+## 4. Fonds d'écran multi-résolutions
+Chaque édition (plus `base`, alignée sur `den`) dispose dans `branding/editions/<édition>/wallpapers/` de **5 résolutions** pour le fond bureau (`wallpaper-<WxH>.jpg`) et la variante sans logo (`wallpaper-sans-logo-<WxH>.jpg`), générées en JPEG `quality=90, subsampling=0` avec typographie vectorielle native `GulOS` + nom d'édition :
+
+| Format | Résolution | Ratio | Source / cadrage |
+|---|---|---|---|
+| FHD | `1920x1080` | 16:9 | `wp-integrated-<ed>.jpg` / `bg-<ed>.jpg` |
+| 2K / QHD | `2560x1440` | 16:9 | Lanczos + `UnsharpMask`, typographie native 1440p |
+| 4K / UHD | `3840x2160` | 16:9 | Lanczos + `UnsharpMask`, typographie native 2160p |
+| Wide | `3440x1440` | 21:9 | Recadrage `x=1155..4595` du panorama `bg-ultrawide-<ed>.jpg` (Carcajou à 68,75 %) |
+| Ultra-Wide | `5120x1440` | 32:9 | Panorama `branding/raw/bg-ultrawide-<ed>.jpg` (Carcajou à 68,75 %) |
+
+Les fichiers historiques `wallpaper.png`, `wallpaper.svg` et `wallpaper-sans-logo.jpg` (`1920×1080`) sont conservés intacts pour compatibilité (notamment les contrôles SHA-256 de Burrow).
+
+Sélection automatique au sein de l'image (aucun démon permanent, aucun réglage utilisateur écrasé) :
+- **KDE Plasma 6** : KPackages multi-résolutions `/usr/share/wallpapers/GulOS` et `/usr/share/wallpapers/GulOS-SansLogo` (`contents/images/`), verrouillage via `kscreenlockerrc` et fond SDDM 4K.
+- **GNOME 48** : descripteurs XML multi-tailles `/usr/share/gulos/wallpaper.xml` et `wallpaper-sans-logo.xml` + `/usr/share/gnome-background-properties/gulos.xml`, écran de connexion 4K.
+- **Xfce** : script one-shot `/usr/lib/gulos/gulos-wallpaper-auto` lancé via `etc/xdg/autostart/gulos-wallpaper-auto.desktop` (détection `xrandr`, écriture `xfconf-query` uniquement si le fond est vide ou géré par GulOS/Xfce).
+
+---
+
+## 5. Prompts, Planches & Régénération
 - Prompt maître : [MASTER_PROMPT.md](prompts/MASTER_PROMPT.md)
 - Prompt fonds d'écran : [WALLPAPER_PROMPT.md](prompts/WALLPAPER_PROMPT.md)
 - Fiches par édition :
@@ -43,6 +63,7 @@ Stockées directement à la racine du thème `branding/grub/theme/` (requis par 
 - Planches de propositions et essais d'intégration : gardés hors du dépôt.
 
 ```bash
-python branding/scripts/generate_branding.py
+python branding/scripts/generate_branding.py                    # complet (logos, GRUB, multi-résolutions)
+python branding/scripts/generate_branding.py --wallpapers-only  # uniquement les fonds multi-résolutions
 ```
-Les aperçus finaux sont générés dans `branding/previews/` (`carcajou-variants.png`, `wallpapers-grid.png`, `grub-variants-grid.png`).
+Les aperçus finaux sont générés dans `branding/previews/` (`carcajou-variants.png`, `wallpapers-grid.png`, `wallpapers-resolutions.png`, `grub-variants-grid.png`).

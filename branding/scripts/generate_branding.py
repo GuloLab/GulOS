@@ -13,6 +13,7 @@ Génère :
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import collections
 import io
@@ -867,6 +868,223 @@ def grade_emblem_to_backdrop(logo_rgba: Image.Image, bg_patch_rgb: np.ndarray,
 # Position fixe identique sur toutes les éditions (alignement pixel-exact en diaporama)
 INTEGRATED_WORDMARK_POS = {"cx": 1320, "ty": 520, "rule_w": 460}
 
+WALLPAPER_SIZES = (
+    ("1920x1080", 1920, 1080),
+    ("2560x1440", 2560, 1440),
+    ("3840x2160", 3840, 2160),
+    ("3440x1440", 3440, 1440),
+    ("5120x1440", 5120, 1440),
+)
+
+ULTRAWIDE_CORE_W = 2560
+ULTRAWIDE_CORE_X = 1760  # cœur 16:9 placé en x=1760..4320 sur la toile 5120x1440
+WIDE_CROP_X = 1155       # recadrage 21:9 (3440x1440) : x=1155..4595 (Carcajou à 68,75 %)
+
+
+def _cosine_ramp(n: int) -> np.ndarray:
+    t = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    return 0.5 - 0.5 * np.cos(np.pi * t)
+
+
+def render_wordmark_overlay(wp_rgba: Image.Image, cfg: dict, cx: int, ty: int, scale: float) -> Image.Image:
+    """Compose le wordmark vectoriel GulOS, le filet bicolore et le nom d'édition à l'échelle native."""
+    rule_w = max(120, round(INTEGRATED_WORDMARK_POS["rule_w"] * scale))
+    c_bg = hex_rgb(cfg["bg_base"])
+    c_acc = hex_rgb(cfg["accent"])
+    c_rim = hex_rgb(cfg["rim_tint"])
+    c_os = tuple(round(0.58 * r + 0.42 * a) for r, a in zip(c_rim, c_acc))
+    c_ed = tuple(round(0.45 * r + 0.55 * a) for r, a in zip(c_rim, c_acc))
+
+    f_bold = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), max(12, round(104 * scale)))
+    f_ed = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), max(8, round(30 * scale)))
+
+    overlay = Image.new("RGBA", wp_rgba.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    txt_left, txt_right = "Gul", "OS"
+    w_left = draw.textlength(txt_left, font=f_bold)
+    w_right = draw.textlength(txt_right, font=f_bold)
+    tx = cx - (w_left + w_right) / 2.0
+
+    # Ombre portée douce sous le wordmark
+    t_sh = Image.new("RGBA", wp_rgba.size, (0, 0, 0, 0))
+    ImageDraw.Draw(t_sh).text(
+        (tx, ty + max(1, round(4 * scale))),
+        txt_left + txt_right,
+        font=f_bold,
+        fill=c_bg + (215,),
+    )
+    wp_rgba.alpha_composite(t_sh.filter(ImageFilter.GaussianBlur(max(1.0, 9.0 * scale))))
+
+    draw.text((tx, ty), txt_left, font=f_bold, fill=(248, 250, 252, 255))
+    draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=c_os + (255,))
+
+    # Filet bicolore lumineux au-dessus de GulOS
+    line_y = ty - round(28 * scale)
+    line_h = max(2, round(3 * scale))
+    rx0 = cx - rule_w // 2
+    rx1 = cx + rule_w // 2
+    gl = Image.new("RGBA", wp_rgba.size, (0, 0, 0, 0))
+    pad_g = round(20 * scale)
+    ImageDraw.Draw(gl).rectangle(
+        [rx0 + pad_g, line_y - round(2 * scale), rx1 - pad_g, line_y + round(5 * scale)],
+        fill=c_acc + (125,),
+    )
+    wp_rgba.alpha_composite(gl.filter(ImageFilter.GaussianBlur(max(1.0, 10.0 * scale))))
+
+    y_off_thin = max(1, round(1 * scale))
+    for x in range(rx0, rx1):
+        t = (x - rx0) / max(1, (rx1 - rx0 - 1))
+        edge_fade = float(np.clip(min(t / 0.14, (1.0 - t) / 0.14), 0.0, 1.0))
+        if t < 0.28:
+            draw.rectangle([x, line_y, x, line_y + line_h - 1], fill=c_acc + (int(248 * edge_fade),))
+        else:
+            draw.rectangle([x, line_y + y_off_thin, x, line_y + line_h - 1], fill=c_rim + (int(200 * edge_fade),))
+
+    if cfg["tagline"]:
+        ed_txt = cfg["tagline"].upper()
+        sub_y = ty + round(122 * scale)
+        tracking = 11.0 * scale
+        chars = list(ed_txt)
+        widths = [draw.textlength(c, font=f_ed) for c in chars]
+        ed_total_w = sum(widths) + tracking * max(0, len(chars) - 1)
+        cur_x = cx - ed_total_w / 2.0
+        e_sh = Image.new("RGBA", wp_rgba.size, (0, 0, 0, 0))
+        e_sh_draw = ImageDraw.Draw(e_sh)
+        for idx, ch in enumerate(chars):
+            e_sh_draw.text((cur_x, sub_y + max(1, round(2 * scale))), ch, font=f_ed, fill=c_bg + (205,))
+            draw.text((cur_x, sub_y), ch, font=f_ed, fill=c_ed + (252,))
+            cur_x += widths[idx] + tracking
+        wp_rgba.alpha_composite(e_sh.filter(ImageFilter.GaussianBlur(max(1.0, 4.0 * scale))))
+
+    wp_rgba.alpha_composite(overlay)
+    return wp_rgba
+
+
+def _blend_core_on_panorama(pano_rgb: Image.Image, core_rgb: Image.Image, core_x: int, feather: int = 220) -> Image.Image:
+    """Fond le cœur 16:9 (contenant le Carcajou) sur le panorama sans couture."""
+    p_arr = np.asarray(pano_rgb, dtype=np.float32).copy()
+    c_arr = np.asarray(core_rgb, dtype=np.float32)
+    cw = c_arr.shape[1]
+    ramp = _cosine_ramp(feather)
+    alpha = np.ones((cw,), dtype=np.float32)
+    alpha[:feather] = ramp
+    alpha[-feather:] = ramp[::-1]
+    a = alpha[None, :, None]
+    p_arr[:, core_x : core_x + cw, :] = p_arr[:, core_x : core_x + cw, :] * (1.0 - a) + c_arr * a
+    return Image.fromarray(np.clip(np.round(p_arr), 0, 255).astype(np.uint8), "RGB")
+
+
+def compose_wallpaper_multires(edition: str) -> dict[str, tuple[Image.Image, Image.Image]]:
+    """Produit les 5 résolutions (16:9 FHD/2K/4K, 21:9 Wide, 32:9 Ultra-Wide) avec et sans logo."""
+    cfg = EDITIONS[edition]
+    bg_key = "den" if edition == "base" else edition
+    integrated_path = RAW_DIR / f"wp-integrated-{bg_key}.jpg"
+    bg_path = RAW_DIR / f"bg-{bg_key}.jpg"
+    pano_path = RAW_DIR / f"bg-ultrawide-{bg_key}.jpg"
+
+    base_wp = Image.open(integrated_path).convert("RGB") if integrated_path.exists() else None
+    base_bg = Image.open(bg_path).convert("RGB") if bg_path.exists() else None
+    pano_bg = Image.open(pano_path).convert("RGB") if pano_path.exists() else None
+
+    if pano_bg is not None and pano_bg.size != (5120, 1440):
+        pano_bg = ImageOps.fit(pano_bg, (5120, 1440), Image.Resampling.LANCZOS)
+
+    results: dict[str, tuple[Image.Image, Image.Image]] = {}
+    for tag, w, h in WALLPAPER_SIZES:
+        ratio = w / float(h)
+        scale = h / 1080.0
+        if ratio <= 1.85:
+            # 16:9 (1920x1080, 2560x1440, 3840x2160)
+            if base_bg is not None:
+                plain = base_bg.resize((w, h), Image.Resampling.LANCZOS)
+                if w > 1920:
+                    plain = plain.filter(ImageFilter.UnsharpMask(radius=1.0, percent=25, threshold=2))
+            else:
+                plain = load_edition_backdrop(edition, w, h, cfg=cfg)
+
+            if base_wp is not None:
+                wp = base_wp.resize((w, h), Image.Resampling.LANCZOS)
+                if w > 1920:
+                    wp = wp.filter(ImageFilter.UnsharpMask(radius=1.0, percent=30, threshold=2))
+                cx = round(w * INTEGRATED_WORDMARK_POS["cx"] / 1920.0)
+                ty = round(h * INTEGRATED_WORDMARK_POS["ty"] / 1080.0)
+                wp = render_wordmark_overlay(wp.convert("RGBA"), cfg, cx, ty, scale).convert("RGB")
+            else:
+                wp = plain.copy()
+        else:
+            # 21:9 (3440x1440) et 32:9 (5120x1440)
+            if pano_bg is not None:
+                if w == 5120:
+                    plain = pano_bg.copy()
+                    core_x = ULTRAWIDE_CORE_X
+                else:
+                    plain = pano_bg.crop((WIDE_CROP_X, 0, WIDE_CROP_X + w, h))
+                    core_x = ULTRAWIDE_CORE_X - WIDE_CROP_X
+            elif base_bg is not None:
+                plain = ImageOps.fit(base_bg, (w, h), Image.Resampling.LANCZOS)
+                core_x = (w - ULTRAWIDE_CORE_W) // 2
+            else:
+                plain = load_edition_backdrop(edition, w, h, cfg=cfg)
+                core_x = (w - ULTRAWIDE_CORE_W) // 2
+
+            if base_wp is not None and pano_bg is not None:
+                core_wp = base_wp.resize((ULTRAWIDE_CORE_W, h), Image.Resampling.LANCZOS)
+                core_wp = core_wp.filter(ImageFilter.UnsharpMask(radius=1.0, percent=30, threshold=2))
+                wp = _blend_core_on_panorama(plain, core_wp, core_x, feather=220)
+                cx = core_x + round(ULTRAWIDE_CORE_W * INTEGRATED_WORDMARK_POS["cx"] / 1920.0)
+                ty = round(h * INTEGRATED_WORDMARK_POS["ty"] / 1080.0)
+                wp = render_wordmark_overlay(wp.convert("RGBA"), cfg, cx, ty, scale).convert("RGB")
+            elif base_wp is not None:
+                wp = ImageOps.fit(base_wp, (w, h), Image.Resampling.LANCZOS)
+                cx = round(w * 0.6875)
+                ty = round(h * INTEGRATED_WORDMARK_POS["ty"] / 1080.0)
+                wp = render_wordmark_overlay(wp.convert("RGBA"), cfg, cx, ty, scale).convert("RGB")
+            else:
+                wp = plain.copy()
+
+        results[tag] = (wp, plain)
+    return results
+
+
+def save_multires_wallpapers(edition: str) -> None:
+    """Enregistre les 5 résolutions bureau et sans-logo dans branding/editions/<ed>/wallpapers/."""
+    wp_dir = EDITIONS_DIR / edition / "wallpapers"
+    wp_dir.mkdir(parents=True, exist_ok=True)
+    for tag, (wp, plain) in compose_wallpaper_multires(edition).items():
+        wp.save(wp_dir / f"wallpaper-{tag}.jpg", format="JPEG", quality=90, subsampling=0, optimize=True)
+        plain.save(wp_dir / f"wallpaper-sans-logo-{tag}.jpg", format="JPEG", quality=90, subsampling=0, optimize=True)
+
+
+def build_multires_preview() -> None:
+    """Planche contact des variantes 21:9 et 32:9 pour les 7 éditions."""
+    PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+    order = ["den", "frenzy", "hunter", "ghost", "kit", "master", "burrow"]
+    gap = 12
+    h_row = 180
+    w_wide = round(h_row * 3440 / 1440)   # 430
+    w_ultra = round(h_row * 5120 / 1440)  # 640
+    sheet_w = w_wide + w_ultra + 3 * gap
+    sheet_h = len(order) * (h_row + gap) + gap + 30
+    sheet = Image.new("RGB", (sheet_w, sheet_h), hex_rgb("#06070A"))
+    dr = ImageDraw.Draw(sheet)
+    f_lbl = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 14)
+    dr.text((gap, 8), "GulOS Linux — Aperçu multi-résolutions : Wide 21:9 (3440x1440)  |  Ultra-Wide 32:9 (5120x1440)",
+            font=f_lbl, fill=hex_rgb("#E2E8F0"))
+    for i, ed in enumerate(order):
+        y = 30 + gap + i * (h_row + gap)
+        wp_dir = EDITIONS_DIR / ed / "wallpapers"
+        im_w = Image.open(wp_dir / "wallpaper-3440x1440.jpg").resize((w_wide, h_row), Image.Resampling.LANCZOS)
+        im_u = Image.open(wp_dir / "wallpaper-5120x1440.jpg").resize((w_ultra, h_row), Image.Resampling.LANCZOS)
+        sheet.paste(im_w, (gap, y))
+        sheet.paste(im_u, (2 * gap + w_wide, y))
+        dr.rectangle([gap, y, gap + 110, y + 22], fill=hex_rgb(EDITIONS[ed]["bg_base"]))
+        dr.text((gap + 6, y + 4), f"{ed.upper()} 21:9", font=f_lbl, fill=hex_rgb(EDITIONS[ed]["accent"]))
+        ux = 2 * gap + w_wide
+        dr.rectangle([ux, y, ux + 110, y + 22], fill=hex_rgb(EDITIONS[ed]["bg_base"]))
+        dr.text((ux + 6, y + 4), f"{ed.upper()} 32:9", font=f_lbl, fill=hex_rgb(EDITIONS[ed]["accent"]))
+    sheet.save(PREVIEWS_DIR / "wallpapers-resolutions.png", optimize=True)
+
 
 def compose_wallpaper(edition: str, logo_rgba: Image.Image) -> tuple[Image.Image, Image.Image, Image.Image]:
     """Fond CGI intégré (wp-integrated-<ed>.jpg) ou fallback Option D + 5 passes VFX."""
@@ -881,66 +1099,7 @@ def compose_wallpaper(edition: str, logo_rgba: Image.Image) -> tuple[Image.Image
             Image.Resampling.LANCZOS,
         ).convert("RGBA")
         pos = INTEGRATED_WORDMARK_POS
-        cx, ty, rule_w = pos["cx"], pos["ty"], pos["rule_w"]
-
-        c_bg = hex_rgb(cfg["bg_base"])
-        c_acc = hex_rgb(cfg["accent"])
-        c_rim = hex_rgb(cfg["rim_tint"])
-        c_os = tuple(round(0.58 * r + 0.42 * a) for r, a in zip(c_rim, c_acc))
-        c_ed = tuple(round(0.45 * r + 0.55 * a) for r, a in zip(c_rim, c_acc))
-
-        f_bold = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 104)
-        f_ed = ImageFont.truetype(str(FONTS_DIR / "DejaVuSans-Bold.ttf"), 30)
-
-        overlay = Image.new("RGBA", wp.size, (0, 0, 0, 0))
-        draw = ImageDraw.Draw(overlay)
-
-        txt_left, txt_right = "Gul", "OS"
-        w_left = draw.textlength(txt_left, font=f_bold)
-        w_right = draw.textlength(txt_right, font=f_bold)
-        tx = cx - (w_left + w_right) / 2.0
-
-        # Ombre portée douce sous le wordmark
-        t_sh = Image.new("RGBA", wp.size, (0, 0, 0, 0))
-        ImageDraw.Draw(t_sh).text((tx, ty + 4), txt_left + txt_right, font=f_bold, fill=c_bg + (215,))
-        wp.alpha_composite(t_sh.filter(ImageFilter.GaussianBlur(9)))
-
-        draw.text((tx, ty), txt_left, font=f_bold, fill=(248, 250, 252, 255))
-        draw.text((tx + w_left, ty), txt_right, font=f_bold, fill=c_os + (255,))
-
-        # Filet bicolore lumineux AU-DESSUS de GulOS (sous le logo / ligne d'émergence)
-        line_y = ty - 28  # 492
-        rx0 = cx - rule_w // 2
-        rx1 = cx + rule_w // 2
-        gl = Image.new("RGBA", wp.size, (0, 0, 0, 0))
-        ImageDraw.Draw(gl).rectangle([rx0 + 20, line_y - 2, rx1 - 20, line_y + 5], fill=c_acc + (125,))
-        wp.alpha_composite(gl.filter(ImageFilter.GaussianBlur(10)))
-
-        for x in range(rx0, rx1):
-            t = (x - rx0) / max(1, (rx1 - rx0 - 1))
-            edge_fade = float(np.clip(min(t / 0.14, (1.0 - t) / 0.14), 0.0, 1.0))
-            if t < 0.28:
-                draw.rectangle([x, line_y, x, line_y + 2], fill=c_acc + (int(248 * edge_fade),))
-            else:
-                draw.rectangle([x, line_y + 1, x, line_y + 2], fill=c_rim + (int(200 * edge_fade),))
-
-        if cfg["tagline"]:
-            ed_txt = cfg["tagline"].upper()
-            sub_y = ty + 122  # 642
-            tracking = 11.0
-            chars = list(ed_txt)
-            widths = [draw.textlength(c, font=f_ed) for c in chars]
-            ed_total_w = sum(widths) + tracking * max(0, len(chars) - 1)
-            cur_x = cx - ed_total_w / 2.0
-            e_sh = Image.new("RGBA", wp.size, (0, 0, 0, 0))
-            e_sh_draw = ImageDraw.Draw(e_sh)
-            for idx, ch in enumerate(chars):
-                e_sh_draw.text((cur_x, sub_y + 2), ch, font=f_ed, fill=c_bg + (205,))
-                draw.text((cur_x, sub_y), ch, font=f_ed, fill=c_ed + (252,))
-                cur_x += widths[idx] + tracking
-            wp.alpha_composite(e_sh.filter(ImageFilter.GaussianBlur(4)))
-
-        wp.alpha_composite(overlay)
+        wp = render_wordmark_overlay(wp, cfg, pos["cx"], pos["ty"], 1.0)
 
         grub_1080 = load_edition_backdrop(edition, 1920, 1080, cfg=cfg, center_dim=0.45, hero_dim=False)
         grub_800 = load_edition_backdrop(edition, 800, 600, cfg=cfg, center_dim=0.45, hero_dim=False)
@@ -1579,12 +1738,34 @@ def build_contact_sheets() -> None:
             grub_grid.paste(g_img, (x0, y0))
     grid.save(PREVIEWS_DIR / "wallpapers-grid.png", optimize=True)
     grub_grid.save(PREVIEWS_DIR / "grub-variants-grid.png", optimize=True)
+    build_multires_preview()
 
     render_grub_image("frenzy", 1920, 1080).save(PREVIEWS_DIR / "grub-preview-1080p.png", optimize=True)
     render_grub_image("hunter", 800, 600).save(PREVIEWS_DIR / "grub-preview-800x600.png", optimize=True)
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Générateur d'identité visuelle GulOS.")
+    parser.add_argument(
+        "--wallpapers-only",
+        action="store_true",
+        help="Génère uniquement les fonds d'écran multi-résolutions (sans rsvg-convert ni GRUB).",
+    )
+    args = parser.parse_args()
+
+    if args.wallpapers_only:
+        PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+        for ed in EDITIONS:
+            print(f"[branding] Génération multi-résolutions pour {ed}...")
+            save_multires_wallpapers(ed)
+        dst_base_wp = BRANDING / "wallpapers"
+        shutil.rmtree(dst_base_wp, ignore_errors=True)
+        shutil.copytree(EDITIONS_DIR / "base" / "wallpapers", dst_base_wp)
+        print("[branding] Génération aperçu wallpapers-resolutions.png...")
+        build_multires_preview()
+        print("[branding] Terminé (multi-résolutions).")
+        return
+
     shutil.rmtree(GRUB_THEME_DIR / "fonts", ignore_errors=True)
     for d in (LOGOS_DIR, EDITIONS_DIR, GRUB_THEME_DIR, GRUB_ICONS_SRC, GRUB_ICONS_DIR, GRUB_FONTS_DIR, PREVIEWS_DIR):
         d.mkdir(parents=True, exist_ok=True)
@@ -1641,6 +1822,7 @@ def main() -> None:
         wp, g1080, g800 = compose_wallpaper(ed, emblem)
         wp.save(ed_dir / "wallpaper.png", optimize=True)
         save_plain_wallpaper(ed)
+        save_multires_wallpapers(ed)
         g1080.save(ed_dir / "grub-bg.png", optimize=True)
         g800.save(ed_dir / "grub-bg-800x600.png", optimize=True)
         (ed_dir / "wallpaper.svg").write_text(make_svg_wrapper(wp, 1920, 1080), encoding="utf-8", newline="\n")
@@ -1666,6 +1848,9 @@ def main() -> None:
     shutil.copy2(EDITIONS_DIR / "base" / "icon.png", BRANDING / "icon.png")
     shutil.copy2(EDITIONS_DIR / "base" / "wallpaper.svg", BRANDING / "wallpaper.svg")
     shutil.copy2(EDITIONS_DIR / "base" / "wallpaper-sans-logo.jpg", BRANDING / "wallpaper-sans-logo.jpg")
+    dst_base_wp = BRANDING / "wallpapers"
+    shutil.rmtree(dst_base_wp, ignore_errors=True)
+    shutil.copytree(EDITIONS_DIR / "base" / "wallpapers", dst_base_wp)
     shutil.copy2(EDITIONS_DIR / "base" / "theme.conf", BRANDING / "theme.conf")
     shutil.copy2(EDITIONS_DIR / "base" / "grub-bg.png", GRUB_THEME_DIR / "background.png")
     shutil.copy2(EDITIONS_DIR / "base" / "grub-logo.png", GRUB_THEME_DIR / "logo.png")

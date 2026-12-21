@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GulOS Wallpaper Auto
+Comment=Sélectionne la résolution du fond d'écran GulOS adaptée à chaque écran
+Exec=/usr/lib/gulos/gulos-wallpaper-auto
+OnlyShowIn=XFCE;
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

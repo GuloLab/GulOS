@@ -121,6 +121,11 @@ rsvg-convert -w 1920 -h 1080 "$wp_svg" -o "$share/wallpaper.png"
 cp "$wp_svg" "$share/wallpaper.svg"
 cp "$theme_conf" "$share/theme.conf"
 cp "$ed_brand/wallpaper-sans-logo.jpg" "$share/wallpaper-sans-logo.jpg"
+wp_dir="$ed_brand/wallpapers"; [[ -d $wp_dir ]] || wp_dir="$root/branding/editions/base/wallpapers"
+if [[ -d $wp_dir ]]; then
+  mkdir -p "$share/wallpapers"
+  cp "$wp_dir/"*.jpg "$share/wallpapers/"
+fi
 if [[ -f $ed_brand/grub-bg-800x600.png ]]; then
   cp "$ed_brand/grub-bg-800x600.png" config/bootloaders/grub-pc/splash.png
 else

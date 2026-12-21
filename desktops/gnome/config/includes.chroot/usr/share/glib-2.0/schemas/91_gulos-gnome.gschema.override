@@ -4,11 +4,11 @@ icon-theme='GulOS-Sombre'
 font-name='Inter 11'
 
 [org.gnome.desktop.background]
-picture-uri='file:///usr/share/gulos/wallpaper.png'
-picture-uri-dark='file:///usr/share/gulos/wallpaper.png'
+picture-uri='file:///usr/share/gulos/wallpaper.xml'
+picture-uri-dark='file:///usr/share/gulos/wallpaper.xml'
 
 [org.gnome.desktop.screensaver]
-picture-uri='file:///usr/share/gulos/wallpaper-sans-logo.jpg'
+picture-uri='file:///usr/share/gulos/wallpaper-sans-logo.xml'
 
 [org.gnome.desktop.wm.preferences]
 button-layout='appmenu:minimize,maximize,close'

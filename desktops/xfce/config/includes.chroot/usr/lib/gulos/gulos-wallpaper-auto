@@ -1,0 +1,63 @@
+#!/bin/sh
+# Sélectionne au démarrage de session Xfce la variante de fond d'écran adaptée
+# à chaque écran connecté, sans jamais écraser un fond personnalisé par l'utilisateur.
+set -eu
+
+wp_dir=${GULOS_WP_DIR:-/usr/share/gulos/wallpapers}
+fallback=${GULOS_WP_FALLBACK:-/usr/share/gulos/wallpaper.png}
+
+[ -d "$wp_dir" ] || exit 0
+command -v xrandr >/dev/null 2>&1 || exit 0
+command -v xfconf-query >/dev/null 2>&1 || exit 0
+
+pick_tag() {
+    awk -v w="$1" -v h="$2" 'BEGIN {
+        if (w <= 0 || h <= 0) { print "1920x1080"; exit }
+        r = w / h
+        if (r >= 3.0) { print "5120x1440" }
+        else if (r >= 2.1) { print "3440x1440" }
+        else if (w >= 3200 || h >= 1800) { print "3840x2160" }
+        else if (w >= 2200 || h >= 1200) { print "2560x1440" }
+        else { print "1920x1080" }
+    }'
+}
+
+is_managed_path() {
+    case "$1" in
+        "" | /usr/share/gulos/* | /usr/share/backgrounds/xfce/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+props=$(xfconf-query -c xfce4-desktop -l 2>/dev/null || true)
+
+xrandr --current 2>/dev/null | awk '/ connected / {
+    name = $1
+    for (i = 2; i <= NF; i++) {
+        if ($i ~ /^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+$/) {
+            split($i, a, "[x+]")
+            print name, a[1], a[2]
+            break
+        }
+    }
+}' | while read -r mon w h; do
+    [ -n "$mon" ] || continue
+    tag=$(pick_tag "$w" "$h")
+    target="$wp_dir/wallpaper-$tag.jpg"
+    [ -f "$target" ] || target="$fallback"
+    [ -f "$target" ] || continue
+
+    mon_props=$(printf '%s\n' "$props" | awk -v m="$mon" '
+        index($0, "/backdrop/screen0/monitor" m "/workspace") == 1 && $0 ~ /\/last-image$/ { print }
+    ')
+    if [ -z "$mon_props" ]; then
+        mon_props="/backdrop/screen0/monitor${mon}/workspace0/last-image"
+    fi
+
+    for prop in $mon_props; do
+        current=$(xfconf-query -c xfce4-desktop -p "$prop" 2>/dev/null || true)
+        if is_managed_path "$current" && [ "$current" != "$target" ]; then
+            xfconf-query -c xfce4-desktop -p "$prop" -n -t string -s "$target"
+        fi
+    done
+done

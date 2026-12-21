@@ -327,12 +327,24 @@ DefaultLightLookAndFeel=org.gulos.clair
 DefaultDarkLookAndFeel=org.gulos.sombre
 widgetStyle=Breeze
 """)
-        fond = Path('/usr/share/wallpapers/GulOS')
-        (fond / 'contents/images').mkdir(parents=True, exist_ok=True)
-        (fond / 'metadata.json').write_text(json.dumps({'KPlugin': {'Id': 'GulOS', 'Name': 'GulOS'}}))
-        image = fond / 'contents/images/1920x1080.png'
-        image.unlink(missing_ok=True)
-        image.symlink_to('/usr/share/gulos/wallpaper.png')
+        for pkg_name, pkg_title, prefix, base_file in (
+            ('GulOS', 'GulOS', 'wallpaper', '/usr/share/gulos/wallpaper.png'),
+            ('GulOS-SansLogo', 'GulOS (sans logo)', 'wallpaper-sans-logo', '/usr/share/gulos/wallpaper-sans-logo.jpg'),
+        ):
+            fond = Path(f'/usr/share/wallpapers/{pkg_name}')
+            img_dir = fond / 'contents/images'
+            img_dir.mkdir(parents=True, exist_ok=True)
+            (fond / 'metadata.json').write_text(json.dumps({'KPlugin': {'Id': pkg_name, 'Name': pkg_title}}))
+            base_ext = Path(base_file).suffix
+            base_link = img_dir / f'1920x1080{base_ext}'
+            base_link.unlink(missing_ok=True)
+            base_link.symlink_to(base_file)
+            for tag in ('2560x1440', '3840x2160', '3440x1440', '5120x1440'):
+                cible = Path(f'/usr/share/gulos/wallpapers/{prefix}-{tag}.jpg')
+                if cible.exists():
+                    lien = img_dir / f'{tag}.jpg'
+                    lien.unlink(missing_ok=True)
+                    lien.symlink_to(cible)
 
 
 def konsole(mode, p):
@@ -351,9 +363,74 @@ def konsole(mode, p):
         ''.join(f'[{n}]\nColor={d(c)}\n\n' for n, c in blocs) + f'[General]\nDescription=GulOS-{mode}\nOpacity=1\n')
 
 
+def _write_gnome_wallpaper_xmls(gulos_dir=Path('/usr/share/gulos'),
+                                props_path=Path('/usr/share/gnome-background-properties/gulos.xml')):
+    """Déclare les fonds d'écran multi-résolutions au format XML natif Debian 13 / GNOME."""
+    sizes = (('1920x1080', 1920, 1080), ('2560x1440', 2560, 1440), ('3840x2160', 3840, 2160),
+             ('3440x1440', 3440, 1440), ('5120x1440', 5120, 1440))
+    for xml_name, prefix, fallback in (
+        ('wallpaper.xml', 'wallpaper', gulos_dir / 'wallpaper.png'),
+        ('wallpaper-sans-logo.xml', 'wallpaper-sans-logo', gulos_dir / 'wallpaper-sans-logo.jpg'),
+    ):
+        entries = []
+        for tag, w, h in sizes:
+            p = gulos_dir / 'wallpapers' / f'{prefix}-{tag}.jpg'
+            if p.exists():
+                entries.append(f'      <size width="{w}" height="{h}">{p}</size>')
+        if entries:
+            file_body = '\n'.join(entries)
+            content = (
+                '<background>\n'
+                '  <static>\n'
+                '    <duration>8640000.0</duration>\n'
+                '    <file>\n'
+                f'{file_body}\n'
+                '    </file>\n'
+                '  </static>\n'
+                '</background>\n'
+            )
+        else:
+            content = (
+                '<background>\n'
+                '  <static>\n'
+                '    <duration>8640000.0</duration>\n'
+                f'    <file>{fallback}</file>\n'
+                '  </static>\n'
+                '</background>\n'
+            )
+        (gulos_dir / xml_name).write_text(content, encoding='utf-8')
+    props_path.parent.mkdir(parents=True, exist_ok=True)
+    props_path.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">\n'
+        '<wallpapers>\n'
+        '  <wallpaper deleted="false">\n'
+        '    <name>GulOS</name>\n'
+        f'    <filename>{gulos_dir / "wallpaper.xml"}</filename>\n'
+        '    <options>zoom</options>\n'
+        '    <shade_type>solid</shade_type>\n'
+        '    <pcolor>#070E1A</pcolor>\n'
+        '    <scolor>#000000</scolor>\n'
+        '  </wallpaper>\n'
+        '  <wallpaper deleted="false">\n'
+        '    <name>GulOS (sans logo)</name>\n'
+        f'    <filename>{gulos_dir / "wallpaper-sans-logo.xml"}</filename>\n'
+        '    <options>zoom</options>\n'
+        '    <shade_type>solid</shade_type>\n'
+        '    <pcolor>#070E1A</pcolor>\n'
+        '    <scolor>#000000</scolor>\n'
+        '  </wallpaper>\n'
+        '</wallpapers>\n',
+        encoding='utf-8',
+    )
+
+
 def gnome(palettes, accent):
     """Feuilles du Shell, recolorées depuis les siennes. En clair, GNOME garde des parties sombres (aperçu, dock,
     recherche) : la palette se choisit selon la propriété, puis ces parties sont inversées."""
+    _write_gnome_wallpaper_xmls()
+    login_4k = Path('/usr/share/gulos/wallpapers/wallpaper-sans-logo-3840x2160.jpg')
+    login_bg = str(login_4k if login_4k.exists() else Path('/usr/share/gulos/wallpaper-sans-logo.jpg'))
     ext = Path('/usr/share/gnome-shell/extensions/gulos@gulos')
     res, sombre = '/usr/share/gnome-shell/gnome-shell-theme.gresource', palettes['Sombre']
     for variante, p in (('dark', sombre), ('light', palettes['Clair'])):
@@ -392,7 +469,7 @@ def gnome(palettes, accent):
 /* Barre, connexion et verrouillage */
 #panel {{ background-color: {p['fond']}; }}
 #lockDialogGroup {{ background-color: {sombre['fond']}; }}
-.login-dialog {{ background-image: url("file:///usr/share/gulos/wallpaper-sans-logo.jpg"); background-size: cover; }}
+.login-dialog {{ background-image: url("file://{login_bg}"); background-size: cover; }}
 """)
     # Accent officiel le plus proche, pour les applications qui ne lisent que lui (Flatpak, sites).
     officiels = dict(blue='#3584E4', teal='#2190A4', green='#3A944A', yellow='#C88800', orange='#ED5B00', red='#E62D42',
