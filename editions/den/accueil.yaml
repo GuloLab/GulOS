@@ -4,6 +4,7 @@
 # recommandes  cochés d'avance par « Recommandé » ; trois au plus. Un seul pour Den : la sauvegarde.
 # question     écran 2 ; une réponse ouvre des thèmes et coche des applications, elle n'installe rien
 # ordre        thèmes en tête de l'écran 3 ; les autres suivent dans l'ordre du catalogue
+# windows      thème tiré du champ « windows » du catalogue (gulo setup, WINDOWS), ouvert par une réponse
 recommandes: [kup]
 question:
   texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
@@ -27,6 +28,6 @@ question:
       ouvre: [developpement]
       coche: [vscodium, conteneurs]
     - nom: {fr: "Je viens de Windows", en: "I come from Windows"}
-      ouvre: [bureautique, communication, creation, sauvegarde]
-      coche: []
+      ouvre: [windows, bureautique, communication, creation, sauvegarde]
+      coche: []  # rien d'office : le thème « Je viens de Windows » montre chaque logiciel Windows et ce qui le remplace, à cocher ligne par ligne
 ordre: [bureautique, communication, creation, famille, sauvegarde, developpement]

@@ -4,3 +4,17 @@ set -e
 /usr/lib/gulos/setup --verifier
 # Reprend au démarrage un travail de gulo setup coupé par un redémarrage ; sans travail, ne démarre pas.
 systemctl enable gulos-setup.service
+# Page « Applications » de l'installateur : Essentiel, Recommandé, Je choisis (00-socle.md, § 3). Sans application à
+# proposer (Ghost), pas de page.
+c=/etc/calamares
+if [ -f $c/settings.conf ]; then
+	if /usr/lib/gulos/setup --calamares > $c/modules/packagechooser-departs.conf; then
+		grep -q '^  - show: \[ welcome, locale, keyboard, partition, users, summary \]$' $c/settings.conf
+		grep -q '^      - shellprocess@browser$' $c/settings.conf
+		sed -i -e 's/^  - show: \[ welcome, locale, keyboard, partition, users, summary \]$/  - show: [ welcome, locale, keyboard, partition, users, packagechooser@departs, summary ]/' \
+			-e 's/^      - shellprocess@browser$/&\n      - shellprocess@departs/' \
+			-e 's/^instances:$/&\n  - id: departs\n    module: packagechooser\n    config: packagechooser-departs.conf\n  - id: departs\n    module: shellprocess\n    config: shellprocess-departs.conf/' $c/settings.conf
+	else
+		rm -f $c/modules/packagechooser-departs.conf $c/modules/shellprocess-departs.conf
+	fi
+fi
