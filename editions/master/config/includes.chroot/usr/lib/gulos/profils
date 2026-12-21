@@ -1,0 +1,17 @@
+#!/bin/sh
+# Master installé, appelé par Calamares dans le système cible : un compte par profil (den, frenzy, hunter), chacun
+# avec son dossier personnel en 0700, illisible des autres. Le mot de passe de départ est celui du compte créé à
+# l'installation (passwd le change). Aucun profil n'est dans sudo : ce compte reste le seul à administrer.
+set -eu
+admin=${1:?"compte de l'installation manquant"}
+hash=$(getent shadow "$admin" | cut -d: -f2)
+[ -n "$hash" ]
+groupadd -f gulos-profils
+for p in den frenzy hunter; do
+  case $p in den) nom="Den" ;; frenzy) nom="Frenzy" ;; hunter) nom="Hunter" ;; esac
+  id "$p" > /dev/null 2>&1 || useradd -m -U -s /bin/bash -c "$nom" \
+    -G gulos-profils,cdrom,audio,dip,video,plugdev,netdev,lpadmin,scanner,bluetooth "$p"
+  usermod -p "$hash" "$p"
+  chmod 0700 "/home/$p"
+done
+chmod 0700 "/home/$admin"

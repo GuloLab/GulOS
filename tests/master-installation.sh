@@ -6,7 +6,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 iso=$(readlink -f "${1:?usage : tests/master-installation.sh <iso master>}")
 v=master-inst d=${GULOS_WORK:-/srv/gulos-work}/vm-master-inst
-bash tests/vm.sh install "$v" "$iso"
+# Entrée par défaut : Kit, sous Xfce ; les positions de l'installateur suivent ce bureau, pas celui de Master installé.
+VM_BUREAU=xfce bash tests/vm.sh install "$v" "$iso"
 bash tests/vm.sh fin "$v" || { bash tests/vm.sh stop "$v"; echo "ROUGE : installateur non terminé (écran : $d/s.png)"; exit 1; }
 bash tests/vm.sh stop "$v"; sleep 3
 bash tests/vm.sh start "$v"

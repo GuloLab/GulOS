@@ -1,0 +1,16 @@
+// Master installé : un profil ne touche pas aux volumes ouverts par un autre, et n'ouvre les disques internes qu'avec
+// le mot de passe de l'administrateur, à chaque fois. Aucun verrou automatique : les clés USB se montent comme ailleurs.
+polkit.addRule(function (action, subject) {
+  if (!subject.isInGroup("gulos-profils") || action.id.indexOf("org.freedesktop.udisks2.") !== 0) {
+    return polkit.Result.NOT_HANDLED;
+  }
+  var a = action.id.substr("org.freedesktop.udisks2.".length);
+  if (["filesystem-mount-other-user", "filesystem-unmount-others", "filesystem-take-ownership", "encrypted-lock-others",
+       "loop-modify-others", "loop-delete-others", "cancel-job-other-user"].indexOf(a) >= 0) {
+    return polkit.Result.NO;
+  }
+  if (/-system$/.test(a)) {
+    return polkit.Result.AUTH_ADMIN;
+  }
+  return polkit.Result.NOT_HANDLED;
+});
