@@ -76,11 +76,14 @@ Wants=essai.service
 
 mon() { echo "$1" | socat - "unix-connect:$d/mon" > /dev/null 2>&1; }
 j=$d/serial.log np=0 na=0; echo '0 hors-ligne' > "$d/phases"
+lignes() { # le journal série, lignes complètes seulement : une ligne lue à moitié (« GHOST-PHASE t ») faussait la phase
+  local c; c=$(tr -d '\r' < "$j" 2> /dev/null; echo .); c=${c%.}
+  if [[ $c != *$'\n' ]]; then if [[ $c == *$'\n'* ]]; then c=${c%$'\n'*}$'\n'; else c=''; fi; fi; printf %s "$c"; }
 for ((t = SECONDS; SECONDS - t < ${DUREE:-1500}; )); do
   sleep .2; pgrep -f "file=$d/disk.qcow2" > /dev/null || break
-  mapfile -t ph < <(tr -d '\r' < "$j" 2> /dev/null | sed -n 's/^GHOST-PHASE //p')
+  mapfile -t ph < <(lignes | sed -n 's/^GHOST-PHASE //p')
   for ((; np < ${#ph[@]}; np++)); do echo "$(date +%s.%N) ${ph[np]}" >> "$d/phases"; done
-  mapfile -t ac < <(tr -d '\r' < "$j" 2> /dev/null | grep -a '^GHOST-\(ROUTEUR\|LIEN\|VEILLE\|CABLE\)') # actions demandées par l'hôte
+  mapfile -t ac < <(lignes | grep -a '^GHOST-\(ROUTEUR\|LIEN\|VEILLE\|CABLE\)') # actions demandées par l'hôte
   for ((; na < ${#ac[@]}; na++)); do case ${ac[na]} in
     'GHOST-ROUTEUR '*) bash tests/ghost-routeur.sh commande "$d" "${ac[na]#* }" ;;
     'GHOST-LIEN '*) mon "set_link n1 ${ac[na]#* }" ;; # câble de la box
