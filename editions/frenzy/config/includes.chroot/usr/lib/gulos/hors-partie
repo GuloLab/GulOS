@@ -1,0 +1,13 @@
+#!/bin/sh
+# Retient la mise à jour automatique tant qu'une partie est en cours, puis la laisse partir (prompt 20, § 6).
+# Partie : jeu Steam (reaper), Wine ou Proton (wineserver), gamescope, ou programme lancé par gamemoderun.
+# ponytail: détection par noms de processus ; la session Salon (gamescope en continu) devra gérer ses mises à jour elle-même.
+en_partie() {
+	pgrep -x 'gamescope.*|reaper|wineserver' > /dev/null || grep -lqsa libgamemodeauto /proc/[0-9]*/environ
+}
+dit=
+while en_partie; do
+	[ -n "$dit" ] || { echo "Partie en cours : mise à jour automatique reportée à la fin de la partie."; dit=1; }
+	sleep 30
+done
+[ -z "$dit" ] || echo "Partie terminée : mise à jour automatique lancée."

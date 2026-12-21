@@ -53,6 +53,28 @@ même nom de scène. `gulo-bench compare debian windows` les lit.
 - gamescope et MangoHud 32 bits sont installés mais non essayés : ils demandent une vraie carte graphique et un vrai jeu.
 - NVIDIA : l'ISO n'a que le pilote libre (NVK). Le pilote de NVIDIA viendra avec `gulo-gpu`.
 
+## Noyau, Mesa, GameMode et mises à jour (2026-12-21)
+
+Essayés sur Frenzy installé, en VM (QEMU, Secure Boot, image calculée par le processeur) :
+
+| Réglage | Où | Constaté en VM |
+|---|---|---|
+| `preempt=full` (noyau Debian, `PREEMPT_DYNAMIC`) | live : crochet `0610-preempt.hook.binary` ; installé : `/etc/default/grub.d/90-gulos-frenzy.cfg` | `Dynamic Preempt: full` au démarrage |
+| NTSYNC chargé au démarrage | `/etc/modules-load.d/ntsync.conf` | `/dev/ntsync` en `crw-rw-rw-`, ouvert par un compte ordinaire |
+| Mesa des backports, 64 et 32 bits | `config/archives/gulo-mesa.pref` (`src:mesa:any`) | 26.1.6-1~bpo13+1 au lieu de 25.0.7 ; sans `:any`, les paquets i386 restent en 25.0.7 et APT refuse de mettre à jour |
+| GameMode | `gamemode`, bibliothèques 32 bits | aucun processus ni service au repos ; le démon démarre à la demande d'un jeu, puis reste en mémoire (1,3 Mo) |
+| Pas de mise à jour pendant une partie | `/usr/lib/gulos/hors-partie`, `ExecStartPre` de `apt-daily` et `apt-daily-upgrade` | voir plus bas |
+
+`preempt=full` est posé **avant** la référence, sur décision : il reste à le départager avec `gulo-bench` sur une vraie carte.
+Pour comparer, remplacer `preempt=full` par `preempt=lazy` (le défaut du noyau Debian, relevé sur Kit) dans la ligne du noyau, au
+démarrage (touche `e` dans GRUB).
+
+**Mises à jour et parties.** Le téléchargement et l'installation automatiques attendent la fin de la partie, puis
+partent d'eux-mêmes (essai plus bas). Une partie, c'est un jeu Steam (`reaper`), Wine ou Proton (`wineserver`),
+gamescope, ou un programme lancé par `gamemoderun`. Limites : une mise à jour déjà commencée n'est pas interrompue ; la
+session Salon, qui tourne dans gamescope, devra gérer ses mises à jour elle-même ; une mise à jour demandée à la main
+dans Discover n'attend pas.
+
 ## « Où sont tes jeux ? » et le matériel détecté
 
 L'accueil de `gulo setup` (`editions/frenzy/accueil.yaml`) pose la question, coche Heroic, Lutris ou RetroArch selon la réponse
@@ -90,5 +112,6 @@ Rien de ceci n'a pu être essayé en VM. Sur un PC avec une vraie carte graphiqu
 5. Lancer un jeu Steam, un jeu Epic et un jeu GOG. Chronométrer de la fin de l'installation au premier jeu lancé, sans
    terminal : le critère est 10 minutes hors téléchargement.
 6. Lancer `gulo-bench reference debian` (voir plus haut) pour la référence, et noter `lspci -nn | grep VGA`.
-7. Lancer une mise à jour pendant une partie : elle doit attendre. (`gulo-gpu` et ce blocage ne sont pas écrits : à ce jour,
-   rien ne l'empêche.)
+7. Pendant une partie Steam, lancer `sudo systemctl start --no-block apt-daily-upgrade` : `journalctl -u apt-daily-upgrade`
+   dit « Partie en cours », et la mise à jour part à la fermeture du jeu. Une mise à jour lancée dans Discover n'attend pas
+   encore, et `gulo-gpu` n'est pas écrit.

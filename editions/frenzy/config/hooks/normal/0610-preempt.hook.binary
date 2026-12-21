@@ -1,0 +1,5 @@
+#!/bin/sh
+# Frenzy en live : même ligne de noyau que le système installé (etc/default/grub.d/90-gulos-frenzy.cfg).
+set -e
+sed -i 's/boot=live /boot=live preempt=full /' boot/grub/grub.cfg
+grep -q 'boot=live preempt=full ' boot/grub/grub.cfg
