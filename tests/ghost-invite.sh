@@ -182,6 +182,15 @@ F
       python3 -c "$PT" 2> /dev/null; T "hôte, VPN : serveur VPN par le tunnel lui-même" refus $?
       h=$(nft -e -a insert rule inet filter mode ip daddr 192.168.88.1 udp dport 1194 accept | sed -n 's/.*# handle //p') # témoin : l'ancienne règle, sans oifname
       python3 -c "$PT" 2> /dev/null; T "témoin : règle sans interface, l'envoi par le tunnel passe" 0 $?; nft delete rule inet filter mode handle "$h"
+      # Adresse du tunnel sur la carte, vers le serveur (seule destination permise hors du tunnel) : refusée ; le témoin
+      # retire la règle et le paquet part. Contenu sans valeur pour OpenVPN : le serveur l'ignore.
+      PS='import socket, sys; s = socket.socket(2, 2); s.setsockopt(1, 25, sys.argv[2].encode()); s.bind((sys.argv[1], 0)); s.sendto(b"x", ("192.168.88.1", 1194))'
+      o=$(ip -4 -o addr show dev ghost-vpn | awk '{print $4; exit}'); o=${o%/*}
+      python3 -c "$PS" "$o" "$carte" 2> /dev/null; T "hôte, VPN : adresse du tunnel sur la carte" refus $? "$o"
+      h=$(nft -a list chain inet filter output | sed -n 's/.*autre interface.*# handle //p'); r=$(nft list chain inet filter output | grep -o 'ip saddr != 0\.0\.0\.0 fib.*')
+      nft delete rule inet filter output handle "$h"; python3 -c "$PS" "$o" "$carte" 2> /dev/null; T "témoin : règle retirée, ce paquet part" 0 $?
+      nft insert rule inet filter output position "$(nft -a list chain inet filter output | sed -n 's/.*jump mode # handle //p')" $r
+      T "règle d'adresse remise" 0 "$(nft list chain inet filter output | grep -c 'autre interface' | tr 01 10)"
       l=$(hote_tor); T "hôte, VPN : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"
       [[ $l == *'"IsTor":true'* ]] || { journalctl -u tor@default --no-pager -n 12 -o cat | sed 's/^/INFO diag tor-hôte /'; ss -4 -tnp state established | grep -c '"tor"' | sed 's/^/INFO diag tor-hôte connexions /'
         python3 -c "

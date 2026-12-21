@@ -10,6 +10,9 @@ plus bas. « Non trouvé » veut dire cherché sans résultat.
 > l'ordinateur garde des traces. Tant qu'aucun audit externe n'a eu lieu, toute personne dont la sécurité physique
 > dépend de l'anonymat doit utiliser Tails.
 
+Ghost se construit depuis le dépôt (`./build.sh ghost`), mais **ne se publie pas tant qu'il n'a pas de mainteneur
+nommé** : une ISO construite n'est pas une version publiée.
+
 ## Modèle de menace
 
 **À protéger**, dans l'ordre : l'adresse IP réelle ; le lien entre deux identités ; le contenu du disque, machine
