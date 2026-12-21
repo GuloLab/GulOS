@@ -35,7 +35,10 @@ phase() { echo "GHOST-PHASE $1 $(date +%s)"; [[ $1 == pont || $1 == tor || $1 ==
 passer() { phase "vers-$1"; gg reseau "$@" > $E/o 2>&1; local c=$?; phase "$1"; T "passage au mode $*" 0 $c "$(cat $E/o)"; return $c; }
 connecte() { local i r; for i in $(seq 60); do r=$(gulo-ghost reseau); [[ $r == *", connecté" ]] && break; sleep 2; done; T "hôte : $1" 0 "$(dit ', connecté' "$r")" "$r"; }
 hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip; }
-web() { local r; r=$(va "poste-$1" "${3:-$WEB}" "${4:-130}"); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; }
+web() { local r; r=$(va "poste-$1" "${3:-$WEB}" "${4:-130}"); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; [[ $r == *'"IsTor":true'* ]] || diag "$1"; }
+diag() { # identité : après un échec, ce que voient l'hôte et sa passerelle
+  echo "INFO diag connexions de passt : $(ss -4 -tnpa | grep passt | awk '{print $1, $4, $5}' | xargs)"; ip rule | sed 's/^/INFO diag règle /'
+  va "passerelle-$1" 'tail -n 8 /run/tor/log' 30 | sed 's/^/INFO diag tor /'; }
 sans_web() { local r; r=$(va "poste-$1" 'curl -s -m 15 https://check.torproject.org/api/ip > /dev/null 2>&1; echo code=$?' 30 | sed -n 's/^code=//p'); T "$2" refus "${r:-aucun}"; }
 essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP direct" refus $?
   [[ $1 == tor || $1 == vpn ]] && return # en Tor direct ou par VPN, la passerelle peut joindre tout relais : c'est la capture qui juge
