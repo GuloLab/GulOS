@@ -1,2 +1,30 @@
-# Charge la couche 4 du bloqueur d'écriture (BPF LSM)
+# Arsenal installé d'office, depuis Debian 13 (docs/prompts/11-hunter-logiciels.md, § 1). Une ligne par domaine.
+# Aucun de ces paquets ne démarre de service seul : crochet 0570-arsenal.
+# Acquisition : images E01, AFF et brutes, double empreinte, secteurs illisibles, identité, HPA et DCO des disques
+guymager ewf-tools dc3dd dcfldd gddrescue ddrescueview hashdeep xmount afflib-tools blktrace hdparm nvme-cli sg3-utils lshw dmidecode ssdeep
+# Disques et fichiers : systèmes de fichiers, registre, fichiers effacés, volumes chiffrés, chronologie
+sleuthkit testdisk plaso yara regripper reglookup chntpw scalpel foremost magicrescue recoverjpeg rifiuti2 ext4magic extundelete dislocker sqlitebrowser okteta pst-utils undbx apfsprogs mdadm lvm2 xfsprogs f2fs-tools
+# Formats Windows, macOS et machines virtuelles (bibliothèques libyal)
+libvshadow-utils libbde-utils libfsntfs-utils libfsapfs-utils libfvde-utils libluksde-utils libesedb-utils libevtx-utils libevt-utils libregf-utils liblnk-utils libmsiecf-utils libvhdi-utils libvmdk-utils libqcow-utils libfsxfs-utils libfsext-utils libfshfs-utils libscca-utils
+# Mémoire et incidents : clés en mémoire, contrôle d'un système suspect
+aeskeyfind rsakeyfind lynis unhide clamav rkhunter chkrootkit
+# Mobile : Android et iPhone
+adb fastboot libimobiledevice-utils libplist-utils ifuse ideviceinstaller apktool androguard heimdall-flash
+# Logiciels malveillants : débogage, désassemblage, et VM sans réseau pour les exécuter
+gdb edb-debugger binwalk upx-ucl strace ltrace readpe python3-pefile python3-capstone wabt checksec nasm patchelf virt-manager qemu-system-x86 libvirt-daemon-system
+# Réseau : capture et analyse
+wireshark tshark tcpdump tcpflow ngrep suricata ettercap-graphical dsniff netsniff-ng python3-scapy mtr-tiny traceroute whois bind9-dnsutils ncat socat p0f ssldump tcpreplay proxychains4 torsocks hping3 fping sslsplit
+# Pentest réseau et Active Directory
+nmap ncrack masscan python3-impacket smbclient smbmap ldap-utils arp-scan netdiscover dnsrecon dnsenum fierce nbtscan onesixtyone snmp krb5-user freerdp3-x11 remmina ike-scan sshuttle rlwrap weevely samdump2 swaks
+# Pentest web
+sqlmap ffuf gobuster dirb dirsearch whatweb wfuzz wafw00f sublist3r sslscan testssl.sh cadaver jq httpie postgresql-client default-mysql-client redis-tools
+# Mots de passe, calcul OpenCL sur processeur et sur carte graphique libre
+hashcat john hydra medusa crunch cewl hashid ophcrack fcrackzip pdfcrack rarcrack bruteforce-luks bruteforce-salted-openssl pocl-opencl-icd mesa-opencl-icd
+# Sans-fil et radio
+aircrack-ng hcxtools hcxdumptool bettercap reaver pixiewps wifite cowpatty bully hostapd iw btscanner ubertooth gqrx-sdr rtl-sdr rtl-433 hackrf inspectrum multimon-ng mfoc mfcuk libnfc-bin
+# OSINT et médias : comptes, métadonnées, images, cartes, archives de pages
+sherlock recon-ng libimage-exiftool-perl exiv2 mat2 instaloader yt-dlp gallery-dl ffmpeg imagemagick zbar-tools tesseract-ocr tesseract-ocr-fra ocrmypdf steghide stegseek stegsnow outguess qgis josm gpsbabel httrack urlwatch graphviz geoip-bin mmdb-bin
+# Dossier et rapport : notes, captures, PDF, conteneurs chiffrés (gulo-case), conteneurs Kali, Parrot et BlackArch
+cherrytree zim gtkhash keepassxc flameshot asciinema obs-studio pandoc weasyprint pdfarranger xournalpp libreoffice-writer libreoffice-calc libreoffice-l10n-fr libreoffice-kf6 cryptsetup podman distrobox
+# Charge la couche 4 du bloqueur d'écriture (BPF LSM) : sans lui, gulos-bloqueur.service échoue
 bpftool

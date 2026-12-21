@@ -1,0 +1,341 @@
+#!/usr/bin/env bash
+# gulo-case : dossiers d'enquête de GulOS Hunter. Un conteneur LUKS2 par affaire, ouvert dans ~/Affaires/<nom> :
+#   preuves/  images acquises et leurs empreintes, immuables (chattr +i) dès qu'elles sont relevées
+#   travail/  exports/  à l'enquêteur
+#   journal/  journal.tsv en ajout seul (chattr +a) ; chaque ligne porte l'empreinte SHA-256 de la précédente
+set -uo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}} in fr*) fr=1 ;; *) fr= ;; esac
+t() { if [[ -n $fr ]]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+erreur() { t "gulo-case : $1" "gulo-case: $2" >&2; exit 1; }
+tty=; [[ -t 0 ]] && tty=1
+
+usage() {
+  t "gulo-case nouvelle <affaire> [--taille <Go>] [--pentest <périmètre>]   crée le dossier chiffré, puis l'ouvre
+gulo-case ouvrir <affaire>                 ouvre le dossier et contrôle l'horloge
+gulo-case fermer <affaire>
+gulo-case acquerir <affaire> <disque> [e01|brut]   image du disque, double empreinte, secteurs illisibles notés
+gulo-case lancer <affaire> <commande...>   lance un outil dans travail/ et l'inscrit au journal
+gulo-case note <affaire> <texte...>
+gulo-case verifier <affaire>               chaîne du journal et empreintes des preuves
+gulo-case rapport <affaire>                rapport HTML et PDF dans exports/
+gulo-case liste" \
+"gulo-case nouvelle <case> [--taille <GB>] [--pentest <scope>]   creates the encrypted case folder, then opens it
+gulo-case ouvrir <case>                    opens it and checks the clock
+gulo-case fermer <case>                    closes it
+gulo-case acquerir <case> <disk> [e01|brut]   disk image, two hashes, unreadable sectors recorded
+gulo-case lancer <case> <command...>       runs a tool in travail/ and records it in the log
+gulo-case note <case> <text...>
+gulo-case verifier <case>                  checks the log chain and evidence hashes
+gulo-case rapport <case>                   HTML and PDF report in exports/
+gulo-case liste                            lists cases"
+  exit 64
+}
+
+((EUID == 0)) || exec sudo -- "$0" "$@"
+u=${SUDO_USER:-root} maison=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+base=$maison/Affaires
+zero=0000000000000000000000000000000000000000000000000000000000000000
+
+# --- Dossier
+nommer() { # affaire
+  [[ ${1:-} =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || erreur "nom d'affaire invalide (lettres, chiffres, . _ -)." "invalid case name (letters, digits, . _ -)."
+  a=$1 c=$base/$1.luks m=$base/$1 mp=gulo-affaire-$u-$1 j=$base/$1/journal/journal.tsv
+}
+ouvert() { mountpoint -q "$m"; }
+exiger() { ouvert || erreur "l'affaire $a n'est pas ouverte : gulo-case ouvrir $a" "case $a is not open: gulo-case ouvrir $a"; }
+net() { tr '\t\n' '  ' <<< "$*" | sed 's/ *$//'; }
+version() { # paquet et version qui fournissent cette commande
+  local p f; f=$(readlink -f "$(command -v "$1" 2>/dev/null)" 2>/dev/null) || { echo "$1 ?"; return; }
+  p=$(dpkg -S "$f" 2>/dev/null | head -1 | cut -d: -f1)
+  if [[ -n $p ]]; then dpkg-query -W -f '${Package} ${Version}' "$p"; else echo "$f (hors paquet)"; fi
+}
+inscrire() { # action outil commande
+  local n p l
+  n=$(($(wc -l < "$j") + 1)) p=$zero
+  [[ ! -s $j ]] || p=$(tail -n 1 "$j" | tr -d '\n' | sha256sum | cut -c1-64)
+  l=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$n" "$(date --iso-8601=seconds)" "$u" "$(net "$1")" "$(net "$2")" "$(net "$3")" "$p")
+  printf '%s\n' "$l" >> "$j" || erreur "journal impossible à écrire." "cannot write the log."
+}
+confirmer() { # question : vrai si l'enquêteur répond oui ; sans terminal, non
+  local r; [[ -n $tty ]] || return 1
+  read -r -p "$1 [o/N] " r; [[ $r == [oOyY]* ]]
+}
+
+cadre() { # rappel du cadre légal, une fois par compte
+  local lu=$maison/.local/share/gulos/cadre-legal-lu
+  [[ ! -e $lu ]] || return 0
+  t "GulOS Hunter sert à examiner des données et des systèmes que tu as le droit d'examiner : mandat, réquisition,
+contrat ou autorisation écrite de leur propriétaire. Accéder sans droit à un système, intercepter des
+communications ou collecter des données personnelles sans base légale est puni par la loi." \
+"GulOS Hunter is for examining data and systems you are entitled to examine: warrant, legal request, contract or
+written permission from their owner. Accessing a system without right, intercepting communications or collecting
+personal data without legal basis is punishable by law."
+  if [[ -n $tty ]]; then confirmer "$(t "Compris ?" "Understood?")" || exit 1; fi
+  runuser -u "$u" -- mkdir -p "${lu%/*}" && runuser -u "$u" -- touch "$lu"
+}
+
+horloge() { # l'heure date chaque preuve : on la relève, et l'enquêteur la confirme à chaque ouverture
+  local tz ntp rtc local_rtc ecart=? ok=non
+  tz=$(timedatectl show -p Timezone --value 2>/dev/null) ntp=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)
+  local_rtc=$(timedatectl show -p LocalRTC --value 2>/dev/null)
+  rtc=$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null) && ecart=$(($(date +%s) - rtc))
+  t "Heure : $(date '+%F %T %Z') ; fuseau : ${tz:-?} ; synchronisée par le réseau : ${ntp:-?} ; écart avec l'horloge matérielle : ${ecart} s" \
+    "Time: $(date '+%F %T %Z'); time zone: ${tz:-?}; network synchronised: ${ntp:-?}; offset from hardware clock: ${ecart} s"
+  confirmer "$(t "Cette heure est-elle juste, comparée à une horloge de référence ?" "Is this time right, compared with a reference clock?")" && ok=oui
+  [[ $ok == oui ]] || t "Heure non confirmée : le journal le dira." "Time not confirmed: the log will say so."
+  inscrire "contrôle de l'horloge" "systemd $(systemctl --version | sed -n '1s/^systemd \([0-9]*\).*/\1/p')" \
+    "date=$(date --iso-8601=seconds) fuseau=${tz:-?} ntp=${ntp:-?} rtc_locale=${local_rtc:-?} ecart_rtc=${ecart}s confirmee=$ok"
+}
+
+phrase() { # [confirmer] : lue au terminal sans écho, ou sur l'entrée standard (une ligne) ; jamais écrite ailleurs
+  local p2
+  if [[ -n $tty ]]; then
+    read -rs -p "$(t "Phrase secrète de l'affaire $a : " "Passphrase for case $a: ")" p; echo >&2
+    if [[ -n ${1:-} ]]; then
+      read -rs -p "$(t "Encore une fois : " "Once more: ")" p2; echo >&2
+      [[ $p == "$p2" ]] || erreur "les deux phrases diffèrent." "the two passphrases differ."
+    fi
+  else IFS= read -r p; fi
+  [[ -n $p ]] || erreur "phrase vide." "empty passphrase."
+}
+ouvrir_luks() { printf %s "$p" | cryptsetup open --type luks2 --key-file=- "$c" "$mp" || erreur "phrase refusée." "passphrase refused."; }
+
+monter() {
+  [[ -e /dev/mapper/$mp ]] || { phrase; ouvrir_luks; }
+  install -d -o "$u" -m 700 "$m"
+  mount -o nodev,nosuid "/dev/mapper/$mp" "$m" || erreur "montage impossible." "cannot mount."
+}
+
+nouvelle() {
+  local taille= perimetre= type=forensic libre
+  nommer "${1:-}"; shift
+  while (($#)); do
+    case $1 in
+      --taille) taille=${2:-}; shift 2 ;;
+      --pentest) type=pentest perimetre=${2:-}; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [[ $type != pentest || -n $(net "$perimetre") ]] ||
+    erreur "un dossier de pentest exige son périmètre autorisé : --pentest \"10.0.0.0/24, exemple.fr (contrat n° …)\"" \
+      "a pentest case needs its authorised scope: --pentest \"10.0.0.0/24, example.org (contract no. …)\""
+  [[ ! -e $c ]] || erreur "l'affaire $a existe déjà." "case $a already exists."
+  cadre
+  install -d -o "$u" -m 700 "$base"
+  libre=$(($(df --output=avail -B1G "$base" | tail -n 1) - 5))
+  taille=${taille:-$libre}
+  [[ $taille =~ ^[0-9]+$ ]] && ((taille >= 1)) || erreur "pas assez de place, ou taille invalide." "not enough space, or invalid size."
+  # Fichier creux : il ne prend sur le disque que ce qui y est écrit.
+  truncate -s "${taille}G" "$c" && chown "$u" "$c" && chmod 600 "$c" || exit 1
+  t "Sans sa phrase secrète, le dossier est perdu : personne ne peut la retrouver." \
+    "Without its passphrase the folder is lost: nobody can recover it."
+  phrase confirmer
+  printf %s "$p" | cryptsetup luksFormat --type luks2 -q --key-file=- "$c" || { rm -f "$c"; erreur "chiffrement refusé." "encryption failed."; }
+  ouvrir_luks
+  mkfs.ext4 -q -L "${a:0:16}" "/dev/mapper/$mp" || exit 1
+  monter
+  install -d -m 755 "$m/preuves" "$m/journal"; install -d -o "$u" -m 755 "$m/travail" "$m/exports"
+  : > "$j"; chattr +a "$j" || erreur "journal en ajout seul impossible." "cannot make the log append-only."
+  inscrire "création" "gulo-case, $(version cryptsetup)" "type=$type perimetre=${perimetre:--} taille=${taille}G enqueteur=$u"
+  horloge
+  t "Affaire $a ouverte dans $m" "Case $a open in $m"
+}
+
+ouvrir() {
+  nommer "${1:-}"; [[ -e $c ]] || erreur "affaire inconnue : $a" "unknown case: $a"
+  cadre
+  ouvert || monter
+  inscrire "ouverture" "gulo-case" "$c"
+  horloge
+  t "Affaire $a ouverte dans $m" "Case $a open in $m"
+}
+
+fermer() {
+  nommer "${1:-}"; exiger
+  inscrire "fermeture" "gulo-case" "$c"
+  sync; umount "$m" && cryptsetup close "$mp" && rmdir "$m" && t "Affaire $a fermée." "Case $a closed."
+}
+
+note() { nommer "${1:-}"; exiger; shift; [[ $# -gt 0 ]] || usage; inscrire "note" "-" "$*"; }
+
+lancer() {
+  local r
+  nommer "${1:-}"; exiger; shift; [[ $# -gt 0 ]] || usage
+  inscrire "lancement" "$(version "$1")" "$(printf '%q ' "$@")"
+  (cd "$m/travail" && runuser -u "$u" -- "$@"); r=$?
+  inscrire "fin, code $r" "$(version "$1")" "$1"
+  return $r
+}
+
+acquerir() { # affaire disque [e01|brut]
+  local d=${2:-} f=${3:-e01} id n o ro taille libre h1 h2 hs lu cmd r hpa dco hn= hm= he=
+  nommer "${1:-}"; exiger
+  [[ -b $d && $f =~ ^(e01|brut)$ ]] || usage
+  n=$(find "$m/preuves" -name '*.empreintes' | wc -l); id=$(printf 'P%03d' $((n + 1))); o=$m/preuves/$id
+  ro=$(blockdev --getro "$d"); taille=$(blockdev --getsize64 "$d")
+  if [[ $ro != 1 ]]; then
+    t "ATTENTION : $d est INSCRIPTIBLE. Une preuve s'acquiert sur un disque protégé (gulo-blocker etat)." \
+      "WARNING: $d is WRITABLE. Evidence is acquired from a protected disk (gulo-blocker etat)."
+    confirmer "$(t "Acquérir quand même ?" "Acquire anyway?")" || exit 1
+  fi
+  libre=$(df --output=avail -B1 "$m" | tail -n 1)
+  ((taille < libre)) || [[ $f == e01 ]] || erreur "pas assez de place dans le dossier pour une image brute." "not enough space in the case folder for a raw image."
+  # Identité, zones cachées (HPA, DCO) : lues seulement, le bloqueur refuse toute commande qui les changerait.
+  {
+    echo "== udev"; udevadm info -q property -n "$d"
+    echo "== taille"; echo "octets=$taille secteur_logique=$(blockdev --getss "$d") secteur_physique=$(blockdev --getpbsz "$d") lecture_seule=$ro"
+    echo "== hdparm -I"; hdparm -I "$d" 2>&1
+    echo "== hdparm -N (HPA)"; hdparm -N "$d" 2>&1
+    echo "== hdparm --dco-identify (DCO)"; hdparm --dco-identify "$d" 2>&1
+    [[ $(basename "$(readlink -f "$d")") != nvme* ]] || { echo "== nvme id-ctrl"; nvme id-ctrl "$d" 2>&1; }
+  } > "$o.identite"
+  hpa=$(sed -n 's/.*max sectors *= *\([0-9]*\)\/\([0-9]*\), HPA is \(enabled\|disabled\).*/\1 \2 \3/p' "$o.identite")
+  dco=$(sed -n 's/^ *Real max sectors: *\([0-9]*\).*/\1/p' "$o.identite")
+  read -r hn hm he <<< "$hpa"
+  if [[ ${he:-} == enabled ]]; then
+    t "HPA présente : $((hm - hn)) secteurs cachés, hors de l'image. Les rendre visibles écrirait sur le disque." \
+      "HPA present: $((hm - hn)) hidden sectors, outside the image. Exposing them would write to the disk."
+  fi
+  if [[ -n $dco && -n ${hm:-} && $dco != "$hm" ]]; then
+    t "DCO présente : le disque compte $dco secteurs, il en annonce $hm." "DCO present: the disk has $dco sectors, it reports $hm."
+  fi
+  inscrire "identification $id" "$(version hdparm)" "$d ; HPA=${he:-sans objet} ${hn:-} ${hm:-} ; DCO=${dco:-sans objet} ; lecture_seule=$ro"
+  if [[ $f == brut ]]; then
+    # Secteur illisible : remplacé par des zéros et noté dans le journal de dc3dd, l'acquisition continue.
+    cmd=(dc3dd if="$d" of="$o.dd" hash=sha256 hash=sha1 log="$o.acquisition.log")
+  else
+    cmd=(ewfacquire -u -t "$o" -C "$a" -E "$id" -e "$u" -D "$(udevadm info -q property -n "$d" | sed -n 's/^ID_SERIAL=//p')"
+      -f encase6 -c deflate:fast -d sha1 -d sha256 -r 2 -w -l "$o.acquisition.log" "$d")
+  fi
+  inscrire "acquisition $id, début" "$(version "${cmd[0]}")" "$(printf '%q ' "${cmd[@]}")"
+  "${cmd[@]}"; r=$?
+  inscrire "acquisition $id, fin, code $r" "$(version "${cmd[0]}")" "${cmd[0]}"
+  ((r == 0)) || erreur "acquisition échouée (code $r) : voir $o.acquisition.log" "acquisition failed (code $r): see $o.acquisition.log"
+  # Empreintes de l'image, puis du disque relu par un autre programme (sha256sum) : elles doivent être égales.
+  if [[ $f == brut ]]; then
+    h1=$(sha256sum "$o.dd" | cut -c1-64) h2=$(sha1sum "$o.dd" | cut -c1-40)
+  else
+    ewfverify -q -d sha256 "$o.E01" > "$o.verification.log" 2>&1 || erreur "ewfverify : image incohérente, voir $o.verification.log" "ewfverify: inconsistent image, see $o.verification.log"
+    h1=$(sed -n 's/^SHA256 hash calculated over data:[[:space:]]*//p' "$o.verification.log")
+    h2=$(sed -n 's/^SHA1 hash calculated over data:[[:space:]]*//p' "$o.verification.log")
+  fi
+  # Secteurs illisibles, comptés par l'outil d'acquisition lui-même : dc3dd, ou le bilan de ewfacquire.
+  if [[ $f == brut ]]; then lu=$(sed -n 's/^ *\([0-9][0-9]*\) bad sectors replaced by zeros.*/\1/p' "$o.acquisition.log" | head -n 1)
+  else # « Errors reading device: … at sector(s): 4096 - 4224 number: 128 » : ewfacquire remet à zéro le bloc entier (64 Kio)
+    lu=$(awk '/Errors reading device/ {e = 1} e && /at sector/ {for (i = 1; i < NF; i++) if ($i == "number:") s += $(i + 1)} END {print s + 0}' "$o.acquisition.log")
+  fi
+  lu=${lu:-0}
+  if [[ $f == e01 ]] && ((lu > 0)); then
+    t "Lecture impossible : $lu secteurs remis à zéro dans l'E01, par blocs de 64 Kio entiers. L'image brute (dc3dd) ne remet à zéro que les secteurs illisibles." \
+      "Read errors: $lu sectors zeroed in the E01, in whole 64 KiB chunks. A raw image (dc3dd) zeroes only the unreadable sectors."
+  fi
+  hs=$(sha256sum "$d" 2>/dev/null | cut -c1-64)
+  {
+    echo "affaire=$a"; echo "preuve=$id"; echo "source=$d"; echo "format=$f"; echo "octets=$taille"
+    echo "sha256_image=$h1"; echo "sha1_image=$h2"; echo "sha256_source_relue=${hs:-illisible}"
+    echo "secteurs_illisibles=$lu"; echo "date=$(date --iso-8601=seconds)"
+  } > "$o.empreintes"
+  if [[ -n $hs && $hs == "$h1" ]]; then r=identiques
+  elif [[ -z $hs ]]; then r="disque illisible en partie : seule l'empreinte de l'image vaut"
+  else r=DIFFÉRENTES; fi
+  inscrire "vérification $id" "$(version sha256sum)" "sha256 image=$h1 ; sha256 source relue=${hs:-illisible} ; $r"
+  chmod 0444 "$o".*; chattr +i "$o".*
+  t "Preuve $id : SHA-256 $h1, SHA-1 $h2 ; source relue : $r." "Evidence $id: SHA-256 $h1, SHA-1 $h2; source re-read: $r."
+  [[ $r != DIFFÉRENTES ]]
+}
+
+chaine() { # vrai si chaque ligne porte l'empreinte de la précédente ; affiche la tête
+  local p=$zero n=0 l
+  while IFS= read -r l; do
+    n=$((n + 1))
+    [[ ${l##*$'\t'} == "$p" ]] || { t "Chaîne ROMPUE à la ligne $n." "Chain BROKEN at line $n."; return 1; }
+    p=$(printf '%s' "$l" | sha256sum | cut -c1-64)
+  done < "$j"
+  tete=$p lignes=$n
+}
+
+verifier() {
+  local ok=0 e h
+  nommer "${1:-}"; exiger
+  if chaine; then t "Journal : $lignes lignes, chaîne intacte. Empreinte de tête, à noter hors du dossier : $tete" \
+    "Log: $lignes lines, chain intact. Head hash, to keep outside the folder: $tete"; else ok=1; fi
+  for e in "$m"/preuves/*.empreintes; do
+    [[ -e $e ]] || continue
+    . <(grep -E '^(preuve|format|sha256_image)=' "$e")
+    if [[ $format == brut ]]; then h=$(sha256sum "${e%.empreintes}.dd" | cut -c1-64)
+    else h=$(ewfverify -q -d sha256 "${e%.empreintes}.E01" 2>&1 | sed -n 's/^SHA256 hash calculated over data:[[:space:]]*//p'); fi
+    if [[ $h == "$sha256_image" ]]; then t "Preuve $preuve : empreinte identique." "Evidence $preuve: hash matches."
+    else t "Preuve $preuve : empreinte DIFFÉRENTE." "Evidence $preuve: hash DIFFERS."; ok=1; fi
+  done
+  inscrire "vérification du dossier" "gulo-case" "code $ok"
+  return $ok
+}
+
+html() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+rapport() {
+  local r e etat
+  nommer "${1:-}"; exiger
+  etat=$(chaine && echo "intacte, $lignes lignes, empreinte de tête $tete") || etat="ROMPUE"
+  r=$m/exports/rapport-$a-$(date +%Y%m%d-%H%M%S)
+  {
+    cat <<H
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Affaire $a</title><style>
+body{font-family:Inter,"Noto Sans",sans-serif;font-size:10pt;color:#111;margin:2em}
+h1{border-bottom:3px solid #00a3b8;padding-bottom:.2em}h2{color:#0e3b75;margin-top:1.5em}
+table{border-collapse:collapse;width:100%;margin:.5em 0}td,th{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}
+th{background:#eef6f8}code,.h{font-family:"Noto Sans Mono",monospace;font-size:8pt;word-break:break-all}
+.n{color:#666;font-size:9pt}
+</style></head><body>
+<h1>Rapport d'enquête : affaire $(html <<< "$a")</h1>
+<p>Produit le $(date '+%F à %T %Z') par $(html <<< "$u") avec gulo-case, sur $(html < /etc/hostname) ($(. /etc/os-release; html <<< "$PRETTY_NAME")).</p>
+<h2>Preuves</h2><table><tr><th>Preuve</th><th>Source</th><th>Format</th><th>Octets</th><th>Empreintes de l'image</th><th>Source relue</th><th>Secteurs illisibles</th></tr>
+H
+    for e in "$m"/preuves/*.empreintes; do
+      [[ -e $e ]] || continue
+      (. <(grep -E '^[a-z0-9_]+=' "$e")
+       printf '<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="h">SHA-256 %s<br>SHA-1 %s</td><td class="h">%s</td><td>%s</td></tr>\n' \
+         "$preuve" "$(html <<< "$source")" "$format" "$octets" "$sha256_image" "$sha1_image" "$sha256_source_relue" "$secteurs_illisibles")
+    done
+    echo "</table><h2>Chaîne de possession</h2><p>Journal chaîné par empreintes SHA-256 : $(html <<< "$etat").</p>"
+    echo "<table><tr><th>N°</th><th>Date</th><th>Qui</th><th>Quoi</th><th>Outil et version</th><th>Commande exacte</th></tr>"
+    while IFS=$'\t' read -r n d q x o cmd _; do
+      printf '<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><code>%s</code></td></tr>\n' \
+        "$n" "$d" "$(html <<< "$q")" "$(html <<< "$x")" "$(html <<< "$o")" "$(html <<< "$cmd")"
+    done < "$j"
+    cat <<H
+</table><h2>Limites</h2><p class="n">Système installé : tout disque autre que celui de GulOS est en lecture seule dès sa détection.
+Pour examiner l'ordinateur lui-même, démarrer sur la clé Hunter live. Aucune protection logicielle ne remplace un bloqueur
+matériel, ni n'empêche un SSD de réorganiser ses cellules. Une zone cachée (HPA, DCO) signalée ci-dessus n'est pas dans l'image.</p>
+</body></html>
+H
+  } > "$r.html"
+  if command -v weasyprint > /dev/null; then weasyprint -q "$r.html" "$r.pdf" || erreur "PDF impossible." "PDF failed."; fi
+  chown "$u" "$r".*
+  inscrire "rapport" "$(version weasyprint)" "$r.html $( [[ -e $r.pdf ]] && echo "$r.pdf")"
+  t "Rapport : $r.html $([[ -e $r.pdf ]] && echo "et $r.pdf")" "Report: $r.html $([[ -e $r.pdf ]] && echo "and $r.pdf")"
+}
+
+liste() {
+  local f
+  for f in "$base"/*.luks; do
+    [[ -e $f ]] || continue
+    f=${f##*/} f=${f%.luks}
+    if mountpoint -q "$base/$f"; then t "$f  ouverte" "$f  open"; else t "$f  fermée" "$f  closed"; fi
+  done
+}
+
+cmd=${1:-}; shift || true
+case $cmd in
+  nouvelle) nouvelle "$@" ;;
+  ouvrir) ouvrir "$@" ;;
+  fermer) fermer "$@" ;;
+  acquerir) acquerir "$@" ;;
+  lancer) lancer "$@" ;;
+  note) note "$@" ;;
+  verifier) verifier "$@" ;;
+  rapport) rapport "$@" ;;
+  liste) liste ;;
+  *) usage ;;
+esac

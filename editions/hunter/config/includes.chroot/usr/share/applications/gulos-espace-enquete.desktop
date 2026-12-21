@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hunter: Investigation
+Name[fr]=Hunter : Enquête
+Comment=Separate network, no evidence
+Comment[fr]=réseau à part, sans les preuves
+Icon=system-search
+Exec=gulo-espace enquete
+Terminal=false
+Categories=System;Security;

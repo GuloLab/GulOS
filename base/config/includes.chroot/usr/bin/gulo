@@ -213,6 +213,8 @@ case ${1:-} in
   setup) shift
     [[ -x /usr/lib/gulos/setup ]] || erreur "cette édition n'a pas de bureau." "this edition has no desktop."
     exec /usr/lib/gulos/setup "$@" ;;
+  arsenal) shift; [[ -x /usr/bin/gulo-arsenal ]] || erreur "cette édition n'a pas d'arsenal." "this edition has no arsenal."
+    exec /usr/bin/gulo-arsenal "$@" ;;
   update) shift; maj "$@" ;;
   list) racine; exiger; liste | while IFS=, read -r n type date desc; do
     printf '%5s  %s  %s\n' "$n" "$date" "$(nom "$type" "$desc")"; done ;;

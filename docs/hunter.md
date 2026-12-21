@@ -47,6 +47,12 @@ partitions est lue) ; matériel branché avant le démarrage de Hunter et touch�
   en mémoire.
 - Installation depuis le live : le disque à installer s'ouvre en retapant son numéro de série.
 - Secours : `gulos.blocker=0` dans la ligne du noyau désactive tout, et `gulo-blocker etat` le dit.
+- Couche 5, `org.gulos.bloqueur` : applet de la barre de Plasma, toujours visible (bouclier vert, rouge dès qu'un disque
+  est inscriptible ou que le bloqueur est coupé). Elle lit `gulo-blocker liste`, donc `/sys/block/*/ro`, toutes les
+  2 s, et affiche chaque disque en texte et en couleur. « Déverrouiller… » demande de retaper la série ; le bouton
+  reste grisé tant qu'elle diffère, puis polkit demande le mot de passe à chaque fois (`org.gulos.bloqueur`, sans
+  mémoire). `gulo-blocker` inscrit au journal qui a ouvert ou refermé quel disque, par `sudo` comme par `pkexec`.
+  Couleurs du thème de Plasma : elles suivent le clair et le sombre.
 
 ## Test bloquant
 
@@ -89,6 +95,125 @@ sur des copies ; installation depuis le live, série retapée.
 - Un administrateur peut retirer le bloqueur : il protège de l'erreur, pas de l'intention.
 - Sans numéro de série, un clone du disque de GulOS n'est pas distingué de l'original.
 
+### Couche 5 : icône et fenêtre de déverrouillage
+
+`tests/bloqueur-icone.sh <disque.qcow2>` démarre un Hunter installé, ouvre la session, branche un disque témoin USB à
+chaud, puis passe par l'icône comme un enquêteur : clics, série tapée au clavier, mot de passe. L'état est relu en
+root dans la VM, et la couleur de l'icône sur l'écran (étapes en images dans le dossier de la VM).
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
+|---|---|
+| Icône visible et verte à l'ouverture de session (compte existant, applet ajoutée seule) | conforme |
+| Témoin branché : protégé ; série fausse : reste protégé, bouton grisé | conforme |
+| Bonne série et mot de passe : inscriptible, icône rouge, journal « déverrouillé : sda, série TEMOIN01, par test » | conforme |
+| Débranché puis rebranché : protégé, icône verte ; déverrouillé puis redémarré : protégé | conforme |
+| Empreinte du témoin | inchangée |
+| `tests/bloqueur.sh` rejoué sur la même couche (initramfs régénéré) | 423 essais conformes sur 423 |
+
+## Dossier d'affaire : `gulo-case`
+
+`gulo-case nouvelle <affaire> [--taille Go] [--pentest <périmètre>]` crée `~/Affaires/<affaire>.luks` (LUKS2, fichier
+creux) et l'ouvre sur `~/Affaires/<affaire>` : `preuves/`, `travail/`, `notes/`, `exports/`, `journal/`. Puis
+`ouvrir`, `fermer`, `acquerir <affaire> <disque> [e01|brut]`, `lancer <affaire> <outil...>`, `note`, `verifier`,
+`rapport`, `liste`. Rappel du cadre légal à la première affaire ; horloge relevée (écart avec l'horloge matérielle) à
+chaque ouverture.
+
+- **Journal** `journal/journal.tsv` : une ligne par action (date, compte, outil et version, commande), chaînée par
+  l'empreinte SHA-256 de la ligne précédente ; `chattr +a` : en ajout seul, même pour root. `verifier` refait la
+  chaîne et l'empreinte de chaque preuve.
+- **Acquisition** : identité du disque, HPA et DCO (`hdparm`), lecture seule vérifiée ; image brute par `dc3dd`
+  (SHA-256 et SHA-1) ou E01 par `ewfacquire` (vérifiée par `ewfverify`) ; disque relu par `sha256sum` ; preuve en
+  `0444` et `chattr +i`. Un secteur illisible n'arrête pas l'acquisition : il est remis à zéro et compté
+  (`secteurs_illisibles=`). `dc3dd` ne remet à zéro que le secteur ; `ewfacquire` remet à zéro le bloc de 64 Kio qui
+  le contient (128 secteurs pour un seul illisible, `-g` n'y change rien) : sur un disque abîmé, préférer `brut`.
+- **Rapport** : `exports/rapport-<affaire>-<date>.html`, puis PDF par `weasyprint` : preuves, empreintes, chaîne de
+  possession (le journal).
+- AFF4 n'est pas dans Debian : E01 et brut seulement.
+
+`editions/hunter/tests/case.sh <disque.qcow2>` démarre un Hunter installé avec deux témoins SATA de 64 Mo de données
+aléatoires, dont l'un a un secteur illisible à chaque lecture (QEMU `blkdebug`). L'empreinte attendue est calculée par
+l'hôte ; les écritures reçues sont comptées par QEMU.
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
+|---|---|
+| Dossier chiffré créé, ouvert, horloge relevée ; refermé ; phrase fausse refusée | conforme |
+| Images brute et E01 du témoin sain : empreinte de l'hôte ; disque relu identique ; HPA et DCO relevés | conforme |
+| Témoin abîmé, brut : image complète, secteur noté, remis à zéro, le reste identique | conforme |
+| Témoin abîmé, E01 : acquisition menée au bout, secteurs notés | conforme |
+| `lancer` : outil, version et commande au journal ; `verifier` : chaîne et 4 preuves intactes | conforme |
+| Preuve immuable et journal en ajout seul, même pour root ; retouche du journal détectée | conforme |
+| Rapport HTML et PDF | conforme |
+| Témoins : écritures reçues (QEMU) ; empreintes | 0 ; inchangées |
+
+## Arsenal
+
+237 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
+`editions/hunter/config/package-lists/hunter.list.chroot`. Aucun ne démarre seul : le crochet `0570-arsenal` désactive
+les services, sockets et minuteries que ces paquets activent (suricata, mises à jour de ClamAV, libvirt, podman,
+surveillance mdadm et LVM, chkrootkit, lynis…) ; chacun se lance à la demande. `gulo-arsenal doctor [outil...]` passe
+13 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
+bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl) sans carte graphique.
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche + arsenal installé par apt | Résultat |
+|---|---|
+| `gulo-arsenal doctor`, compte test | 13 sur 13 |
+| Unités activées en plus après le crochet | `machines.target`, `system-xfs_scrub.slice` (ni service ni minuterie) |
+| Services en marche et ports en écoute en plus, au redémarrage | aucun |
+| Disque occupé ; mémoire au repos sans session | +4 071 Mo (3 405 → 7 476) ; ~700 Mo, inchangée |
+
+Taille de l'ISO (budget 5 Go) : à mesurer sur l'ISO finale. Retrait de dix outils un à un (`apt-get -s remove`) :
+nmap, wireshark, sleuthkit, hashcat, john, gdb, binwalk, yara et sqlmap n'emportent aucun autre outil de la liste ;
+aircrack-ng emporte wifite et bully, qui en dépendent.
+
+## Trois espaces : `gulo-espace`
+
+Même compte et même bureau ; chaque espace est une unité `systemd-run` (lancée par pkexec, `auth_admin_keep`) dont le
+réseau et la vue des fichiers sont imposés par le noyau, et que garde tout ce qui s'y lance, sudo compris :
+
+- **Labo** (vert) : `PrivateNetwork=yes`, réseau coupé ; lit les preuves.
+- **Attaque** (rouge) : `gulo-espace attaque <affaire>`, affaire de pentest seulement ; espace réseau `gulos-attaque`
+  dont la sortie (chaîne `inet filter gulos_attaque`) n'autorise que le DNS et les adresses du périmètre déclaré à la
+  création de l'affaire, le reste est compté puis refusé ; `~/Affaires` inaccessible.
+- **Enquête** (violet) : espace réseau `gulos-enquete`, sortie libre ; profil de navigateur propre à l'affaire
+  (`~/.local/share/gulos/enquete/<affaire>`, alias `navigateur`) ; `~/Affaires` inaccessible ; rappel sur les traces
+  visibles par la personne recherchée et sur les données personnelles.
+
+Sans commande, un terminal Konsole titré et coloré à l'espace (menu : « Hunter : Labo », « Hunter : Attaque », « Hunter : Enquête » ; depuis le menu, Attaque et Enquête prennent la seule affaire ouverte qui convient).
+`gulo-espace etat` dit ce qui est ouvert et le périmètre d'Attaque.
+
+`editions/hunter/tests/espaces.sh <disque.qcow2>` : l'hôte (10.0.2.2:3142) sert de cible autorisée, 192.0.2.1 de cible
+hors périmètre.
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche + arsenal | Résultat |
+|---|---|
+| Affaire de pentest : périmètre au journal ; sans périmètre, refusée | conforme |
+| Labo : lit les preuves ; hôte et extérieur injoignables | conforme |
+| Attaque : preuves illisibles ; périmètre joint ; hors périmètre bloqué, compté par la règle de refus | conforme |
+| Enquête : preuves illisibles ; réseau ouvert ; profil `test:700` | conforme |
+| Ports en écoute en plus ; terminal du Labo affiché, marqué | aucun ; conforme |
+
+Écart avec le prompt 11 (§ 2) : un compte système par espace y était recommandé. Ici, même compte, avec des espaces de
+noms : la session Wayland reste utilisable, et le confinement réseau et fichiers tient quand même pour tout ce qui est
+lancé dans l'espace, sudo compris. Le menu propre à chaque espace n'est pas fait : les outils se lancent depuis le
+terminal de l'espace.
+
+## ISO d'essai, preuve finale
+
+Construite depuis `chantier/hunter` après fusion de `main` (661c793), `GULOS_ESSAI=1` (SquashFS en zstd 3) :
+3 945 613 312 octets, sous le budget de 5 Go et sous 4 Gio (clé FAT32 possible). Avec xz, l'ISO publiée sera plus petite.
+
+| Passe du 2026-12-21 | Résultat |
+|---|---|
+| `tests/boot.sh`, BIOS, UEFI, UEFI + Secure Boot | démarrage complet, session, aucun service en échec ; ~1,3 Go de RAM au rapport |
+| Live, 4 Go, câble débranché : bloqueur | `actif`, témoin SATA protégé (`ro=1`), icône verte dans la barre |
+| Live : unités de l'arsenal activées ; ports en plus (hors avahi et cups) | aucune ; aucun |
+| Live : `gulo-arsenal doctor` | 13 sur 13 |
+| Live, hors ligne : affaire créée, témoin acquis (empreinte de l'hôte), chronologie (`fls`, `mactime`), rapport HTML et PDF, affaire refermée | conforme ; témoin inchangé |
+| Live : mémoire utilisée, session ouverte | 1 540 Mo sur 3 876 |
+| `tests/bloqueur.sh` sur l'ISO, arsenal complet | 423 essais conformes sur 423 (USB 129, SATA 156, NVMe 138) |
+
 ## Non fait
 
-Icône toujours visible et fenêtre de déverrouillage (couche 5), `gulo-case`, arsenal, trois espaces étanches.
+Déverrouillage par l'icône, espaces : essayés sur un Hunter installé (couche), pas en live. Installation de cette ISO
+non refaite (les essais installés reposent sur un Hunter installé plus une couche de la branche). `gulo-tools` : attend
+l'accord (prompt 11, première action). Menu par espace. `gulo arsenal geler`, retrait d'un domaine en un geste.
