@@ -1,0 +1,7 @@
+#!/bin/sh
+# Den : gulos.xcd dit à LibreOffice que sa version a déjà été ouverte, pour qu'il ne montre pas « Nouveautés » au premier
+# lancement. La version (« 26.8 ») vient du paquet installé.
+set -e
+v=$(dpkg-query -W -f '${Version}' libreoffice-core | sed 's/^[0-9]*://; s/^\([0-9]*\.[0-9]*\).*/\1/')
+sed -i "s/@VERSION@/$v/" /usr/lib/libreoffice/share/registry/gulos.xcd
+grep -q "<value>$v</value>" /usr/lib/libreoffice/share/registry/gulos.xcd

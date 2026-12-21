@@ -1,0 +1,2 @@
+// Den : Vorta sans lien commercial (50-den.md, « aucun message commercial »), rétabli après chaque mise à jour de Vorta.
+DPkg::Post-Invoke { "if [ -x /usr/lib/gulos/vorta-sans-pub ]; then /usr/lib/gulos/vorta-sans-pub || true; fi"; };
