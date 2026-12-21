@@ -38,7 +38,11 @@ hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://chec
 web() { local r; r=$(va "poste-$1" "${3:-$WEB}" "${4:-130}"); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; [[ $r == *'"IsTor":true'* ]] || diag "$1"; }
 diag() { # identité : après un échec, ce que voient l'hôte et sa passerelle
   echo "INFO diag connexions de passt : $(ss -4 -tnpa | grep passt | awk '{print $1, $4, $5}' | xargs)"; ip rule | sed 's/^/INFO diag règle /'
-  va "passerelle-$1" 'tail -n 8 /run/tor/log' 30 | sed 's/^/INFO diag tor /'; }
+  ss -4 -tinp state established | awk '/passt/ {c="sendq="$2" "$3" "$4; getline; for (i = 1; i <= NF; i++) if ($i ~ /^(bytes_(sent|acked|received)|retrans|lastsnd|lastrcv|unacked|pmtu|mss):/) c = c " " $i; print "INFO diag tcp " c}'
+  va "passerelle-$1" 'tail -n 8 /run/tor/log; python3 -c "
+import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(\"/run/tor/control\")
+s.send(b\"AUTHENTICATE \" + open(\"/run/tor/control.authcookie\", \"rb\").read().hex().encode() + b\"\r\nGETINFO status/circuit-established network-liveness entry-guards\r\nQUIT\r\n\")
+import time; time.sleep(1); print(s.recv(65536).decode(errors=\"replace\"))" 2>&1 | tail -n 15' 30 | sed 's/^/INFO diag tor /'; } # lecture seule (GETINFO)
 sans_web() { local r; r=$(va "poste-$1" 'curl -s -m 15 https://check.torproject.org/api/ip > /dev/null 2>&1; echo code=$?' 30 | sed -n 's/^code=//p'); T "$2" refus "${r:-aucun}"; }
 essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP direct" refus $?
   [[ $1 == tor || $1 == vpn ]] && return # en Tor direct ou par VPN, la passerelle peut joindre tout relais : c'est la capture qui juge
