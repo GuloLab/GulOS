@@ -1,0 +1,11 @@
+#!/bin/sh
+# Les greffons du tableau de bord tournent dans le processus du tableau de bord, et non chacun dans le sien
+# (wrapper-2.0, 11 Mo de Pss chacun ; docs/prompts/40-kit.md, RAM au repos). Mêmes greffons, mêmes fonctions.
+# ponytail: un greffon qui plante entraîne le tableau de bord, que la session relance ; revenir à false si cela arrive.
+set -e
+for g in whiskermenu systray pulseaudio power-manager-plugin notification-plugin; do
+	f=/usr/share/xfce4/panel/plugins/$g.desktop
+	dpkg-divert --local --rename --divert /usr/share/gulos/panel-$g.desktop.origine --add "$f"
+	sed 's/^X-XFCE-Internal=.*/X-XFCE-Internal=TRUE/I' /usr/share/gulos/panel-$g.desktop.origine > "$f"
+	grep -q '^X-XFCE-Internal=TRUE$' "$f"
+done
