@@ -2,6 +2,8 @@
 # Écrit l'état du système sur le port série, lu par tests/boot.sh.
 # GDM lance aussi gnome-shell, sous un autre compte : seul celui de l'utilisateur compte.
 session() { pgrep -x -u 1000 'xfce4-panel|plasmashell|gnome-shell' > /dev/null; }
+# Une édition sans bureau dit ce qu'est sa session en redéfinissant session() dans ce fichier.
+[ -r /usr/lib/gulos/selftest-session ] && . /usr/lib/gulos/selftest-session
 for _ in $(seq 600); do session && break; sleep 1; done
 sleep 15
 cfg=/boot/config-$(uname -r)

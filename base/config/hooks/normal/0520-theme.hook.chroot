@@ -446,6 +446,8 @@ if sys.argv[1:]:
 conf = lire('/usr/share/gulos/theme.conf')
 palettes = {m: palette(conf['ACCENT'], conf['NEUTRE'], m) for m in ('Sombre', 'Clair')}
 avec_arc, plasma = Path('/usr/share/themes/Arc').exists(), Path('/usr/share/plasma').exists()
+# Papirus vient de desktops/commun : sans lui, l'édition n'a pas de bureau (Burrow) et ne garde que l'installateur.
+bureau = Path('/usr/share/icons/Papirus').exists()
 for mode, p in palettes.items():
     for motif in ('themes/GulOS-', 'icons/GulOS-', 'plasma/look-and-feel/org.gulos.'):
         shutil.rmtree(f'/usr/share/{motif}{mode.lower() if motif.endswith(".") else mode}', ignore_errors=True)
@@ -454,10 +456,12 @@ for mode, p in palettes.items():
         d.mkdir()
         (d / 'index.theme').write_text(f'[Desktop Entry]\nType=X-GNOME-Metatheme\nName=GulOS-{mode}\n')
         arc(d, mode, p)
-    icones(mode, conf['DOSSIERS'])
+    if bureau:
+        icones(mode, conf['DOSSIERS'])
     if plasma:
         kde(mode, p, palettes)
-gtk4(palettes)
+if bureau:
+    gtk4(palettes)
 if Path('/usr/share/gnome-shell/gnome-shell-theme.gresource').exists():
     gnome(palettes, conf['ACCENT'])
 if Path('/usr/bin/xfce4-terminal').exists():

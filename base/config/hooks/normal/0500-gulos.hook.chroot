@@ -20,13 +20,18 @@ ln -sf ../usr/lib/os-release /etc/os-release
 # partition à part ; retirer ce noyau laisserait alors dans le menu une entrée qui ne démarre pas.
 for f in /boot/vmlinuz-* /boot/config-*; do cp -p "$f" "$f.tmp"; mv "$f.tmp" "$f"; done
 
-for n in desktop-background desktop-login-background; do
-	update-alternatives --install "/usr/share/images/desktop-base/$n" "$n" /usr/share/gulos/wallpaper.png 100
-	update-alternatives --set "$n" /usr/share/gulos/wallpaper.png
-done
+# desktop-base et libglib2.0-bin viennent avec un bureau : une édition sans bureau (Burrow) saute ces réglages.
+if [ -d /usr/share/images/desktop-base ]; then
+	for n in desktop-background desktop-login-background; do
+		update-alternatives --install "/usr/share/images/desktop-base/$n" "$n" /usr/share/gulos/wallpaper.png 100
+		update-alternatives --set "$n" /usr/share/gulos/wallpaper.png
+	done
+	# Les réglages du bureau s'ouvrent sur ce dossier : le fond sans logo ni nom y apparaît à côté.
+	ln -s /usr/share/gulos/wallpaper-sans-logo.jpg /usr/share/images/desktop-base/gulos-sans-logo.jpg
+fi
 
 # Prend en compte 90_gulos.gschema.override (avis en ligne de la logithèque désactivés).
-glib-compile-schemas /usr/share/glib-2.0/schemas
+if command -v glib-compile-schemas > /dev/null; then glib-compile-schemas /usr/share/glib-2.0/schemas; fi
 
 # Fond par défaut codé en dur dans xfdesktop ; le régler par utilisateur dépendrait du nom de l'écran.
 x=/usr/share/backgrounds/xfce/xfce-x.svg
@@ -34,9 +39,6 @@ if [ -e "$x" ]; then
 	dpkg-divert --local --rename --add "$x"
 	cp /usr/share/gulos/wallpaper.svg "$x"
 fi
-# Les réglages du bureau s'ouvrent sur ce dossier : le fond sans logo ni nom y apparaît à côté.
-ln -s /usr/share/gulos/wallpaper-sans-logo.jpg /usr/share/images/desktop-base/gulos-sans-logo.jpg
-
 # Image des comptes : l'icône de l'édition. Les écrans de connexion ne lisent pas les dossiers personnels,
 # d'où les modèles d'AccountsService. SDDM prend d'abord l'image de son thème.
 dpkg-divert --local --rename --add /etc/skel/.face
@@ -67,8 +69,10 @@ mv "$t/spinner.plymouth" "$t/gulos.plymouth"
 sed -i -e '/^Name\[/d' -e 's|^Name=.*|Name=GulOS|' -e "s|^ImageDir=.*|ImageDir=$t|" "$t/gulos.plymouth"
 # Le script initramfs de plymouth remplace watermark.png par ce logo Debian à chaque génération.
 l=/usr/share/desktop-base/debian-logos/logo-text-version-64.png
-dpkg-divert --local --rename --add "$l"
-cp /usr/share/gulos/watermark.png "$l"
+if [ -e "$l" ]; then
+	dpkg-divert --local --rename --add "$l"
+	cp /usr/share/gulos/watermark.png "$l"
+fi
 mv /usr/share/gulos/watermark.png "$t/watermark.png"
 plymouth-set-default-theme gulos
 

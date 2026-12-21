@@ -2,4 +2,5 @@
 # live-build supprime ces caches (9000-remove-gnome-icon-cache) pour gagner 9 Mo de disque. Sans eux,
 # chaque programme GTK garde en mémoire sa propre liste d'icônes : environ 170 Mo de plus au repos.
 set -e
-for t in /usr/share/icons/*/index.theme; do gtk-update-icon-cache -q -f "${t%/*}"; done
+command -v gtk-update-icon-cache > /dev/null || exit 0  # édition sans bureau
+for t in /usr/share/icons/*/index.theme; do [ -e "$t" ] && gtk-update-icon-cache -q -f "${t%/*}"; done

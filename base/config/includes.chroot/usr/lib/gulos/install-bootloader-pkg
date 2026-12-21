@@ -19,3 +19,6 @@ else
 	echo "grub-pc grub-pc/install_devices multiselect $disk" | debconf-set-selections
 	poser ./grub-pc_*.deb $(ls ./grub-gfxpayload-lists_*.deb 2>/dev/null)
 fi
+
+# Le programme d'amorçage choisi entre dans le noyau protégé.
+/usr/lib/gulos/noyau
