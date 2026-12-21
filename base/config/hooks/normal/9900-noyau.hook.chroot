@@ -1,0 +1,4 @@
+#!/bin/sh
+# En dernier : les crochets des éditions ont fini d'ajouter et de retirer des paquets.
+set -e
+/usr/lib/gulos/noyau
