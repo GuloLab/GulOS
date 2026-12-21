@@ -395,10 +395,11 @@ for c in carol dave erin fanny gaston hugo ines jules; do [[ ! -e /run/gulos-gho
 G=/var/lib/gulos/ghost/identites; r=$(for i in $G/*/*.qcow2; do qemu-img info -U "$i"; done 2> /dev/null | grep -c 'encrypted: yes'); T "bob : passerelle et poste chiffrés" 2 "$r"
 gg fermer bob; echo 'pas-la-bonne-phrase' | gg ouvrir bob persistant > $E/o 2>&1; T "bob : mauvaise phrase refusée" refus $? "$(cat $E/o)"
 virsh list --name | grep -q bob; T "bob, mauvaise phrase : aucune VM" refus $?; T "bob, mauvaise phrase : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/bob ]]; echo $?)"
-F="/var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /etc/apparmor.d/libvirt /var/cache /var/tmp /root"
+F="/var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /etc/apparmor.d /var/cache /var/tmp /root" # -xdev : les dossiers en mémoire (tmpfs) ne sont pas parcourus, le disque si
 r=$(find $F -xdev \( -iname '*alice*' -o -iname '*bob*' -o -iname '*coffre*' \) 2> /dev/null
   find $F -xdev -type f -newer $E/debut -size -20M -exec grep -lsaE '(poste|passerelle)-(alice|bob)|gulos-ghost/(alice|bob)|(alice|bob) ouverte' {} + 2> /dev/null)
-T "noms des identités absents des fichiers de l'hôte" 0 "$([[ -z $r ]]; echo $?)" "$r"; T "journaux de libvirt en mémoire" 0 "$(dit tmpfs "$(findmnt -no FSTYPE /var/log/libvirt)")"
+T "noms des identités absents des fichiers de l'hôte" 0 "$([[ -z $r ]]; echo $?)" "$r"; r=$(for i in /var/log/libvirt /var/lib/libvirt/qemu /etc/apparmor.d/libvirt; do echo "$i $(findmnt -no FSTYPE "$i")"; done)
+T "libvirt (journaux, état, profils AppArmor) en mémoire" 0 "$(grep -vc ' tmpfs$' <<< "$r")" "$r"
 # Coffre : chiffré, sans réseau. Document suspect : en mémoire, sans réseau. Leur marque ne doit pas se lire sur le disque.
 sansreseau() { local r; r=$(va poste-$1 'ls /sys/class/net | xargs; ping -c 1 -W 3 10.152.152.10 > /dev/null 2>&1; echo code=$?')
   T "$1 : aucune carte réseau" 0 "$([[ $(head -n 1 <<< "$r") == lo ]]; echo $?)" "$r"; T "$1 : passerelle injoignable" refus "$(sed -n 's/^code=//p' <<< "$r")"
