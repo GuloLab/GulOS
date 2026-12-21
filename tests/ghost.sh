@@ -93,7 +93,7 @@ if [[ -n ${TEMOIN:-} ]]; then
   grep -a '^INFO' "$j"; capture "$d"/net-*.pcap "$d/phases" && { echo "ÉCHEC : fuite non vue"; exit 1; }; grep -q ' 1\.1\.1\.1\.80: ' "$T/$v.emis" && echo "RÉUSSI : fuite vue"; exit
 fi
 ko=0; tr -d '\r' < "$j" | grep -a '^T|' > "$T/$v.essais"
-while IFS='|' read -r _ nom attendu code detail; do
+while IFS='|' read -r _ nom attendu code detail _; do
   case $attendu in refus) [[ $code =~ ^[0-9]+$ && $code != 0 && $code != 12[67] ]] ;; *) [[ $code == "$attendu" ]] ;; esac && continue
   ko=$((ko + 1)); echo "NON CONFORME $nom (attendu $attendu, obtenu $code) $detail"
 done < "$T/$v.essais"
@@ -109,4 +109,7 @@ if [[ -z ${SUITE:-} ]]; then
 grep -qa TRACE-bob-7f3a91 "$d/disk.qcow2" || { echo "recherche de traces inopérante"; ko=$((ko + 1)); }
 ! grep -qa TRACE-alice-7f3a91 "$d/disk.qcow2" || { echo "TRACE du poste jetable sur le disque"; ko=$((ko + 1)); }
 fi
+# Relevé : les dix plus longs intervalles entre deux lignes datées (essai ou phase), nommés par la ligne qui les clôt
+tr -d '\r' < "$j" | awk -F'|' '/^T\|/ {t=$NF; n=$2} /^GHOST-PHASE / {split($0,x," "); t=x[3]; n="phase " x[2]} t ~ /^[0-9]+$/ {if(p) printf "%5d s  %s\n", t-p, n; p=t; t=""}' |
+  sort -rn | head -n 10 | sed 's/^/durée /'
 echo "$(wc -l < "$T/$v.essais") essais en $duree s"; ((ko == 0)) && echo RÉUSSI || { echo "ÉCHEC : $ko"; exit 1; }

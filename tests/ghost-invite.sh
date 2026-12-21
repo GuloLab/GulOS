@@ -21,12 +21,12 @@ va() { # vm commande [secondes] : exécute dans la VM et rend la sortie ; la com
   for ((i = 0; i < (${3:-60} + 20) * 5; i++)); do grep -qa "^FIN-$k" $E/$1.log && break; sleep .2; done
   tr -d '\r' < $E/$1.log | awk -v b=FIN-$k '{l[NR]=$0} $0==b{e=NR} END{if(!e){print "(pas de réponse)";exit} for(i=e-1;i>0&&l[i]!~/^(FIN-[0-9]+|PRET)$/;i--); for(i++;i<e;i++) if(l[i]!="") print l[i]}'
 }
-T() { echo "T|$1|$2|$3|$(echo "${4:-}" | tr '\n|' '  ' | cut -c1-150)"; }
+T() { echo "T|$1|$2|$3|$(echo "${4:-}" | tr '\n|' '  ' | cut -c1-150)|$(date +%s)"; } # la date sert au relevé des durées
 dit() { [[ $2 == *$1* ]]; echo $?; } # 0 si $2 contient $1
 WEB='for i in 1 2 3; do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; done'
 tor_pret() { va "passerelle-$1" 'for i in $(seq 180); do [ "$(cat /run/tor/log 2>/dev/null | grep -c "Bootstrapped 100")" -ge '"${2:-1}"' ] && break; sleep 1; done; grep Bootstrapped /run/tor/log | tail -n 1' 190; }
 
-phase() { echo "GHOST-PHASE $1"; [[ $1 == pont || $1 == tor || $1 == hors-ligne ]] || sleep 2; } # l'extérieur juge chaque paquet selon la phase ; ses dates avancent d'1 s au plus
+phase() { echo "GHOST-PHASE $1 $(date +%s)"; [[ $1 == pont || $1 == tor || $1 == hors-ligne ]] || sleep 2; } # l'extérieur juge chaque paquet selon la phase ; ses dates avancent d'1 s au plus
 passer() { phase "vers-$1"; gg reseau "$@" > $E/o 2>&1; local c=$?; phase "$1"; T "passage au mode $*" 0 $c "$(cat $E/o)"; return $c; }
 connecte() { local i r; for i in $(seq 60); do r=$(gulo-ghost reseau); [[ $r == *", connecté" ]] && break; sleep 2; done; T "hôte : $1" 0 "$(dit ', connecté' "$r")" "$r"; }
 hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip; }
@@ -144,7 +144,7 @@ F
       T "identifiants : root seul" 0 "$([[ $(stat -c %a:%U $o) == 600:root && $(stat -c %a /var/lib/gulos/ghost/reseaux) == 700 ]]; echo $?)" "$(stat -c '%n %a %U' $o)"
       T "identifiants : ni dans les journaux, ni dans une ligne de commande" 0 "$(journalctl -b --no-pager | grep -cFf $E/motif)$(grep -rlFf $E/motif /var/log /run/log /proc/[0-9]*/cmdline 2> /dev/null | wc -l | sed 's/^0$//')"
       gulo report $E/rapport > /dev/null 2>&1; T "identifiants : absents de gulo report" 0 "$(grep -cFf $E/motif $E/rapport)$([[ -s $E/rapport ]] || echo vide)"
-      T "identifiants : hors des instantanés" 0"$([[ $(findmnt -no FSROOT -T $o) == /@ghost ]]; echo $?)"
+      T "identifiants : hors des instantanés" 0 "$([[ $(findmnt -no FSROOT -T $o) == /@ghost ]]; echo $?)"
       r=$(ip -6 addr show dev ghost-vpn 2> /dev/null; ip -6 route show dev ghost-vpn 2> /dev/null; ip -6 route | grep 'fd42\|2000::'); T "IPv6 poussée : ignorée" 0 "$([[ -z $r ]]; echo $?)" "$r"
       r=$(cat /etc/resolv.conf; nmcli -g IP4.DNS device show ghost-vpn); T "DNS poussé : ignoré" 0 "$(dit 10.8.0.1 "$r" | tr 01 10)" "$r"
       r=$(ip route); T "routes poussées vers la box : ignorées" 0 "$(grep -c '/1 via' <<< "$r")" "$(xargs <<< "$r")"
@@ -210,7 +210,7 @@ echo GHOST-DEBUT
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
 if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
 if [[ ${SUITE:-} == vpn ]]; then vpn; exit; fi
-echo 'GHOST-PHASE vers-tor'; sleep 2; gulo-ghost reseau tor; echo 'GHOST-PHASE tor'
+phase vers-tor; gulo-ghost reseau tor; phase tor
 public=$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC); carte=$(ls /sys/class/net | grep -v lo | head -n 1)
 for i in $(seq 30); do ip=$(ip -4 -o addr show $carte | awk '{print $4}' | cut -d/ -f1); [[ -n $ip ]] && break; sleep 1; done
 hostnamectl hostname hote-tres-secret; T "hôte : adresse obtenue" 0 "$([[ -n $ip ]]; echo $?)" "$ip"
