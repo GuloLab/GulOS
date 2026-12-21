@@ -213,14 +213,15 @@ machine) :
 | **Persistant** | sa passerelle Tor | passerelle et poste chiffrés, phrase propre à l'identité | deux fichiers chiffrés |
 | **Coffre** | aucune carte réseau | poste chiffré | un fichier chiffré |
 | **Document suspect** | aucune carte réseau | poste en mémoire | rien |
-| **Clair** | non fait : à décider (voir plus bas) | | |
+| **Clair** | non fait : reporté après le lot 5 (image et compte `ghost-clair` à décider) | | |
 
 - **Une clé par identité.** Couche `qcow2` chiffrée en LUKS par QEMU, au-dessus de l'image de Whonix intacte. libvirt
   reçoit la phrase dans un secret éphémère et privé, oublié dès que QEMU l'a : une identité fermée reste illisible, même
   l'hôte déverrouillé. Une mauvaise phrase est refusée avant que rien ne démarre.
 - **Aucun nom sur le disque.** Le dossier d'une identité gardée porte une empreinte de son nom ; les disques jetables, un
-  numéro. Restent en mémoire : les journaux et l'état de libvirt (`var-log-libvirt.mount`, `var-lib-libvirt-qemu.mount`),
-  et le journal de systemd (`Storage=volatile`). Limite : qui devine un nom peut vérifier qu'il existe.
+  numéro. Restent en mémoire (tmpfs posés par `gulo-ghost demarrage`) : les journaux, l'état et les profils AppArmor
+  des VM de libvirt (`/var/log/libvirt`, `/var/lib/libvirt/qemu`, `/etc/apparmor.d/libvirt`), et le journal de systemd
+  (`Storage=volatile`). Limite : qui devine un nom peut vérifier qu'il existe.
 - **Échanges.** Les définitions de Whonix n'activent ni le presse-papiers SPICE ni le transfert de fichiers ; Ghost
   refuse d'ouvrir une VM si elles le faisaient. Aucun dossier ni périphérique USB partagé. Le passage d'un fichier d'un
   espace à l'autre, avec `mat2`, n'est pas encore fait.
