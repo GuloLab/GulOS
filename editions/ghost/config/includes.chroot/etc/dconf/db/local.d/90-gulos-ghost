@@ -1,0 +1,18 @@
+# Raccourcis d'urgence de Ghost (prompt 31, § 4) ; dconf update les compile (crochet 0570-ghost)
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-couper/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-eteindre/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-detruire/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-couper]
+name='Ghost : Couper'
+command='pkexec /usr/lib/gulos/ghost-urgence couper'
+binding='<Control><Alt>x'
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-eteindre]
+name='Ghost : Éteindre (tenir 2 s)'
+command='pkexec /usr/lib/gulos/ghost-urgence eteindre'
+binding='<Control><Alt>End'
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-detruire]
+name='Ghost : Détruire (armé, tenir 3 s)'
+command='pkexec /usr/lib/gulos/ghost-urgence detruire'
+binding='<Control><Alt><Shift>End'

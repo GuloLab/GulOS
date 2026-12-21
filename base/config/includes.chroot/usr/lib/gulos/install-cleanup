@@ -5,6 +5,8 @@ set -e
 if [ -d /sys/firmware/efi ]; then grub-install --target=x86_64-efi --force-extra-removable; fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get -y --purge autoremove
+# Les logiciels de l'édition tels qu'installés : « gulo setup --origine » remet ceux qu'on aura retirés.
+mkdir -p /var/lib/gulos && apt-mark showmanual > /var/lib/gulos/origine
 # Hunter : relève l'identité du disque système, le seul qui restera inscriptible. L'initramfs est refait ensuite.
 [ ! -x /usr/bin/gulo-blocker ] || gulo-blocker identifier
 rm -f /usr/lib/live/config/*-gulos-*

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Vorta (paquet Debian) affiche dans l'onglet des dépôts « For simple and secure backup hosting, try BorgBase », un lien
+# vers l'hébergement payant de son éditeur. Le texte de l'étiquette est vidé ; l'étiquette reste, le code de Vorta y tient.
+# Rejoué par APT après chaque opération (82gulos-vorta), donc aussi après une mise à jour de Vorta. Sans Vorta : rien.
+f=/usr/lib/python3/dist-packages/vorta/assets/UI/repo_tab.ui
+[ -f "$f" ] && grep -q 'borgbase.com/?utm_source' "$f" || exit 0
+sed -i 's|<string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;For simple and secure backup hosting, try &lt;a href=.*BorgBase&lt;/span&gt;&lt;/a&gt;\.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>|<string></string>|' "$f"

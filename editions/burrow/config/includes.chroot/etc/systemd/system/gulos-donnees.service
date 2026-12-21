@@ -1,0 +1,15 @@
+# Monte le miroir créé par « gulo-burrow miroir » : attend les deux disques une minute, puis démarre avec un seul s'il
+# le faut (et le signale). Avant logind, qui lance les conteneurs des comptes de service.
+[Unit]
+Description=Burrow : disques en miroir des services (/srv/burrow)
+ConditionPathExists=/etc/gulos/miroir
+After=local-fs.target
+Before=systemd-logind.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/gulo-burrow _monter
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# Heure à changer : systemctl edit gulos-nuit.timer ([Timer] OnCalendar= puis OnCalendar=*-*-* 02:30).
+[Unit]
+Description=Burrow : sauvegarde et mise à jour de la nuit
+
+[Timer]
+OnCalendar=*-*-* 04:00
+
+[Install]
+WantedBy=timers.target

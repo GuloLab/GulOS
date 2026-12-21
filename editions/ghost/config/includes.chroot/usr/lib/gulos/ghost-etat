@@ -1,0 +1,8 @@
+#!/bin/sh
+# Lecture seule pour la fenêtre « Ghost » : état du réseau et identités ouvertes, sans mot de passe dans la session active
+# (pkexec, action org.gulos.ghost.etat). Un chemin à part : pkexec choisit l'action d'après le programme lancé.
+case "$1" in
+  etat) exec /usr/bin/gulo-ghost reseau ;;
+  liste) exec /usr/bin/gulo-ghost liste ;;
+  *) exit 64 ;;
+esac

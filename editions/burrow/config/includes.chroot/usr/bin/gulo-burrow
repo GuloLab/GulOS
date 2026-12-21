@@ -1,9 +1,268 @@
 #!/bin/bash
 # Burrow : actions de l'administrateur sur la console du serveur.
-#   gulo-burrow 2fa      active la double authentification de la page web pour ce compte (code à 6 chiffres)
-#   gulo-burrow ecran    ouvre la page d'administration en plein écran sur le serveur (cage et Firefox), fermée ensuite
-#   gulo-burrow ports    liste ce qui écoute sur le réseau
+#   gulo-burrow 2fa                        active la double authentification de la page web pour ce compte
+#   gulo-burrow ecran                      ouvre la page d'administration en plein écran sur le serveur, fermée ensuite
+#   gulo-burrow ports                      liste ce qui écoute sur le réseau
+#   gulo-burrow etat                       disques, miroir, SMART, sauvegardes, alertes ; code 1 s'il y a à regarder
+#   gulo-burrow vu                         efface les alertes lues (une fois le problème réglé)
+#   gulo-burrow miroir <disque> <disque>   données des services en miroir (Btrfs RAID1) sur deux disques effacés
+#   gulo-burrow remplacer <nouveau> [ancien]  remplace le disque absent ou en panne du miroir, puis recopie
+#   gulo-burrow hors-site <dossier>        sauvegarde chiffrée chaque nuit sur un autre disque (USB, partage monté)
+#   gulo-burrow sauvegarder                sauvegarde maintenant chaque service, ici et hors site
+#   gulo-burrow maj                        met à jour ; revient seul à l'état d'avant si la mise à jour casse
+#   gulo-burrow wireguard activer|desactiver|ajouter <nom> <adresse publique>   accès à distance
+# Rien n'est envoyé hors du serveur : les alertes vont dans le journal, dans la page web (service gulos-veille en
+# échec) et dans /var/log/gulos/alertes.
 set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+journal=/var/log/gulos alertes=/var/log/gulos/alertes marque=/var/log/gulos/maj  # hors de @ : survit à un retour arrière
+d=/srv/burrow miroir_uuid=/etc/gulos/miroir hors=/etc/gulos/hors-site hors_ok=/var/lib/gulos/hors-site.ok
+pause=/etc/apt/apt.conf.d/99gulos-pause
+export RESTIC_PASSWORD_FILE=/etc/gulos/sauvegarde.cle RESTIC_CACHE_DIR=/var/cache/restic
+
+erreur() { echo "gulo-burrow : $*" >&2; exit 1; }
+oui=0; args=(); for a in "$@"; do if [[ $a == --oui ]]; then oui=1; else args+=("$a"); fi; done; set -- "${args[@]}"
+confirmer() { ((oui)) || { read -rp "$1 Écrire « oui » pour continuer : " r; [[ $r == oui ]] || exit 1; }; }
+alerte() {
+  mkdir -p $journal; echo "$(date '+%F %R') $*" >> $alertes
+  logger -p user.crit -t gulo-burrow -- "$*"; echo "ALERTE : $*" >&2
+  systemctl start --no-block gulos-veille.service 2>/dev/null || true
+}
+
+# --- Miroir -----------------------------------------------------------------------------------------------------------
+miroir() {
+  local a=${1:-} b=${2:-} u
+  [[ -b $a && -b $b && $(realpath "$a") != "$(realpath "$b")" ]] || erreur "deux disques entiers : gulo-burrow miroir /dev/sdb /dev/sdc"
+  [[ ! -e $miroir_uuid ]] || erreur "le miroir existe déjà (gulo-burrow etat)."
+  mkdir -p $d
+  [[ -z $(ls -A $d) ]] || erreur "$d n'est pas vide : créer le miroir avant d'installer un service."
+  lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS "$a" "$b"
+  confirmer "Ces deux disques seront effacés."
+  mkfs.btrfs -q -f -L burrow-services -m raid1 -d raid1 "$a" "$b"
+  u=$(blkid -p -s UUID -o value "$a")
+  # noauto : monté par gulos-donnees.service, qui attend les deux disques puis démarre avec un seul s'il le faut.
+  echo "UUID=$u $d btrfs noauto,nofail,degraded,compress=zstd:1 0 0" >> /etc/fstab
+  echo "$u" > $miroir_uuid
+  chattr +i $d  # non monté, le dossier refuse toute écriture : rien ne part sur le disque système à la place du miroir
+  systemctl daemon-reload; systemctl start gulos-donnees.service
+  echo "Miroir prêt sur $d : chaque donnée est écrite sur les deux disques."
+}
+
+monter() { # gulos-donnees.service, au démarrage
+  local u i; u=$(< $miroir_uuid)
+  for ((i = 0; i < 60; i++)); do
+    btrfs device scan > /dev/null 2>&1 || true
+    [[ $(btrfs filesystem show "$u" 2>/dev/null) == *missing* ]] || break
+    sleep 1
+  done
+  mountpoint -q $d || mount $d
+  ((i < 60)) || alerte "Miroir démarré avec un disque en moins : le remplacer (gulo-burrow remplacer <nouveau disque>)."
+}
+
+absent() { # devid du premier disque du miroir qui n'est plus là
+  local i p
+  btrfs filesystem show $d | awk '/devid/ { print $2, $NF }' | while read -r i p; do [[ -b $p ]] || { echo "$i"; break; }; done
+  return 0
+}
+
+remplacer() {
+  local n=${1:-} id
+  [[ -b $n ]] || erreur "gulo-burrow remplacer <nouveau disque> [ancien disque]"
+  mountpoint -q $d || erreur "le miroir n'est pas monté."
+  id=${2:-$(absent)}
+  [[ -n $id ]] || erreur "aucun disque absent : préciser celui à remplacer (gulo-burrow remplacer $n /dev/sdX)."
+  lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS "$n"
+  confirmer "Ce disque sera effacé et remplacera le n° $id du miroir."
+  # -r : la copie se fait depuis le disque restant, sans relire celui qui est en panne.
+  btrfs replace start -B -f -r "$id" "$n" $d
+  btrfs filesystem resize "$id:max" $d > /dev/null
+  # Pendant la panne, Btrfs a pu écrire des blocs en un seul exemplaire : les remettre en double.
+  btrfs balance start -dconvert=raid1,soft -mconvert=raid1,soft $d > /dev/null
+  btrfs device stats -z $d > /dev/null
+  echo "Disque remplacé : le miroir est de nouveau complet."
+}
+
+# --- État et alertes ---------------------------------------------------------------------------------------------------
+etat() {
+  local mal=0 p r
+  dire() { echo "ATTENTION  $*"; mal=1; }
+  [[ ! -e $marque ]] || apres_maj
+  if [[ -e $miroir_uuid ]]; then
+    if ! mountpoint -q $d; then dire "le miroir des services n'est pas monté ($d)."
+    else
+      [[ -z $(absent) ]] || dire "miroir : un disque manque. Le remplacer : gulo-burrow remplacer <nouveau disque>."
+      btrfs device stats --check $d > /dev/null || dire "miroir : erreurs de lecture ou d'écriture (btrfs device stats $d)."
+      [[ ! $(btrfs filesystem df $d) =~ (Data|Metadata),\ single ]] ||
+        dire "miroir : des données n'ont qu'un exemplaire (gulo-burrow remplacer, ou btrfs balance)."
+    fi
+  fi
+  for p in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
+    # Bit 3 : SMART annonce une panne. Les autres (disque sans SMART, virtuel) ne disent rien de sa santé.
+    r=0; smartctl -q silent -H "$p" > /dev/null 2>&1 || r=$?
+    if ((r & 8)); then dire "SMART : $p annonce une panne prochaine (smartctl -a $p)."; fi
+  done
+  [[ ! -e $hors || -n $(find $hors_ok -mtime -8 2>/dev/null) ]] ||
+    dire "aucune sauvegarde hors site réussie depuis 8 jours ($(< $hors) : disque branché et monté ?)."
+  if [[ -s $alertes ]]; then dire "alertes :"; sed 's/^/           /' $alertes; echo "           (gulo-burrow vu, une fois réglé)"; fi
+  ((mal)) || echo "OK         disques, miroir, sauvegardes : rien à signaler"
+  return $mal
+}
+
+verifier() { # gulos-mensuel : intégrité des disques et d'une partie des sauvegardes (tout est relu en un an)
+  local m r
+  for m in / $d; do
+    [[ $(findmnt -no FSTYPE "$m" 2>/dev/null) == btrfs ]] || continue
+    btrfs scrub start -B "$m" > /dev/null 2>&1 || true
+    [[ $(btrfs scrub status "$m") == *"no errors found"* ]] || alerte "Contrôle d'intégrité : erreurs sur $m (btrfs scrub status $m)."
+  done
+  for r in $d/sauvegardes $(cat $hors 2>/dev/null); do
+    [[ -d $r ]] || continue
+    RESTIC_REPOSITORY=$r restic check -q --read-data-subset="$(date +%-m)/12" > /dev/null 2>&1 ||
+      alerte "Sauvegarde abîmée : $r (restic check)."
+  done
+}
+
+# --- Sauvegardes (règle 3-2-1 : les données, la sauvegarde locale, la copie chiffrée sur un autre disque) ---------------
+services() {
+  local f
+  for f in /usr/share/gulos/services/*/fiche.conf; do
+    ( . "$f"; [[ -d $DONNEES/.config/containers/systemd ]] ) && basename "$(dirname "$f")"
+  done
+  return 0
+}
+
+ailleurs() { # <dossier> : sur un autre disque que le système et le miroir (sinon ce n'est pas une copie hors site)
+  local p=$1 s
+  while [[ ! -e $p ]]; do p=$(dirname "$p"); done
+  s=$(df --output=source "$p" | tail -n 1)
+  [[ $s != "$(df --output=source / | tail -n 1)" ]] && { ! mountpoint -q $d || [[ $s != "$(df --output=source $d | tail -n 1)" ]]; }
+}
+
+hors_site() {
+  local h=${1:-}
+  [[ $h == /* ]] || erreur "gulo-burrow hors-site /media/sauvegarde/burrow (dossier sur un disque branché et monté)."
+  ailleurs "$h" || erreur "$h est sur le disque du serveur : brancher et monter d'abord le disque de sauvegarde."
+  mkdir -p "$h"; echo "$h" > $hors
+  echo "Sauvegarde hors site : $h, chaque nuit. Le disque peut être débranché et rangé ailleurs entre deux sauvegardes."
+  echo "Sans la phrase de $RESTIC_PASSWORD_FILE, elle est illisible : noter celle-ci hors du serveur."
+  sauvegarder
+}
+
+sauvegarder() {
+  local s h='' ok=1
+  [[ ! -e $hors ]] || h=$(< $hors)
+  for s in $(services); do
+    gulo-service sauvegarder "$s" || { alerte "Sauvegarde de $s échouée."; ok=0; }
+    [[ -n $h ]] || continue
+    if [[ -d $h ]] && ailleurs "$h"; then
+      gulo-service sauvegarder "$s" --depot "$h" || { alerte "Sauvegarde hors site de $s échouée ($h)."; ok=0; }
+    else echo "Disque hors site absent ($h) : sauté cette nuit."; ok=0; fi
+  done
+  if ((ok)) && [[ -n $h ]]; then mkdir -p "$(dirname $hors_ok)"; touch $hors_ok; fi
+}
+
+# --- Mise à jour vérifiée, retour arrière seul ----------------------------------------------------------------------
+# Les instantanés sont ceux du socle (snapper, à chaque opération d'APT ; gulo rollback). Après la mise à jour : paquets en
+# ordre, aucun service en échec, page web qui répond ; sinon retour à l'instantané d'avant et redémarrage. Si un nouveau
+# noyau demande un redémarrage, le menu de démarrage est armé : la machine démarre une fois sur le nouvel état, et, si
+# elle n'arrive pas jusqu'au contrôle (noyau qui panique : panic=30, voir /etc/default/grub.d/burrow.cfg), le démarrage
+# suivant prend l'entrée de retour arrière.
+sain() {
+  timeout 600 systemctl is-system-running --wait > /dev/null 2>&1 || true
+  [[ -z $(dpkg --audit 2>&1) ]] &&
+    [[ -z $(systemctl --failed --plain --no-legend | awk '$1 != "gulos-veille.service"') ]] &&
+    curl -skf -o /dev/null --max-time 30 https://127.0.0.1:9090/
+}
+paquets() { sha256sum /var/lib/dpkg/status | cut -c1-64; }
+instantanes() { snapper --no-dbus --csvout -c root list --columns number,type | sed 1d; }
+
+armer() { # <n° de l'instantané d'avant>
+  local n=$1 p params='' uuid normal
+  uuid=$(findmnt -no UUID /boot)
+  normal=$(grep -m 1 -o "gnulinux-simple-[^']*" /boot/grub/grub.cfg)
+  for p in $(< /proc/cmdline); do case $p in BOOT_IMAGE=* | gulos.retour=*) ;; *) params+=" $p" ;; esac; done
+  # L'entrée s'efface elle-même du choix par défaut avant de lancer le retour : il n'a lieu qu'une fois.
+  cat > /boot/grub/burrow.cfg.tmp <<G
+menuentry "Burrow : annuler la dernière mise à jour (n° $n)" --class recovery --id burrow-retour {
+  set saved_entry=0
+  save_env saved_entry
+  search --no-floppy --fs-uuid --set=root $uuid
+  linux /gulos/vmlinuz$params gulos.retour=$n
+  initrd /gulos/initrd.img
+}
+G
+  mv /boot/grub/burrow.cfg.tmp /boot/grub/burrow.cfg
+  mkdir -p $journal; echo "$n $(paquets)" > $marque
+  grub-set-default burrow-retour
+  grub-reboot "$normal"
+}
+desarmer() { rm -f $marque /boot/grub/burrow.cfg; grub-set-default 0; }
+
+retour() { # <n°> <raison>
+  desarmer; alerte "$2 Retour à l'état n° $1 (gulo list)."
+  gulo rollback -y "$1"; systemctl reboot
+}
+
+maj() {
+  local a n ok=1 k
+  [[ ! -e $pause ]] || { echo "Mises à jour en pause 7 jours après un retour arrière (gulo update pour les relancer)."; return 0; }
+  [[ ! -e $marque ]] || erreur "une mise à jour attend encore son contrôle (gulo-burrow etat)."
+  [[ -e /etc/snapper/configs/root ]] || erreur "pas d'instantanés : une mise à jour ne pourrait pas revenir en arrière."
+  sain || { alerte "Mise à jour reportée : le système était déjà en défaut avant (gulo doctor)."; return 1; }
+  a=$(instantanes | tail -n 1 | cut -d, -f1)
+  DEBIAN_FRONTEND=noninteractive gulo update -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold || ok=0
+  n=$(instantanes | awk -F, -v a="$a" '$1 > a && $2 == "pre" { print $1; exit }')
+  if [[ -z $n ]]; then ((ok)) || alerte "Mise à jour impossible (réseau, dépôts ?) : rien n'a été changé."; return 0; fi
+  ((ok)) && sain || retour "$n" "Mise à jour annulée : elle laissait le système en défaut."
+  k=$(find /boot -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' | sed 's/^vmlinuz-//' | sort -V | tail -n 1)
+  if [[ -e /run/reboot-required || $k != "$(uname -r)" ]]; then
+    echo "Redémarrage pour vérifier la mise à jour (retour n° $n prêt dans le menu de démarrage)."
+    armer "$n"; systemctl reboot
+  fi
+}
+
+apres_maj() { # au premier contrôle qui suit le redémarrage d'une mise à jour
+  local n h; read -r n h < $marque
+  if [[ $(paquets) != "$h" ]]; then
+    desarmer; alerte "Mise à jour annulée au démarrage : le nouveau système ne démarrait pas. Retour à l'état n° $n fait."
+  elif sain; then desarmer; logger -t gulo-burrow "Mise à jour vérifiée après redémarrage."
+  else retour "$n" "Mise à jour annulée après redémarrage : le système était en défaut."; fi
+}
+
+# --- WireGuard : seul accès depuis Internet, fermé tant qu'il n'est pas activé -------------------------------------------
+wireguard() {
+  local c=/etc/wireguard/wg0.conf f=/etc/gulos/nft.d/wireguard.nft port=51820 nom=${2:-} ip=${3:-} k i
+  case ${1:-} in
+    activer)
+      [[ -s $c ]] || ( umask 077; printf '[Interface]\nAddress = 10.77.0.1/24\nListenPort = %s\nPrivateKey = %s\n' $port "$(wg genkey)" > $c )
+      echo "udp dport $port accept comment \"WireGuard, accès distant\"" > $f
+      systemctl reload nftables; systemctl enable -q --now wg-quick@wg0
+      echo "WireGuard actif : port $port/udp, à rediriger vers ce serveur depuis la box."
+      echo "Ajouter un appareil : gulo-burrow wireguard ajouter <nom> <adresse publique>. Page web : https://10.77.0.1:9090" ;;
+    desactiver)
+      systemctl disable -q --now wg-quick@wg0 2>/dev/null || true
+      rm -f $f; systemctl reload nftables; echo "WireGuard arrêté, port $port fermé." ;;
+    ajouter)
+      [[ $nom =~ ^[a-z0-9-]+$ && -n $ip ]] || erreur "gulo-burrow wireguard ajouter <nom> <adresse publique ou nom de domaine>"
+      [[ -s $c ]] || erreur "activer d'abord : gulo-burrow wireguard activer"
+      ! grep -qx "# $nom" $c || erreur "$nom existe déjà."
+      # ponytail: adresses données dans l'ordre, sans retrait d'appareil ; en retirer un = effacer son bloc dans wg0.conf
+      i=$(grep -c '^\[Peer\]' $c || true); i=$((i + 2)); ((i < 255)) || erreur "plus d'adresse libre."
+      k=$(wg genkey)
+      printf '\n[Peer]\n# %s\nPublicKey = %s\nAllowedIPs = 10.77.0.%s/32\n' "$nom" "$(wg pubkey <<< "$k")" $i >> $c
+      ! systemctl -q is-active wg-quick@wg0 || wg syncconf wg0 <(wg-quick strip wg0)
+      echo "# Appareil $nom : à copier dans l'application WireGuard. Cette clé n'est gardée nulle part sur le serveur."
+      printf '[Interface]\nPrivateKey = %s\nAddress = 10.77.0.%s/32\n\n[Peer]\nPublicKey = %s\nEndpoint = %s:%s\nAllowedIPs = 10.77.0.1/32\n' \
+        "$k" $i "$(awk '/^PrivateKey/ { print $3 }' $c | wg pubkey)" "$ip" $port ;;
+    *) erreur "gulo-burrow wireguard activer|desactiver|ajouter <nom> <adresse publique>" ;;
+  esac
+}
+
+case ${1:-} in
+  2fa | ecran | ports) ;;
+  '') ;;
+  *) [[ $EUID -eq 0 ]] || exec sudo "$0" "${args[@]}" ;;
+esac
 case ${1:-} in
   2fa)
     [[ $EUID -ne 0 ]] || { echo "Lancez-le avec votre compte, pas en root." >&2; exit 1; }
@@ -15,5 +274,17 @@ case ${1:-} in
     export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBSEAT_BACKEND=logind MOZ_ENABLE_WAYLAND=1
     exec cage -s -- firefox-esr --kiosk --no-remote https://localhost:9090 ;;
   ports) ss -Hltun | awk '{print $1, $5}' ;;
-  *) sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 64 ;;
+  etat) etat ;;
+  vu) rm -f $alertes; echo "Alertes effacées." ;;
+  miroir) shift; miroir "$@" ;;
+  remplacer) shift; remplacer "$@" ;;
+  hors-site) shift; hors_site "$@" ;;
+  sauvegarder) sauvegarder ;;
+  maj) maj ;;
+  wireguard) shift; wireguard "$@" ;;
+  _monter) monter ;;
+  _verifier) verifier ;;
+  _nuit) sauvegarder || true; maj ;;
+  _alerte) shift; alerte "$*" ;;
+  *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 64 ;;
 esac

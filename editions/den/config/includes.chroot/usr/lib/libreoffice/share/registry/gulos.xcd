@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Den : LibreOffice s'ouvre sur le document, sans assistant de bienvenue, sans astuce du jour, et enregistre en .docx
+     ou .xlsx sans demander de confirmer le format. Valeurs par défaut : chacun les change dans Outils > Options. -->
+<oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:oor="http://openoffice.org/2001/registry">
+<dependency file="main"/>
+<oor:component-data oor:name="Setup" oor:package="org.openoffice">
+ <node oor:name="Product">
+  <prop oor:name="ooSetupLastVersion" oor:op="fuse"><value>@VERSION@</value></prop>
+ </node>
+</oor:component-data>
+<oor:component-data oor:name="Common" oor:package="org.openoffice.Office">
+ <node oor:name="Misc">
+  <prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop>
+  <prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop>
+ </node>
+ <node oor:name="Save">
+  <node oor:name="Document">
+   <prop oor:name="WarnAlienFormat" oor:op="fuse"><value>false</value></prop>
+  </node>
+ </node>
+</oor:component-data>
+</oor:data>

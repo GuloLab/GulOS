@@ -1,0 +1,196 @@
+#!/usr/bin/python3
+# Fenêtre « Ghost » (prompt 31, lot 5) : état du réseau mesuré, identités, réseau, urgence. Elle ne fait rien seule :
+# tout passe par pkexec : ghost-etat (lecture), ghost-action (liste fermée) ou ghost-urgence, qui appellent gulo-ghost.
+import os, re, random, subprocess, threading
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+
+ETAT, ACTION, URGENCE = "/usr/lib/gulos/ghost-etat", "/usr/lib/gulos/ghost-action", "/usr/lib/gulos/ghost-urgence"
+VU = os.path.join(GLib.get_user_config_dir(), "gulos-ghost-vu")
+COULEURS = ["#3465a4", "#4e9a06", "#c4a000", "#75507b", "#ce5c00", "#06989a", "#a40000", "#5c3566"]
+
+
+def lancer(args, entree=None):
+    p = subprocess.run(["pkexec", *args], input=entree, capture_output=True, text=True)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def plus_tard(args, fin=None, entree=None):  # pkexec dans un fil : la fenêtre ne gèle pas pendant une ouverture
+    def fil():
+        r = lancer(args, entree)
+        if fin: GLib.idle_add(lambda: fin(*r) and False)  # False : une seule fois
+    threading.Thread(target=fil, daemon=True).start()
+
+
+class Ghost(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Ghost")
+        self.set_default_size(560, 520)
+        self.set_border_width(12)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.add(b)
+
+        self.etat = Gtk.Label(xalign=0, wrap=True)
+        b.pack_start(self.etat, False, False, 0)
+
+        # réseau
+        r = Gtk.Box(spacing=6)
+        self.mode = Gtk.ComboBoxText()
+        for k, t in (("tor", "Tor en direct"), ("pont", "Tor par un pont"), ("vpn", "VPN puis Tor"), ("hors-ligne", "Hors ligne")):
+            self.mode.append(k, t)
+        self.mode.set_active_id("tor")
+        self.mode.connect("changed", self.mode_change)
+        self.fichier = Gtk.FileChooserButton(title="Fichier de ponts ou de VPN")
+        self.ident, self.mdp = Gtk.Entry(placeholder_text="identifiant"), Gtk.Entry(placeholder_text="mot de passe", visibility=False)
+        ok = Gtk.Button(label="Changer de réseau")
+        ok.connect("clicked", self.changer)
+        for w in (self.mode, self.fichier, self.ident, self.mdp, ok): r.pack_start(w, False, False, 0)
+        b.pack_start(r, False, False, 0)
+        self.aide = Gtk.Label(xalign=0, wrap=True)
+        b.pack_start(self.aide, False, False, 0)
+
+        # identités
+        b.pack_start(Gtk.Label(label="Identités ouvertes", xalign=0), False, False, 0)
+        self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        s = Gtk.ScrolledWindow(vexpand=True)
+        s.add(self.liste)
+        b.pack_start(s, True, True, 0)
+        self.arme = Gtk.Label(xalign=0)
+        b.pack_start(self.arme, False, False, 0)
+
+        bas = Gtk.Box(spacing=6)
+        n = Gtk.Button(label="Nouvelle identité jetable")
+        n.connect("clicked", self.nouvelle)
+        u = Gtk.Button(label="Urgence")
+        u.get_style_context().add_class("destructive-action")
+        u.connect("clicked", self.urgence)
+        bas.pack_start(n, True, True, 0)
+        bas.pack_end(u, False, False, 0)
+        b.pack_start(bas, False, False, 0)
+        self.message = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        b.pack_start(self.message, False, False, 0)
+
+        self.connect("destroy", Gtk.main_quit)
+        self.show_all()
+        self.mode_change()
+        self.rafraichir()
+        GLib.timeout_add_seconds(5, self.rafraichir)
+        if not os.path.exists(VU): GLib.idle_add(self.premiere_fois)
+
+    # état et liste : lus toutes les 5 s, sans mot de passe (actions etat et liste)
+    def rafraichir(self):
+        plus_tard([ETAT, "etat"], self.vu_etat)
+        plus_tard([ETAT, "liste"], self.vu_liste)
+        return True
+
+    def vu_etat(self, code, t):
+        t = t.removeprefix("Réseau : ") if code == 0 else "état illisible : " + t
+        protege = code == 0 and t.endswith(", connecté")
+        self.etat.set_markup('<span size="x-large" weight="bold" foreground="%s">%s</span>' % ("#4e9a06" if protege else "#c4a000",
+                             GLib.markup_escape_text(("Protégé : " if protege else "Non connecté : ") + t)))
+
+    def vu_liste(self, code, t):
+        for e in self.liste.get_children(): self.liste.remove(e)
+        for nom, n in re.findall(r"^([a-z][a-z0-9]*) ouverte \(écran (\d+)\)$", t, re.M):
+            l = Gtk.Box(spacing=6)
+            c = Gtk.Label()
+            c.set_markup('<span foreground="%s" weight="bold">● %s</span>' % (COULEURS[sum(map(ord, nom)) % len(COULEURS)], nom))
+            l.pack_start(c, False, False, 0)
+            f = Gtk.Button(label="Fermer")
+            f.connect("clicked", lambda _, x=nom: self.faire([ACTION, "fermer", x]))
+            v = Gtk.Button(label="Voir")
+            v.connect("clicked", lambda _, x=n: subprocess.Popen(["remote-viewer", "--title", "Ghost",
+                                                                   f"spice+unix:///run/gulos-ghost/ecrans/{x}/poste.sock"]))
+            l.pack_end(f, False, False, 0)
+            l.pack_end(v, False, False, 0)
+            self.liste.add(l)
+        self.liste.show_all()
+        m = re.search(r"^Détruire : (\S+)$", t, re.M)
+        self.arme.set_text("Détruire : " + (m.group(1) if m else "inconnu"))
+
+    def faire(self, args, entree=None):
+        self.message.set_text("en cours : " + " ".join(args[1:2] + args[2:3]) + "…")
+        plus_tard(args, lambda c, t: (self.message.set_text(t or ("fait" if c == 0 else "refusé")), self.rafraichir()), entree)
+
+    def mode_change(self, *_):
+        m = self.mode.get_active_id()
+        self.fichier.set_visible(m in ("pont", "vpn"))
+        self.ident.set_visible(m == "vpn")
+        self.mdp.set_visible(m == "vpn")
+        self.aide.set_text({
+            "tor": "Votre fournisseur d'accès voit que vous utilisez Tor.",
+            "pont": "Ponts : https://bridges.torproject.org, depuis un autre appareil. Le fournisseur voit une connexion difficile à classer.",
+            "vpn": "Fichier .ovpn ou .conf (WireGuard). Identifiant et mot de passe « de service » s'il en faut. Le VPN voit que vous utilisez Tor ; il n'ajoute pas d'anonymat.",
+            "hors-ligne": "Rien ne sort."}[m])
+
+    def changer(self, *_):
+        m, f = self.mode.get_active_id(), self.fichier.get_filename()
+        if m in ("tor", "hors-ligne"): return self.faire([ACTION, "reseau", m])
+        if not f: return self.message.set_text("choisir d'abord un fichier")
+        with open(f, encoding="utf-8", errors="replace") as h: c = h.read(1048576)  # lu par vous, pas par root
+        entree = c if m == "pont" else f"{self.ident.get_text()}\n{self.mdp.get_text()}\n{c}"
+        self.mdp.set_text("")
+        self.faire([ACTION, "reseau", m], entree)
+
+    def nouvelle(self, *_):
+        self.faire([ACTION, "ouvrir", "j" + "".join(random.choices("abcdefghijkmnpqrstuvwxyz23456789", k=6))])
+
+    def dialogue(self, titre, texte):
+        d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
+        d.get_content_area().set_spacing(8)
+        d.get_content_area().set_border_width(12)
+        d.get_content_area().add(Gtk.Label(label=texte, xalign=0, wrap=True, max_width_chars=70))
+        return d
+
+    def urgence(self, *_):
+        d = self.dialogue("Urgence", "Couper : plus rien ne sort, les identités restent ouvertes (aussi Ctrl+Alt+X).\n"
+                          "Éteindre : tenir Ctrl+Alt+Fin 2 s ; les fenêtres ne sont pas enregistrées.\n"
+                          "Détruire : armé d'abord, puis tenir Ctrl+Alt+Maj+Fin 3 s ; le disque devient illisible, pour toujours.")
+        d.add_buttons("Couper", 1, "Reprendre", 2, "Armer Détruire…", 3, "Désarmer", 4, "Fermer", Gtk.ResponseType.CLOSE)
+        d.show_all()
+        r = d.run()
+        d.destroy()
+        if r == 1: self.faire([URGENCE, "couper"])
+        elif r == 2: self.faire([ACTION, "reprendre"])
+        elif r == 3: self.armer()
+        elif r == 4: self.faire([ACTION, "desarmer"])
+
+    def armer(self):
+        try: lim = open("/usr/share/gulos/ghost/limites.txt", encoding="utf-8").read()
+        except OSError: lim = ""
+        d = self.dialogue("Armer Détruire", lim)
+        champs = []
+        for t in ("Phrase de passe du disque", "Tapez le mot « détruire »", "Phrase de destruction (12 caractères au moins)", "La même, encore"):
+            e = Gtk.Entry(placeholder_text=t, visibility=t.startswith("Tapez"))
+            d.get_content_area().add(e)
+            champs.append(e)
+        d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "Armer", Gtk.ResponseType.OK)
+        d.show_all()
+        r, v = d.run(), [e.get_text() for e in champs]
+        d.destroy()
+        if r != Gtk.ResponseType.OK: return
+        if v[2] != v[3]: return self.message.set_text("les deux phrases diffèrent : rien n'est armé")
+        self.faire([ACTION, "armer"], "\n".join(v[:3]) + "\n")
+
+    def premiere_fois(self):  # trois questions, une fois par compte
+        os.makedirs(os.path.dirname(VU), exist_ok=True)
+        open(VU, "w").close()
+        d = self.dialogue("Bienvenue dans Ghost", "1. Connexion : choisissez en haut Tor, un pont ou votre VPN, puis « Changer de réseau ».\n"
+                          "2. Image : une identité a besoin de l'image Whonix (environ 2 Go, par Tor). La télécharger maintenant ?")
+        d.add_buttons("Plus tard", Gtk.ResponseType.NO, "Télécharger", Gtk.ResponseType.YES)
+        d.show_all()
+        r = d.run()
+        d.destroy()
+        if r == Gtk.ResponseType.YES: self.faire([ACTION, "telecharger", "LXQt"])
+        d = self.dialogue("Bienvenue dans Ghost", "3. Détruire rend le disque illisible avec Ctrl+Alt+Maj+Fin tenu 3 s. Il n'agit que s'il est armé. L'armer maintenant ?")
+        d.add_buttons("Non", Gtk.ResponseType.NO, "Lire les limites et armer", Gtk.ResponseType.YES)
+        d.show_all()
+        r = d.run()
+        d.destroy()
+        if r == Gtk.ResponseType.YES: self.armer()
+
+
+if __name__ == "__main__":
+    Ghost()
+    Gtk.main()

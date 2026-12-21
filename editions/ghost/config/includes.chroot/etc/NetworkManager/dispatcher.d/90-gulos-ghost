@@ -1,0 +1,5 @@
+#!/bin/sh
+# Ghost, mode « VPN puis Tor » : quand le réseau revient ou que le VPN tombe, gulo-ghost le reconnecte ; quand il revient,
+# gulo-ghost ferme les connexions restées sur l'ancien tunnel.
+# Rien ne sort sans le VPN : c'est le pare-feu qui l'assure (gulo-ghost, nftables.conf), pas ce script.
+case $2 in up|vpn-up|down|vpn-down|dhcp4-change) exec /usr/bin/gulo-ghost relance ;; esac

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Burrow : entrée « annuler la dernière mise à jour », écrite par gulo-burrow maj le temps de vérifier une mise à jour.
+cat << 'X'
+if [ -f ${config_directory}/burrow.cfg ]; then
+  source ${config_directory}/burrow.cfg
+fi
+X

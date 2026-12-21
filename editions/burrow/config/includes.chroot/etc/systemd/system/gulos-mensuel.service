@@ -1,0 +1,9 @@
+[Unit]
+Description=Burrow : contrôle d'intégrité des disques (btrfs scrub) et des sauvegardes (restic check)
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/gulo-burrow _verifier
