@@ -1,0 +1,35 @@
+#!/bin/sh
+# Noyau protégé de GulOS (docs/prompts/07-catalogue.md, « Un noyau solide, le reste à soi »).
+# Un métapaquet « Protected: yes » dépend de ce qui démarre, chiffre, protège, met à jour et répare le système :
+# retirer l'un d'eux obligerait à retirer gulo-noyau, ce que dpkg refuse et qu'APT, Discover et GNOME Software
+# n'accordent pas. Il ne dépend d'aucune application : celles-ci se retirent une à une.
+# Lancé à la construction (crochet 9900-noyau), puis à l'installation une fois GRUB choisi (install-bootloader-pkg).
+set -e
+# Seuls ceux qui sont installés entrent : le paquet suit l'édition, le noyau choisi et le firmware.
+candidats="linux-image-amd64 grub2-common grub-efi-amd64 grub-efi-amd64-signed shim-signed grub-pc
+efibootmgr initramfs-tools cryptsetup cryptsetup-initramfs systemd-cryptsetup btrfs-progs dosfstools
+nftables apparmor apt unattended-upgrades snapper rsync sudo network-manager systemd-sysv"
+deps=
+for p in $candidats; do
+	if dpkg-query -W -f '${db:Status-Abbrev}' "$p" 2>/dev/null | grep -q '^ii'; then deps="${deps:+$deps, }$p"; fi
+done
+d=$(mktemp -d)
+mkdir -p "$d/DEBIAN" /var/lib/gulos
+cat > "$d/DEBIAN/control" <<X
+Package: gulo-noyau
+Version: 1
+Architecture: all
+Maintainer: GuloLab <gulolab@gulolab.fr>
+Section: metapackages
+Priority: required
+Protected: yes
+Depends: $deps
+Description: GulOS core: boot, kernel, encryption, firewall, updates, snapshots
+ Removing one of these packages would leave GulOS unable to start, update or
+ recover, so dpkg and APT refuse it. Applications are not part of the core.
+ To remove it anyway, at your own risk:
+ sudo dpkg --force-remove-protected -r gulo-noyau
+X
+dpkg-deb --root-owner-group --build "$d" /var/lib/gulos/gulo-noyau.deb > /dev/null
+rm -rf "$d"
+dpkg -i /var/lib/gulos/gulo-noyau.deb

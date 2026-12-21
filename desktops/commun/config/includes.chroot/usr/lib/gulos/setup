@@ -1,17 +1,28 @@
 #!/usr/bin/python3
-"""gulo setup : choix des applications, depuis /usr/share/gulos/catalogue.yaml.
+"""gulo setup : compléter GulOS, depuis /usr/share/gulos/catalogue.yaml et l'accueil de l'édition.
 
-gulo setup             ouvre la fenêtre
-gulo setup --liste     affiche le catalogue
-gulo setup <id>...     installe ces applications, sans fenêtre
---bienvenue            premier lancement : une seule fois par compte administrateur
---verifier             contrôle le catalogue ; lancé à la construction de l'ISO
+gulo setup                        ouvre la fenêtre
+gulo setup <id>...                installe ces applications, sans fenêtre
+gulo setup --retirer <id>...      les retire
+gulo setup --liste                le catalogue de cette édition ; * : installé
+gulo setup --exporter [fichier]   écrit les applications installées (à l'écran sans fichier)
+gulo setup --importer <fichier>   installe celles d'une liste exportée
+gulo setup --suivre               suit le travail en cours
+--bienvenue   à l'ouverture de session, si « Ouvrir au démarrage » est cochée ou si un bilan attend
+--verifier    contrôle le catalogue et l'accueil ; lancé à la construction de l'ISO
+
+Le travail est fait par le service gulos-setup : il continue fenêtre fermée et reprend après un redémarrage.
+L'état affiché vient de dpkg et de flatpak, jamais du seul code de retour.
 """
+import fcntl
+import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 import yaml
@@ -20,12 +31,51 @@ CATALOGUE = "/usr/share/gulos/catalogue.yaml"
 ACCUEIL = "/usr/share/gulos/accueil.yaml"  # propre à l'édition, facultatif
 ICONE = "/usr/share/gulos/icone.png"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
-APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=300"]
+DOSSIER = "/var/lib/gulos/setup"
+ETAT = DOSSIER + "/etat.json"     # lisible par tous : la fenêtre le suit
+A_FAIRE = DOSSIER + "/a-faire"    # présent tant que le travail n'est pas fini ; le service reprend au démarrage
+JOURNAL = "/var/log/gulos-setup.log"
+SERVICE = "gulos-setup.service"
+VERROUS = ("/var/lib/dpkg/lock-frontend", "/var/lib/apt/lists/lock")
+ATTENTE_RESEAU = 300  # s par travail : une coupure du Wi-Fi ou un redémarrage de la box
+ATTENTE_APT = 1800    # s : une mise à jour automatique en cours
+APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=300", "-o", "APT::Status-Fd=1"]
+# Sorties en anglais pour les reconnaître ; l'instantané est pris une fois pour tout le travail.
+ENV = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "DISABLE_APT_SNAPSHOT": "yes", "LC_ALL": "C.UTF-8"}
+
+# Format du catalogue. Obligatoires : CHAMPS. Facultatifs : paquets_kde, paquets_gtk, besoin, conseille,
+# windows (logiciels Windows qu'il remplace, cherchés et affichés), ecoute (ce qu'il écoute sur le réseau),
+# service (service ou droits système ajoutés). Pack : id, nom, editions, besoins, applications.
 CHAMPS = {"id", "nom", "usage", "source", "taille", "licence", "donnees"}
+TEXTES = ("nom", "usage", "licence", "donnees", "ecoute", "service")
 
 langue = next((os.environ[v] for v in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(v)), "fr")
 FR = langue.startswith("fr")
 BUREAU = "kde" if os.path.exists("/usr/bin/plasmashell") else "gtk"
+
+RAISONS = {
+    "reseau": ("réseau coupé à {heure}", "network down at {heure}"),
+    "depot": ("{hote} injoignable", "{hote} unreachable"),
+    "disque": ("disque plein", "disk full"),
+    "apt": ("APT reste occupé par {prog}", "APT is still busy: {prog}"),
+    "absent": ("absent du dépôt", "not in the repository"),
+    "instantane": ("instantané impossible, rien n'a été fait : {detail}", "snapshot failed, nothing was done: {detail}"),
+    "verif": ("{outil} ne le trouve pas : non installé", "{outil} does not find it: not installed"),
+    "reste": ("{outil} le trouve encore : non retiré", "{outil} still finds it: not removed"),
+    "emporte": ("gardé : le retirer emporterait aussi {liste}", "kept: removing it would also remove {liste}"),
+    "noyau": ("gardé : il fait partie du noyau de GulOS", "kept: it is part of the GulOS core"),
+    "inconnu": ("inconnu du catalogue", "not in the catalogue"),
+    "erreur": ("{detail}", "{detail}"),
+}
+MOTIFS = (
+    ("disque", r"No space left|enough free space|Not enough disk space"),
+    ("apt", r"Could not get lock|Unable to acquire the dpkg frontend lock|Unable to lock"),
+    ("absent", r"Unable to locate package|has no installation candidate|Nothing matches|No remote refs found"),
+    ("reseau", r"resolv|Network is unreachable|No route to host|timed out|Timeout was reached|Failed to connect"
+               r"|Could not connect|Connection refused|Couldn't connect|Failed to fetch|Server returned status"
+               r"|Unable to connect|Connection reset|Error reading from server|Failed sending data|Failure when receiving"
+               r"|Recv failure|Send failure"),
+)
 
 
 def t(fr, en):
@@ -36,8 +86,23 @@ def texte(v):
     return v["fr" if FR else "en"] if isinstance(v, dict) else str(v)
 
 
+def tous(v):
+    return " ".join(map(str, v.values())) if isinstance(v, dict) else str(v)
+
+
+def raison(r):
+    if not r:
+        return ""
+    fr, en = RAISONS.get(r.get("code"), RAISONS["erreur"])
+    return t(fr, en).format_map({"detail": "", **r})
+
+
 def paquets(app, bureau=BUREAU):
     return app.get("paquets", []) + app.get("paquets_" + bureau, [])
+
+
+def proprietaire(app):
+    return texte(app["licence"]) in ("propriétaire", "proprietary") or tous(app["licence"]).endswith("proprietary")
 
 
 def lire(edition=None, catalogue=CATALOGUE):
@@ -48,6 +113,15 @@ def lire(edition=None, catalogue=CATALOGUE):
     return [p for p in packs if p["applications"] and (edition is None or edition in p["editions"])]
 
 
+def lire_accueil(chemin=ACCUEIL):
+    return yaml.safe_load(Path(chemin).read_text(encoding="utf-8")) or {} if os.path.exists(chemin) else {}
+
+
+def ordonner(packs, accueil):
+    rang = {i: n for n, i in enumerate(accueil.get("ordre", []))}
+    return sorted(packs, key=lambda p: rang.get(p["id"], len(rang)))
+
+
 def edition():
     for ligne in Path("/etc/os-release").read_text(encoding="utf-8").splitlines():
         if ligne.startswith("VARIANT_ID="):
@@ -55,51 +129,387 @@ def edition():
     return ""
 
 
+def sortie(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout.splitlines()
+
+
 def installees():
-    def sortie(*cmd):
-        return subprocess.run(cmd, capture_output=True, text=True).stdout.splitlines()
-    debian = {l[3:] for l in sortie("dpkg-query", "-W", "-f", "${db:Status-Abbrev}${Package}\n") if l.startswith("ii ")}
-    return debian | set(sortie("flatpak", "list", "--app", "--columns=application"))
+    """(paquets Debian installés, applications Flatpak installées), d'après dpkg et flatpak."""
+    deb = {l[3:] for l in sortie("dpkg-query", "-W", "-f", "${db:Status-Abbrev}${Package}\n") if l.startswith("ii ")}
+    return deb, set(sortie("flatpak", "list", "--app", "--columns=application"))
 
 
-def details(app):
-    source = {"debian": "Debian", "flathub": "Flathub"}[app["source"]]
-    return (f"{source} · {app['taille']} {t('Mo', 'MB')} · {texte(app['licence'])} · "
-            f"{t('données envoyées : ', 'data sent: ')}{texte(app['donnees'])}")
+def present(a, deb, fl):
+    return paquets(a)[0] in (fl if a["source"] == "flathub" else deb)
 
 
-def installer(ids, apps):
-    """Partie administrateur. Un échec n'empêche pas d'installer le reste."""
-    if os.geteuid() != 0:
-        os.execvp("sudo", ["sudo", "--", "/usr/bin/gulo", "setup", *ids])
-    choix = [apps[i] for i in ids]
-    env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
-    rates = []
+def complet(a, deb, fl):
+    return all(p in (fl if a["source"] == "flathub" else deb) for p in paquets(a))
 
-    def lancer(*cmd):
-        print("$", " ".join(cmd), flush=True)
-        return subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL).returncode == 0
 
-    debian = [a for a in choix if a["source"] == "debian"]
-    if debian:
-        lancer("apt-get", "update")
-        # En une fois : un seul instantané, donc un seul retour arrière. En cas d'échec, une par une.
-        if not lancer(*APT, "install", *[p for a in debian for p in paquets(a)]):
-            rates += [a for a in debian if not lancer(*APT, "install", *paquets(a))]
-    flathub = [a for a in choix if a["source"] == "flathub"]
-    if flathub:
-        lancer("flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB)
-        for a in flathub:
-            cmd = ("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", *paquets(a))
-            # Second essai : après une coupure, flatpak reprend là où il s'était arrêté.
-            if not (lancer(*cmd) or lancer(*cmd)):
-                rates.append(a)
-    if rates:
-        print(t("Non installé : ", "Not installed: ") + ", ".join(texte(a["nom"]) for a in rates))
-        return 1
-    print(t("Tout est installé.", "Everything is installed."))
+def lire_etat():
+    try:
+        return json.loads(Path(ETAT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def exporter_texte(apps):
+    deb, fl = installees()
+    ids = [i for i, a in apps.items() if present(a, deb, fl)]
+    return (f"# GulOS : applications installées, le {time.strftime('%Y-%m-%d')}\n"
+            "# Pour les réinstaller : gulo setup --importer <ce fichier>\n" + "".join(i + "\n" for i in ids))
+
+
+def lire_liste(chemin):
+    return [l.strip() for l in Path(chemin).read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")]
+
+
+# --- Partie administrateur : le service gulos-setup ---------------------------------------------------------
+
+def ecrire_etat(e):
+    tmp = ETAT + ".tmp"
+    Path(tmp).write_text(json.dumps(e, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, ETAT)
+
+
+def journal(ligne):
+    with open(JOURNAL, "a", encoding="utf-8") as j:
+        j.write(ligne + "\n")
+
+
+def reseau_ok():
+    """Une route par défaut, IPv4 ou IPv6 : sans elle, aucun dépôt n'est joignable."""
+    try:
+        if any(l.split()[1] == "00000000" for l in Path("/proc/net/route").read_text().splitlines()[1:]):
+            return True
+        return any(l.startswith("0" * 32 + " 00 ") and l.split()[-1] != "lo"
+                   for l in Path("/proc/net/ipv6_route").read_text().splitlines())
+    except OSError:
+        return True
+
+
+def apt_libre():
+    for v in VERROUS:
+        try:
+            fd = os.open(v, os.O_RDWR | os.O_CREAT, 0o640)
+        except OSError:
+            continue
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+    return True
+
+
+def porteur():
+    for l in sortie("lslocks", "-rn", "-o", "COMMAND,PID,PATH"):
+        c = l.split()
+        if len(c) == 3 and c[2] in VERROUS:
+            return f"{c[0]} ({c[1]})"
+    return "?"
+
+
+def expliquer(texte_sortie, hote="?"):
+    for code, motif in MOTIFS:
+        if re.search(motif, texte_sortie, re.I):
+            if code == "reseau":
+                if not reseau_ok():
+                    return {"code": "reseau", "heure": time.strftime("%H:%M")}
+                hotes = re.findall(r"https?://([^/\s:']+)", texte_sortie)
+                return {"code": "depot", "hote": hotes[-1] if hotes else hote}
+            return {"code": "apt", "prog": porteur()} if code == "apt" else {"code": code}
+    lignes = [l for l in texte_sortie.splitlines() if l.startswith(("E:", "error:", "dpkg: error"))]
+    lignes = lignes or texte_sortie.strip().splitlines() or ["?"]
+    return {"code": "erreur", "detail": lignes[-1][:200]}
+
+
+def progres(ligne):
+    m = re.match(r"(dl|pm)status:[^:]*:([\d.]+):", ligne)
+    if m:
+        return {"phase": m[1], "pc": int(float(m[2]))}
+    m = re.match(r"Installing (runtime|app)/([^/]+)/", ligne)  # flatpak, sans terminal : une ligne par élément
+    if m:
+        return {"phase": "commun" if m[1] == "runtime" else "dl", "pc": None, "ref": m[2]}
+    m = re.search(r"(\d{1,3})%", ligne)
+    return {"phase": "dl", "pc": int(m[1])} if m else None
+
+
+class Travail:
+    """Un travail : la liste demandée, menée jusqu'au bout. Repris tel quel après une coupure."""
+
+    def __init__(self, e, apps):
+        self.e, self.apps = e, apps
+        self.reste_reseau = ATTENTE_RESEAU  # compté à partir de la première coupure, pas du début du travail
+        # Flatpak reste muet tant que le réseau manque et peut échouer après son retour, sur une autre erreur :
+        # une veille note toute coupure survenue pendant une commande, et son heure.
+        self.coupe, self.coupe_vue = None, False
+        threading.Thread(target=self.veiller, daemon=True).start()
+
+    def veiller(self):
+        while True:
+            if not reseau_ok():
+                self.coupe, self.coupe_vue = self.coupe or time.strftime("%H:%M"), True
+            time.sleep(2)
+
+    def ecrire(self):
+        ecrire_etat(self.e)
+
+    def attendre(self, code, **detail):
+        self.e["attente"] = {"code": code, **detail} if code else None
+        self.ecrire()
+
+    def lancer(self, cmd, el=None):
+        journal(f"$ {' '.join(cmd)}")
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                             text=True, errors="replace", env=ENV)
+        lignes, vu = [], 0
+        for l in p.stdout:
+            l = l.rstrip()
+            if not l:
+                continue
+            journal(l)
+            lignes.append(l)
+            del lignes[:-300]
+            pr = el is not None and progres(l)
+            if pr and time.time() - vu > 1:
+                el["progres"], vu = pr, time.time()
+                self.ecrire()
+        return p.wait(), "\n".join(lignes)
+
+    def apt_libre(self):
+        fin = time.time() + ATTENTE_APT
+        while not apt_libre() and time.time() < fin:
+            self.attendre("apt", prog=porteur())
+            time.sleep(5)
+        self.attendre(None)
+
+    def reseau(self, faire, hote="?"):
+        """faire() -> (code, sortie). Après une coupure, attend le retour du réseau puis recommence."""
+        self.coupe_vue = False
+        code, out = faire()
+        while code and (self.coupe_vue or expliquer(out, hote)["code"] == "reseau") and self.reste_reseau > 0:
+            self.coupe = self.coupe or time.strftime("%H:%M")  # l'heure de la coupure, pas celle où l'on renonce
+            self.attendre("reseau", heure=self.coupe)
+            while not reseau_ok() and self.reste_reseau > 0:
+                time.sleep(5)
+                self.reste_reseau -= 5
+            self.attendre(None)
+            if not reseau_ok():
+                break
+            self.coupe, self.coupe_vue = None, False
+            time.sleep(5)  # le temps que le DNS revienne aussi
+            code, out = faire()
+        return code, out
+
+    def finir_el(self, el, ok, code_sortie, out, defaut, hote="?"):
+        el["progres"] = None
+        if ok:
+            el["etat"], el["raison"] = ("retire" if el["op"] == "retirer" else "installe"), None
+        else:
+            el["etat"] = "echec"
+            el["raison"] = expliquer(out, hote) if code_sortie else defaut
+            if code_sortie and el["raison"].get("code") in ("reseau", "depot", "erreur") and (self.coupe_vue or el["raison"]["code"] == "reseau"):
+                el["raison"] = {"code": "reseau", "heure": self.coupe or time.strftime("%H:%M")}
+        self.ecrire()
+
+    def instantane(self):
+        if not (os.path.exists("/etc/snapper/configs/root") and os.path.ismount("/.snapshots")):
+            self.e["instantane"] = {"etat": "sans"}
+            return True
+        self.lancer(["gulo", "_boot"])
+        code, out = self.lancer(["snapper", "--no-dbus", "-c", "root", "create", "-t", "pre", "-p", "-c", "number",
+                                 "-d", "gulo setup"])
+        if code:
+            self.e["instantane"] = {"etat": "echec", "raison": expliquer(out)}
+            return False
+        self.e["instantane"] = {"etat": "fait", "numero": int(out.split()[-1])}
+        self.lancer(["gulo", "_menu"])
+        return True
+
+    def debian_installer(self, els):
+        for el in els:
+            el["etat"] = "encours"
+        self.ecrire()
+        self.apt_libre()
+        self.reseau(lambda: self.lancer(["apt-get", "update"]), "deb.debian.org")
+        # En une fois si possible ; sinon une par une, pour qu'un échec n'empêche pas le reste.
+        code, out = self.reseau(lambda: self.lancer(APT + ["install"] + [p for el in els for p in paquets(self.apps[el["id"]])], els[0]))
+        deb, fl = installees()
+        restent = [el for el in els if not complet(self.apps[el["id"]], deb, fl)]
+        for el in els:
+            if el not in restent:
+                self.finir_el(el, True, 0, "", None)
+        if len(restent) == 1:
+            self.finir_el(restent[0], False, code or 1, out, {"code": "verif", "outil": "dpkg"})
+            return
+        for el in restent:
+            self.apt_libre()
+            code, out = self.reseau(lambda: self.lancer(APT + ["install"] + paquets(self.apps[el["id"]]), el))
+            deb, fl = installees()
+            self.finir_el(el, complet(self.apps[el["id"]], deb, fl), code, out, {"code": "verif", "outil": "dpkg"})
+
+    def debian_retirer(self, el):
+        a = self.apps[el["id"]]
+        deb, _ = installees()
+        cibles = [p for p in paquets(a) if p in deb]
+        garde = []
+        for p in cibles:
+            r = subprocess.run(["apt-get", "-s", "remove", *garde, p], capture_output=True, text=True, env=ENV)
+            parts = set(re.findall(r"^Remv (\S+)", r.stdout, re.M)) - set(cibles)
+            if not parts and not r.returncode:
+                garde.append(p)
+            elif p == cibles[0]:  # l'application elle-même : refuser plutôt qu'emporter autre chose
+                self.finir_el(el, False, 0, "", {"code": "noyau"} if "gulo-noyau" in parts
+                              else {"code": "emporte", "liste": ", ".join(sorted(parts)[:8])})
+                return
+        code, out = (0, "")
+        if garde:
+            self.apt_libre()
+            code, out = self.lancer(APT + ["remove"] + garde, el)
+        deb, _ = installees()
+        self.finir_el(el, not any(p in deb for p in garde), code, out, {"code": "reste", "outil": "dpkg"})
+
+    def flathub(self):
+        if "flathub" in sortie("flatpak", "remotes", "--system", "--columns=name"):
+            return 0, ""
+        return self.reseau(lambda: self.lancer(["flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB]), "dl.flathub.org")
+
+    def flatpak(self, el):
+        i = paquets(self.apps[el["id"]])[0]
+        el["etat"] = "encours"
+        self.ecrire()
+        if el["op"] == "retirer":
+            code, out = self.lancer(["flatpak", "uninstall", "--system", "-y", "--noninteractive", i], el)
+            _, fl = installees()
+            self.finir_el(el, i not in fl, code, out, {"code": "reste", "outil": "flatpak"})
+            return
+        code, out = self.flathub()
+        if not code:
+            code, out = self.reseau(lambda: self.lancer(["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", i], el), "dl.flathub.org")
+        _, fl = installees()
+        self.finir_el(el, i in fl, code, out, {"code": "verif", "outil": "flatpak"}, "dl.flathub.org")
+
+    def mener(self):
+        e = self.e
+        todo = [el for el in e["elements"] if el["etat"] in ("attente", "encours")]
+        for el in todo:
+            if el["id"] not in self.apps:
+                self.finir_el(el, False, 0, "", {"code": "inconnu"})
+        todo = [el for el in todo if el["id"] in self.apps]
+        self.lancer(["gulo", "_entretien"])  # met en place les instantanés si le premier démarrage ne l'a pas encore fait
+        if [l for l in sortie("dpkg", "--audit") if l.strip()]:  # travail coupé en plein dpkg
+            self.apt_libre()
+            self.lancer(["dpkg", "--configure", "-a"])
+        if e["instantane"]["etat"] == "attente" and not self.instantane():
+            for el in todo:
+                self.finir_el(el, False, 0, "", {"code": "instantane", "detail": raison(e["instantane"]["raison"])})
+            todo = []
+        deb = [el for el in todo if self.apps[el["id"]]["source"] == "debian"]
+        installer = [el for el in deb if el["op"] == "installer"]
+        if installer:
+            self.debian_installer(installer)
+        for el in deb:
+            if el["op"] == "retirer":
+                el["etat"] = "encours"
+                self.ecrire()
+                self.debian_retirer(el)
+        for el in todo:
+            if self.apps[el["id"]]["source"] == "flathub":
+                self.flatpak(el)
+        n = e["instantane"].get("numero")
+        if n:
+            self.lancer(["gulo", "_boot"])
+            self.lancer(["snapper", "--no-dbus", "-c", "root", "create", "-t", "post", "--pre-number", str(n),
+                         "-c", "number", "-d", "gulo setup"])
+            self.lancer(["gulo", "_menu"])
+        e["fin"] = time.time()
+        self.ecrire()
+
+
+def travailler():
+    os.makedirs(DOSSIER, exist_ok=True)
+    verrou = open("/run/gulos-setup.lock", "w")
+    try:
+        fcntl.lockf(verrou, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0  # déjà au travail
+    e = lire_etat()
+    if e and not e.get("fin"):
+        journal(f"== {time.strftime('%F %T')} travail {e['id']}")
+        Travail(e, {a["id"]: a for p in lire(edition()) for a in p["applications"]}).mener()
+    Path(A_FAIRE).unlink(missing_ok=True)
     return 0
 
+
+def demander(ops):
+    """ops : [(op, id)]. Écrit le travail et réveille le service ; rend la main tout de suite."""
+    e = lire_etat()
+    if e and not e.get("fin"):
+        print(t("gulo : un travail est déjà en cours ; « gulo setup --suivre » le montre.",
+                "gulo: a job is already running; \"gulo setup --suivre\" shows it."), file=sys.stderr)
+        return 75
+    os.makedirs(DOSSIER, exist_ok=True)
+    ecrire_etat({"id": time.strftime("%Y%m%d-%H%M%S"), "debut": time.time(), "fin": None,
+                 "instantane": {"etat": "attente"}, "attente": None,
+                 "elements": [{"id": i, "op": op, "etat": "attente", "raison": None, "progres": None} for op, i in ops]})
+    Path(A_FAIRE).touch()
+    return reprendre()
+
+
+def reprendre():
+    Path(A_FAIRE).touch()
+    return subprocess.run(["systemctl", "start", "--no-block", SERVICE]).returncode
+
+
+def suivre(apps):
+    vu = {}
+    while True:
+        e = lire_etat()
+        if not e:
+            return 0
+        for el in e["elements"]:
+            ligne = f"{texte(apps[el['id']]['nom']) if el['id'] in apps else el['id']} : {etat_texte(el)}"
+            if vu.get(el["id"]) != ligne:
+                print(ligne, flush=True)
+                vu[el["id"]] = ligne
+        att = attente_texte(e)
+        if att and vu.get("") != att:
+            print(att, flush=True)
+        vu[""] = att
+        if e.get("fin"):
+            return 1 if any(el["etat"] == "echec" for el in e["elements"]) else 0
+        time.sleep(1)
+
+
+def etat_texte(el):
+    pr = el.get("progres")
+    return {
+        "attente": t("en attente", "waiting"),
+        "encours": (t("composants communs : ", "shared components: ") + pr["ref"] if pr and pr["phase"] == "commun"
+                    else (t("téléchargement", "downloading") if pr and pr["phase"] == "dl" else t("installation", "installing")
+                          if el["op"] == "installer" else t("retrait", "removing")) + (f" {pr['pc']} %" if pr and pr["pc"] is not None else "…")),
+        "installe": t("installé, vérifié", "installed, checked"),
+        "retire": t("retiré, vérifié", "removed, checked"),
+        "echec": t("échec : ", "failed: ") + raison(el.get("raison")),
+    }.get(el["etat"], el["etat"])
+
+
+def attente_texte(e):
+    a = e.get("attente")
+    if not a:
+        # Pendant la coupure, avant que la commande n'échoue (Flatpak attend sans rien dire).
+        return "" if e.get("fin") or reseau_ok() else t("Réseau coupé : reprise dès son retour.",
+                                                       "Network down: resuming when it is back.")
+    if a["code"] == "apt":
+        return t(f"APT est occupé par {a['prog']} : j'attends qu'il finisse.", f"APT is busy ({a['prog']}): waiting for it to finish.")
+    return t(f"Réseau coupé à {a['heure']} : reprise dès son retour.", f"Network down at {a['heure']}: resuming when it is back.")
+
+
+# --- Contrôle du catalogue -----------------------------------------------------------------------------------
 
 def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
     fautes, vus, themes = [], set(), set()
@@ -112,47 +522,90 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
                    if "besoin" in a and a["besoin"] not in besoins]
         for a in pack["applications"]:
             fautes += [f"{a.get('id')} : champ {c} absent" for c in sorted(CHAMPS - a.keys())]
+            fautes += [f"{a.get('id')} : {c} sans français ou anglais" for c in TEXTES
+                       if isinstance(a.get(c), dict) and not {"fr", "en"} <= a[c].keys()]
+            if not isinstance(a.get("windows", []), list):
+                fautes.append(f"{a['id']} : windows doit être une liste")
+            if a.get("source") not in ("debian", "flathub"):
+                fautes.append(f"{a['id']} : source {a.get('source')} inconnue")
             if a["id"] in vus:
                 fautes.append(f"{a['id']} : identifiant en double")
             vus.add(a["id"])
             listes = [p for p in (paquets(a, "kde"), paquets(a, "gtk")) if p]
             if not listes:
                 fautes.append(f"{a['id']} : aucun paquet")
-            for liste in listes if a["source"] == "debian" else []:
+            for liste in listes if a.get("source") == "debian" else []:
                 r = subprocess.run(["apt-get", "-s", "--no-install-recommends", "install", *liste],
                                    capture_output=True, text=True)
                 if r.returncode:
                     fautes.append(f"{a['id']} : {r.stderr.strip()}")
     if os.path.exists(accueil):
-        acc = yaml.safe_load(Path(accueil).read_text(encoding="utf-8"))
-        cites = acc.get("recommandes", []) + [i for r in acc.get("question", {}).get("reponses", []) for i in r.get("coche", [])]
+        acc = lire_accueil(accueil)
+        reponses = acc.get("question", {}).get("reponses", [])
+        cites = acc.get("recommandes", []) + [i for r in reponses for i in r.get("coche", [])]
         fautes += [f"accueil : application {i} inconnue" for i in cites if i not in vus]
-        ouverts = acc.get("ordre", []) + [i for r in acc.get("question", {}).get("reponses", []) for i in r.get("ouvre", [])]
+        ouverts = acc.get("ordre", []) + [i for r in reponses for i in r.get("ouvre", [])]
         fautes += [f"accueil : thème {i} inconnu" for i in ouverts if i not in themes]
+        fautes += [f"accueil : réponse sans nom" for r in reponses if "nom" not in r]
         if len(acc.get("recommandes", [])) > 3:
             fautes.append("accueil : plus de trois recommandés")
     print("\n".join(fautes) or f"Catalogue : {len(vus)} applications, aucune faute.")
     return 1 if fautes else 0
 
 
-def fenetre(packs, accueil):
+# --- La fenêtre ----------------------------------------------------------------------------------------------
+
+def nombre(n, fr, en):
+    """« 1 logiciel », « 2 logiciels » : fr et en au singulier, pluriel en -s."""
+    return f"{n} " + t(fr, en) + ("s" if n > 1 else "")
+
+
+def plat(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
+
+
+def pref_fichier():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gulos-bienvenue"
+
+
+def fenetre(packs, accueil, nom):
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gio, GLib, Gtk, Pango
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
     GLib.set_prgname("gulos-setup")  # relie la fenêtre à son icône sous Wayland
-    win = Gtk.Window(title=t("Bienvenue dans GulOS", "Welcome to GulOS") if accueil
-                     else t("Choix des applications", "Choose applications"))
-    win.set_default_size(760, 640)
+    apps = {a["id"]: a for p in packs for a in p["applications"]}
+    pack_de = {a["id"]: p for p in packs for a in p["applications"]}
+    besoin_de = {(p["id"], b["id"]): texte(b["nom"]) for p in packs for b in p.get("besoins", [])}
+    index = {i: plat(" ".join([tous(a["nom"]), tous(a["usage"]), " ".join(a.get("windows", [])), tous(pack_de[i]["nom"]),
+                               besoin_de.get((pack_de[i]["id"], a.get("besoin")), "")])) for i, a in apps.items()}
+    choix = {}      # id -> "installer" | "retirer"
+    par_question = {}  # id -> réponse qui l'a coché
+    widgets = {}    # id -> cases et boutons qui le montrent
+    etat = {"deb": set(), "fl": set(), "calme": False, "page": None, "vu_actif": 0, "actif": True}
+    reseau = Gio.NetworkMonitor.get_default()
+
+    def relire():
+        etat["deb"], etat["fl"] = installees()
+
+    relire()
+
+    def est(a):
+        return present(a, etat["deb"], etat["fl"])
+
+    win = Gtk.Window(title=t(f"Compléter {nom}", f"Complete {nom}"))
+    win.set_default_size(980, 680)
     win.set_position(Gtk.WindowPosition.CENTER)
     if os.path.exists(ICONE):
         win.set_icon_from_file(ICONE)
     win.connect("destroy", Gtk.main_quit)
-    pages = Gtk.Stack()
-    win.add(pages)
+    ecrans = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+    win.add(ecrans)
 
-    def etiquette(txt, attenue=False, taille=1.0, gras=False):
-        e = Gtk.Label(label=txt, xalign=0, wrap=True)
+    def etiquette(txt, attenue=False, taille=1.0, gras=False, xalign=0):
+        e = Gtk.Label(label=txt, xalign=xalign, wrap=True)
+        e.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         attrs = Pango.AttrList()
         attrs.insert(Pango.attr_scale_new(taille))
         if gras:
@@ -163,129 +616,693 @@ def fenetre(packs, accueil):
         return e
 
     def boite(vertical=True, espace=6, marge=0):
-        sens = Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL
-        return Gtk.Box(orientation=sens, spacing=espace, margin=marge)
+        return Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,
+                       spacing=espace, margin=marge)
 
-    # Choix
-    page = boite(espace=12, marge=18)
-    page.pack_start(etiquette(t("Que veux-tu ajouter ?", "What do you want to add?"), taille=1.5, gras=True), False, False, 0)
-    page.pack_start(etiquette(t(
-        "Rien n'est obligatoire. Tu peux revenir ici quand tu veux : « Choix des applications » dans le menu. "
-        "La logithèque retire ce qui ne te sert plus.",
-        "Nothing is required. You can come back at any time: \"Choose applications\" in the menu. "
-        "The software centre removes what you no longer need.")), False, False, 0)
-    liste = boite(espace=18, marge=6)
-    defile = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-    defile.add(liste)
-    page.pack_start(defile, True, True, 0)
-    bas = boite(False, 12)
-    etat = etiquette("", attenue=True)
-    plus_tard = Gtk.Button(label=t("Plus tard", "Later"))
-    plus_tard.connect("clicked", lambda *_: win.destroy())
-    ok = Gtk.Button(label=t("Installer", "Install"))
-    ok.get_style_context().add_class("suggested-action")
-    bas.pack_start(etat, True, True, 0)
-    bas.pack_end(ok, False, False, 0)
-    bas.pack_end(plus_tard, False, False, 0)
-    page.pack_end(bas, False, False, 0)
-    pages.add_named(page, "choix")
+    def bouton(txt, action=None, principal=False):
+        b = Gtk.Button.new_with_mnemonic(txt)
+        if principal:
+            b.get_style_context().add_class("suggested-action")
+            b.set_can_default(True)
+        if action:
+            b.connect("clicked", lambda *_: action())
+        return b
 
-    reseau = Gio.NetworkMonitor.get_default()
-    cases = []
-    deja = installees()
-
-    def choisies():
-        return [a for c, a in cases if c.get_active() and c.get_sensitive()]
-
-    def compter(*_):
-        total = sum(a["taille"] for a in choisies())
-        ok.set_sensitive(bool(total) and reseau.get_network_available())
-        if not reseau.get_network_available():
-            etat.set_text(t("Pas de réseau : connecte-toi, puis choisis.", "No network: connect first, then choose."))
-        else:
-            etat.set_text(t(f"{total} Mo à télécharger", f"{total} MB to download") if total else "")
-
-    for pack in packs:
-        groupe = boite()
+    def ecran(nom_ecran, titre, corps, boutons, gauche=(), droite=None):
+        page = boite(espace=12, marge=18)
         tete = boite(False, 12)
-        tete.pack_start(etiquette(texte(pack["nom"]), taille=1.2, gras=True), True, True, 0)
-        tout = Gtk.CheckButton(label=t("Tout le pack", "Whole pack"))
-        tout.get_accessible().set_name(f"{texte(pack['nom'])} : {t('tout le pack', 'whole pack')}")
-        tete.pack_end(tout, False, False, 0)
-        groupe.pack_start(tete, False, False, 0)
-        du_pack = []
-        for a in pack["applications"]:
-            case = Gtk.CheckButton()
-            lignes = boite(espace=0)
-            nom = texte(a["nom"])
-            present = paquets(a)[0] in deja
-            lignes.pack_start(etiquette(nom + (t(" (installé)", " (installed)") if present else ""), gras=True), False, False, 0)
-            lignes.pack_start(etiquette(texte(a["usage"])), False, False, 0)
-            lignes.pack_start(etiquette(details(a), attenue=True, taille=0.85), False, False, 0)
-            case.add(lignes)
-            case.get_accessible().set_name(f"{nom}. {texte(a['usage'])}. {details(a)}")
-            case.set_active(present)
-            case.set_sensitive(not present)
-            case.connect("toggled", compter)
-            groupe.pack_start(case, False, False, 0)
-            cases.append((case, a))
-            if not present and not a.get("variante"):
-                du_pack.append(case)
-        tout.set_sensitive(bool(du_pack))
-        tout.connect("toggled", lambda b, cs: [c.set_active(b.get_active()) for c in cs], du_pack)
-        liste.pack_start(groupe, False, False, 0)
+        tete.pack_start(etiquette(titre, taille=1.5, gras=True), True, True, 0)
+        if droite:
+            tete.pack_end(droite, False, False, 0)
+        page.pack_start(tete, False, False, 0)
+        page.pack_start(corps, True, True, 0)
+        bas = boite(False, 8)
+        for b in gauche:
+            bas.pack_start(b, False, False, 0)
+        for b in reversed(boutons):
+            bas.pack_end(b, False, False, 0)
+        page.pack_end(bas, False, False, 0)
+        ecrans.add_named(page, nom_ecran)
+        return page
 
-    # Installation
-    page2 = boite(espace=12, marge=18)
-    titre = etiquette(t("Installation en cours", "Installing"), taille=1.5, gras=True)
-    barre = Gtk.ProgressBar()
-    journal = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.CHAR)
-    defile2 = Gtk.ScrolledWindow()
-    defile2.add(journal)
-    fermer = Gtk.Button(label=t("Fermer", "Close"), halign=Gtk.Align.END)
-    fermer.connect("clicked", lambda *_: win.destroy())
-    for w, etend in ((titre, False), (barre, False), (defile2, True), (fermer, False)):
-        page2.pack_start(w, etend, etend, 0)
-    pages.add_named(page2, "installation")
+    def montrer(nom_ecran, defaut=None):
+        ecrans.set_visible_child_name(nom_ecran)
+        if defaut:
+            defaut.grab_default()
+            defaut.grab_focus()
 
-    def ecrire(ligne):
-        tampon = journal.get_buffer()
-        tampon.insert(tampon.get_end_iter(), ligne)
-        journal.scroll_to_iter(tampon.get_end_iter(), 0, False, 0, 0)
+    def taille(ids):
+        return sum(apps[i]["taille"] for i in ids)
 
-    def fini(code):
-        fermer.set_sensitive(True)
-        barre.hide()
-        fermer.grab_focus()
-        titre.set_text({
-            0: t("C'est installé", "Installed"),
-            # pkexec : fenêtre fermée, ou mot de passe refusé
-            126: t("Installation annulée", "Installation cancelled"),
-            127: t("Installation annulée", "Installation cancelled"),
-        }.get(code, t("Tout n'a pas pu être installé", "Some applications could not be installed")))
+    def noms(ids):
+        return ", ".join(texte(apps[i]["nom"]) for i in ids)
 
-    def travailler(ids):
-        p = subprocess.Popen(["pkexec", "/usr/bin/gulo", "setup", *ids], text=True, errors="replace",
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        for ligne in p.stdout:
-            GLib.idle_add(ecrire, ligne)
-        GLib.idle_add(fini, p.wait())
+    # 1. Accueil -------------------------------------------------------------------------------------------
+    recommandes = [i for i in accueil.get("recommandes", []) if i in apps]
+    a_recommander = [i for i in recommandes if not est(apps[i])]
+    corps = boite(espace=14)
+    corps.pack_start(etiquette(texte(accueil["intro"]) if accueil.get("intro") else t(
+        "Rien n'est obligatoire. Tu peux revenir ici quand tu veux : « Compléter GulOS » dans le menu.",
+        "Nothing is required. You can come back at any time: \"Complete GulOS\" in the menu.")), False, False, 0)
+    depart_essentiel = Gtk.RadioButton.new_with_mnemonic(None, t("_Essentiel : rien de plus", "_Essential: nothing more"))
+    corps.pack_start(depart_essentiel, False, False, 0)
+    depart_reco = None
+    if recommandes:
+        depart_reco = Gtk.RadioButton.new_with_mnemonic_from_widget(depart_essentiel, (
+            t("_Recommandé : ", "_Recommended: ") + noms(a_recommander) + f" · {taille(a_recommander)} {t('Mo', 'MB')}")
+            if a_recommander else t("_Recommandé : déjà installé", "_Recommended: already installed"))
+        depart_reco.set_sensitive(bool(a_recommander))
+        corps.pack_start(depart_reco, False, False, 0)
+    depart_choix = Gtk.RadioButton.new_with_mnemonic_from_widget(depart_essentiel, t("_Je choisis", "I _choose"))
+    corps.pack_start(depart_choix, False, False, 0)
+    (depart_reco if a_recommander else depart_choix).set_active(True)
+    importer_b = Gtk.LinkButton(uri="", label=t("Reprendre une liste exportée…", "Use an exported list…"), halign=Gtk.Align.START)
+    corps.pack_start(importer_b, False, False, 0)
+    demarrage = Gtk.CheckButton.new_with_mnemonic(t("_Ouvrir au démarrage", "_Open at startup"))
+    demarrage.set_active(not pref_fichier().exists())
 
-    def demarrer(*_):
-        ids = [a["id"] for a in choisies()]
-        fermer.set_sensitive(False)
-        pages.set_visible_child_name("installation")
-        GLib.timeout_add(150, lambda: barre.pulse() or not fermer.get_sensitive())
-        threading.Thread(target=travailler, args=(ids,), daemon=True).start()
+    def regler_demarrage(c):
+        f = pref_fichier()
+        if c.get_active():
+            f.unlink(missing_ok=True)
+        else:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.touch()
 
-    # Fermer la fenêtre pendant l'installation couperait son journal, donc APT en plein travail.
-    win.connect("delete-event", lambda *_: pages.get_visible_child_name() == "installation" and not fermer.get_sensitive())
-    ok.connect("clicked", demarrer)
-    reseau.connect("network-changed", compter)
-    compter()
+    demarrage.connect("toggled", regler_demarrage)
+
+    def continuer_accueil():
+        if depart_essentiel.get_active():
+            win.destroy()
+        elif depart_reco is not None and depart_reco.get_active():
+            choix.clear()
+            par_question.clear()
+            choix.update({i: "installer" for i in a_recommander})
+            aller_recap()
+        else:  # « Je choisis » : rien de coché d'avance
+            choix.clear()
+            par_question.clear()
+            if question:
+                montrer("question", continuer_q)
+            else:
+                aller_themes(rebatir=True)
+
+    continuer_a = bouton(t("_Continuer", "_Continue"), continuer_accueil, True)
+    ecran("accueil", t(f"Compléter {nom}", f"Complete {nom}"), corps,
+          [bouton(t("_Plus tard", "_Later"), win.destroy), continuer_a], [demarrage])
+
+    def importer(*_):
+        d = Gtk.FileChooserDialog(title=t("Liste exportée", "Exported list"), transient_for=win,
+                                  action=Gtk.FileChooserAction.OPEN)
+        d.add_buttons(t("_Annuler", "_Cancel"), Gtk.ResponseType.CANCEL, t("_Ouvrir", "_Open"), Gtk.ResponseType.ACCEPT)
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            ids = lire_liste(d.get_filename())
+            choix.clear()
+            par_question.clear()
+            choix.update({i: "installer" for i in ids if i in apps and not est(apps[i])})
+            ignores = [i for i in ids if i not in apps]
+            d.destroy()
+            aller_recap(t("Ignorés, absents de ce catalogue : ", "Ignored, not in this catalogue: ") + ", ".join(ignores)
+                        if ignores else "")
+        else:
+            d.destroy()
+        return True
+
+    importer_b.connect("activate-link", importer)
+
+    # 2. La question de l'édition ------------------------------------------------------------------------
+    question = accueil.get("question")
+    reponses = []
+    if question:
+        corps = boite(espace=10)
+        for r in question["reponses"]:
+            coche = [i for i in r.get("coche", []) if i in apps]
+            c = Gtk.CheckButton()
+            ligne = boite(False, 12)
+            n = etiquette(texte(r["nom"]))
+            n.set_size_request(340, -1)
+            ligne.pack_start(n, False, False, 0)
+            if coche:
+                ligne.pack_start(etiquette(t("coche ", "ticks ") + noms(coche), attenue=True), False, False, 0)
+            c.add(ligne)
+            c.get_accessible().set_name(texte(r["nom"]) + (f". {t('coche', 'ticks')} {noms(coche)}" if coche else ""))
+            corps.pack_start(c, False, False, 0)
+            reponses.append((c, r, coche))
+        corps.pack_start(etiquette(t("Ta réponse ouvre les bons thèmes et coche des logiciels ; elle n'installe rien.",
+                                     "Your answer opens the right themes and ticks software; it installs nothing."),
+                                   attenue=True), False, False, 12)
+
+        def continuer_question():
+            ouverts = []
+            for i in par_question:  # réponse changée après un retour : ses cases partent avec elle
+                choix.pop(i, None)
+            par_question.clear()
+            for c, r, coche in reponses:
+                if c.get_active():
+                    for i in coche:
+                        if not est(apps[i]):
+                            choix[i] = "installer"
+                            par_question.setdefault(i, texte(r["nom"]))
+                    ouverts += [o for o in r.get("ouvre", []) if o not in ouverts]
+            types[:] = [p for o in ouverts for p in types if p["id"] == o] + [p for p in types if p["id"] not in ouverts]
+            aller_themes(rebatir=True)
+
+        continuer_q = bouton(t("_Continuer", "_Continue"), continuer_question, True)
+        ecran("question", texte(question["texte"]), corps,
+              [bouton(t("_Retour", "_Back"), lambda: montrer("accueil", continuer_a)), continuer_q])
+
+    # 3. Thèmes, une page par type ----------------------------------------------------------------------
+    types = list(packs)
+    corps = boite(espace=8)
+    recherche = Gtk.SearchEntry(placeholder_text=t("Rechercher : nom, usage, logiciel Windows", "Search: name, use, Windows software"))
+    recherche.set_width_chars(38)
+    recherche.get_accessible().set_name(t("Rechercher dans tous les types", "Search all types"))
+    milieu = Gtk.Paned()
+    liste_types = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
+    liste_types.get_accessible().set_name(t("Types de logiciels", "Software types"))
+    defile_types = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    defile_types.add(liste_types)
+    defile_types.set_size_request(220, -1)
+    milieu.pack1(defile_types, False, False)
+    pages = Gtk.Stack()
+    defile_page = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    defile_page.add(pages)
+    milieu.pack2(defile_page, True, False)
+    coches_q = etiquette("")
+    corps.pack_start(coches_q, False, False, 0)
+    corps.pack_start(milieu, True, True, 0)
+    panier = etiquette("", gras=True)
+    voir_panier = Gtk.MenuButton(label=t("Voir le panier", "View basket"), use_underline=True)
+    pop = Gtk.Popover(relative_to=voir_panier)
+    voir_panier.set_popover(pop)
+
+    def meta(a):
+        bouts = [t("conseillé", "recommended")] if a.get("conseille") else []
+        bouts += [f"{a['taille']} {t('Mo', 'MB')}", t("propriétaire", "proprietary") if proprietaire(a) else texte(a["licence"]),
+                  {"debian": "Debian", "flathub": "Flathub"}[a["source"]]]
+        return " · ".join(bouts)
+
+    def fiche(a):
+        lignes = [texte(a["usage"]), t("Données envoyées : ", "Data sent: ") + texte(a["donnees"])]
+        if a.get("windows"):
+            lignes.append(t("Remplace : ", "Replaces: ") + ", ".join(a["windows"]))
+        if a.get("ecoute"):
+            lignes.append("⚠ " + t("Écoute le réseau, bloqué par le pare-feu : ", "Listens on the network, blocked by the firewall: ") + texte(a["ecoute"]))
+        if a.get("service"):
+            lignes.append("⚠ " + texte(a["service"]))
+        return lignes
+
+    def regler(i):
+        etat["calme"] = True
+        for w in widgets.get(i, []):
+            w.set_active(i in choix)
+        etat["calme"] = False
+        compter()
+
+    def basculer(w, i, op):
+        if etat["calme"]:
+            return
+        if w.get_active():
+            choix[i] = op
+        else:
+            choix.pop(i, None)
+        regler(i)
+
+    def ligne_app(a, ou=None):
+        i = a["id"]
+        ligne = boite(False, 10)
+        texte_app = boite(espace=1)
+        tete = boite(False, 8)
+        tete.pack_start(etiquette(texte(a["nom"]), gras=True), False, False, 0)
+        tete.pack_start(etiquette(meta(a), attenue=True, taille=0.9), False, False, 0)
+        texte_app.pack_start(tete, False, False, 0)
+        for l in fiche(a):
+            texte_app.pack_start(etiquette(l, attenue=not l.startswith(texte(a["usage"])), taille=0.9), False, False, 0)
+        if ou:
+            texte_app.pack_start(etiquette(ou, attenue=True, taille=0.85), False, False, 0)
+        if i in par_question:
+            texte_app.pack_start(etiquette(t(f"coché par ta réponse « {par_question[i]} »",
+                                             f"ticked by your answer \"{par_question[i]}\""), gras=True, taille=0.85), False, False, 0)
+        nom_lu = f"{texte(a['nom'])}. {meta(a)}. " + ". ".join(fiche(a))
+        if est(a):
+            ligne.pack_start(etiquette("✓", gras=True), False, False, 4)
+            ligne.pack_start(texte_app, True, True, 0)
+            ligne.pack_start(etiquette(t("installé", "installed"), attenue=True), False, False, 0)
+            w = Gtk.ToggleButton.new_with_label(t("Retirer", "Remove"))
+            w.set_valign(Gtk.Align.CENTER)
+            w.get_accessible().set_name(f"{t('Retirer', 'Remove')} {nom_lu}")
+            ligne.pack_end(w, False, False, 0)
+            op = "retirer"
+        else:
+            w = Gtk.CheckButton()
+            w.add(texte_app)
+            w.get_accessible().set_name(nom_lu)
+            ligne.pack_start(w, True, True, 0)
+            op = "installer"
+        w.set_active(i in choix)
+        w.connect("toggled", basculer, i, op)
+        widgets.setdefault(i, []).append(w)
+        w.connect("destroy", lambda w: widgets[i].remove(w) if w in widgets.get(i, []) else None)
+        return ligne
+
+    def page_type(p):
+        page = boite(espace=6, marge=12)
+        page.pack_start(etiquette(texte(p["nom"]), taille=1.3, gras=True), False, False, 0)
+        groupes = [(b["id"], texte(b["nom"])) for b in p.get("besoins", [])] + [(None, t("Autres", "Others") if p.get("besoins") else "")]
+        for bid, bnom in groupes:
+            les = [a for a in p["applications"] if a.get("besoin") == bid]
+            if not les:
+                continue
+            les.sort(key=lambda a: not a.get("conseille"))
+            if bnom:
+                page.pack_start(etiquette(bnom, gras=True, taille=1.1), False, False, 6)
+            tete, reste = (les[:1], les[1:]) if p.get("besoins") else (les, [])
+            for a in tete:
+                page.pack_start(ligne_app(a), False, False, 2)
+            if reste:
+                ex = Gtk.Expander(label=t(f"Voir les {len(reste)} autres", f"Show {len(reste)} more") if len(reste) > 1
+                                  else t("Voir l'autre", "Show 1 more"))
+                ex.set_use_underline(False)
+                ex.set_expanded(any(a["id"] in choix or est(a) for a in reste))
+                dedans = boite(espace=2)
+                for a in reste:
+                    dedans.pack_start(ligne_app(a), False, False, 2)
+                ex.add(dedans)
+                page.pack_start(ex, False, False, 2)
+        page.show_all()
+        return page
+
+    def etiquette_type(p):
+        n = sum(1 for a in p["applications"] if choix.get(a["id"]) == "installer")
+        return texte(p["nom"]) + (f" ({n})" if n else "")
+
+    def batir_types():
+        for r in liste_types.get_children():
+            liste_types.remove(r)
+        for p in types:
+            r = Gtk.ListBoxRow()
+            r.add(etiquette(etiquette_type(p), xalign=0))
+            r.get_child().set_margin_start(8)
+            r.get_child().set_margin_top(6)
+            r.get_child().set_margin_bottom(6)
+            r.pack = p
+            liste_types.add(r)
+        liste_types.show_all()
+
+    def choisir_type(lb, r):
+        if r is None:
+            return
+        p = r.pack
+        if not pages.get_child_by_name(p["id"]):
+            pages.add_named(page_type(p), p["id"])
+        etat["page"] = p["id"]
+        if not recherche.get_text():
+            pages.set_visible_child_name(p["id"])
+            defile_page.get_vadjustment().set_value(0)
+        precedent.set_sensitive(r.get_index() > 0)
+        suivant.set_sensitive(r.get_index() < len(types) - 1)
+
+    liste_types.connect("row-selected", choisir_type)
+
+    def deplacer(pas):
+        r = liste_types.get_selected_row()
+        n = (r.get_index() if r else 0) + pas
+        if 0 <= n < len(types):
+            recherche.set_text("")
+            liste_types.select_row(liste_types.get_row_at_index(n))
+
+    def chercher(*_):
+        q = plat(recherche.get_text().strip())
+        ancien = pages.get_child_by_name("recherche")
+        if ancien:
+            ancien.destroy()
+        if not q:
+            if etat["page"]:
+                pages.set_visible_child_name(etat["page"])
+            return
+        mots = q.split()
+        trouves = [i for i in apps if all(m in index[i] for m in mots)][:60]
+        page = boite(espace=6, marge=12)
+        page.pack_start(etiquette(nombre(len(trouves), "résultat", "result") + t(" dans tous les types", " in all types"),
+                                  gras=True, taille=1.1), False, False, 0)
+        for i in trouves:
+            p = pack_de[i]
+            ou = texte(p["nom"]) + (f" › {besoin_de[(p['id'], apps[i]['besoin'])]}" if apps[i].get("besoin") else "")
+            page.pack_start(ligne_app(apps[i], t("dans ", "in ") + ou), False, False, 2)
+        page.show_all()
+        pages.add_named(page, "recherche")
+        pages.set_visible_child_name("recherche")
+
+    recherche.connect("search-changed", chercher)
+
+    def compter():
+        inst = [i for i, op in choix.items() if op == "installer"]
+        ret = [i for i, op in choix.items() if op == "retirer"]
+        txt = nombre(len(inst), "logiciel", "application") + f" · {taille(inst)} {t('Mo', 'MB')}"
+        if ret:
+            txt += t(f" · {len(ret)} à retirer", f" · {len(ret)} to remove")
+        panier.set_text(txt)
+        for r in liste_types.get_children():
+            r.get_child().set_text(etiquette_type(r.pack))
+        vers_recap.set_sensitive(bool(choix))
+
+    def remplir_panier(*_):
+        for c in pop.get_children():
+            pop.remove(c)
+        b = boite(espace=4, marge=10)
+        if not choix:
+            b.pack_start(etiquette(t("Le panier est vide.", "The basket is empty.")), False, False, 0)
+        for i, op in sorted(choix.items(), key=lambda x: x[1]):
+            l = boite(False, 8)
+            l.pack_start(etiquette((t("Retirer ", "Remove ") if op == "retirer" else "") + texte(apps[i]["nom"])), True, True, 0)
+            if op == "installer":
+                l.pack_start(etiquette(f"{apps[i]['taille']} {t('Mo', 'MB')}", attenue=True), False, False, 0)
+            x = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.BUTTON)
+            x.set_relief(Gtk.ReliefStyle.NONE)
+            x.get_accessible().set_name(t(f"Enlever {texte(apps[i]['nom'])} du panier", f"Take {texte(apps[i]['nom'])} out of the basket"))
+            x.connect("clicked", lambda _b, i=i: (choix.pop(i, None), regler(i), remplir_panier()))
+            l.pack_end(x, False, False, 0)
+            b.pack_start(l, False, False, 0)
+        b.show_all()
+        pop.add(b)
+
+    voir_panier.connect("toggled", lambda m: m.get_active() and remplir_panier())
+    precedent = bouton(t("Type _précédent", "_Previous type"), lambda: deplacer(-1))
+    suivant = bouton(t("Type _suivant", "_Next type"), lambda: deplacer(1))
+    vers_recap = bouton(t("Ré_capitulatif", "Su_mmary"), lambda: aller_recap(), True)
+    ecran("themes", t(f"Compléter {nom}", f"Complete {nom}"), corps, [precedent, suivant, vers_recap],
+          [bouton(t("_Retour", "_Back"), lambda: montrer("question" if question else "accueil",
+                                                       continuer_q if question else continuer_a)), panier, voir_panier], recherche)
+
+    def aller_themes(rebatir=False):
+        if rebatir or not liste_types.get_children():
+            for c in pages.get_children():
+                c.destroy()
+            batir_types()
+        liste_types.select_row(liste_types.get_row_at_index(0))
+        compter()
+        coches_q.set_text(t("Ta réponse a coché : ", "Your answer ticked: ") + noms(par_question) + t(
+            ". Rien d'autre n'est coché ; décoche ce que tu ne veux pas.", ". Nothing else is ticked; untick what you do not want.")
+                          if par_question else t("Rien n'est coché d'avance.", "Nothing is ticked in advance."))
+        montrer("themes", vers_recap)
+        recherche.grab_focus()
+
+    accel = Gtk.AccelGroup()
+    win.add_accel_group(accel)
+    accel.connect(Gdk.keyval_from_name("f"), Gdk.ModifierType.CONTROL_MASK, 0,
+                  lambda *_: ecrans.get_visible_child_name() == "themes" and (recherche.grab_focus() or True))
+
+    # 4. Récapitulatif -------------------------------------------------------------------------------------
+    corps = boite(espace=8)
+    recap_titre = etiquette("", gras=True, taille=1.1)
+    recap_liste = etiquette("")
+    recap_changes = boite(espace=4)
+    recap_note = etiquette("", attenue=True)
+    for w in (recap_titre, recap_liste, etiquette(t("Ce qui change :", "What changes:"), gras=True), recap_changes, recap_note):
+        corps.pack_start(w, False, False, 0)
+    defile_recap = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    defile_recap.add(corps)
+    installer_b = bouton(t("_Installer", "_Install"), lambda: lancer(), True)
+    ecran("recap", t("Avant de valider", "Before confirming"), defile_recap,
+          [bouton(t("_Retour", "_Back"), lambda: aller_themes()), installer_b])
+
+    def mesurer(inst_deb, ret_deb):
+        """Tailles exactes des paquets Debian, d'après APT."""
+        try:
+            import apt
+            import apt_pkg
+            apt_pkg.init_config()
+            apt_pkg.config.set("APT::Install-Recommends", "false")
+            c = apt.Cache()
+            with c.actiongroup():
+                for p in inst_deb:
+                    c[p].mark_install(from_user=True)
+                for p in ret_deb:
+                    if c[p].is_installed:
+                        c[p].mark_delete()
+            return c.required_download // 1000000, c.required_space // 1000000
+        except Exception:  # listes absentes : apt update jamais fait
+            return None
+
+    def aller_recap(note=""):
+        recap_note.set_text(note)
+        inst = [i for i, op in choix.items() if op == "installer"]
+        ret = [i for i, op in choix.items() if op == "retirer"]
+        fl = [i for i in inst if apps[i]["source"] == "flathub"]
+        recap_titre.set_text(nombre(len(inst), "logiciel", "application") + t(" à installer", " to install")
+                             + (t(f", {len(ret)} à retirer", f", {len(ret)} to remove") if ret else "")
+                             + t(" · mesure des tailles…", " · measuring sizes…"))
+        recap_liste.set_text("\n".join([f"+ {texte(apps[i]['nom'])}" for i in inst] + [f"− {texte(apps[i]['nom'])}" for i in ret]))
+        for c in recap_changes.get_children():
+            c.destroy()
+        changes = []
+        if fl and "flathub" not in sortie("flatpak", "remotes", "--columns=name"):
+            changes.append(t("Flathub ajouté comme source ; la première fois, environ 1 Go de composants communs en plus",
+                             "Flathub added as a source; the first time, about 1 GB of shared components on top"))
+        for i in inst:
+            a, n = apps[i], texte(apps[i]["nom"])
+            if proprietaire(a):
+                changes.append(t(f"{n} : logiciel propriétaire", f"{n}: proprietary software"))
+            if texte(a["donnees"]) not in ("rien", "nothing"):
+                changes.append(t(f"{n} : données envoyées, {texte(a['donnees'])}", f"{n}: data sent, {texte(a['donnees'])}"))
+            if a.get("ecoute"):
+                changes.append(t(f"{n} : écoute le réseau ({texte(a['ecoute'])}) ; le pare-feu de GulOS le bloque, rien n'est ouvert",
+                                 f"{n}: listens on the network ({texte(a['ecoute'])}); the GulOS firewall blocks it, nothing is opened"))
+            if a.get("service"):
+                changes.append(f"{n} : {texte(a['service'])}")
+        if not any(apps[i].get("service") for i in inst):
+            changes.append(t("aucun service ajouté", "no service added"))
+        changes.append(t("aucun port ouvert", "no port opened"))
+        if os.path.ismount("/.snapshots"):
+            changes.append(t("Un instantané est pris avant : « gulo rollback » annule. Les applications Flathub n'y sont pas comprises.",
+                             "A snapshot is taken first: \"gulo rollback\" undoes it. Flathub applications are not included."))
+        else:
+            changes.append(t("Pas d'instantané sur ce système : rien ne permettra d'annuler d'un coup.",
+                             "No snapshots on this system: nothing will undo it in one go."))
+        for c in changes:
+            recap_changes.pack_start(etiquette("· " + c), False, False, 0)
+        recap_changes.show_all()
+        installer_b.set_label(t("_Installer", "_Install") if inst else t("_Retirer", "_Remove"))
+        installer_b.set_sensitive(bool(choix) and (reseau.get_network_available() or not inst))
+        if inst and not reseau.get_network_available():
+            recap_note.set_text(t("Pas de réseau : connecte-toi, puis installe.", "No network: connect first, then install."))
+        montrer("recap", installer_b)
+
+        inst_deb = [p for i in inst if apps[i]["source"] == "debian" for p in paquets(apps[i])]
+        ret_deb = [p for i in ret if apps[i]["source"] == "debian" for p in paquets(apps[i])]
+
+        def fini(m):
+            base = recap_titre.get_text().split(" · ")[0]
+            if m is None:
+                recap_titre.set_text(base + t(f" · {taille(inst)} Mo à télécharger d'après le catalogue ; place sur le disque non mesurée",
+                                              f" · {taille(inst)} MB to download according to the catalogue; disk space not measured"))
+            else:
+                dl, disque = m[0] + taille(fl), m[1]
+                recap_titre.set_text(base + t(f" · {dl} Mo à télécharger", f" · {dl} MB to download")
+                                     + (t(f" · Debian : {disque:+} Mo sur le disque", f" · Debian: {disque:+} MB on disk")
+                                        if inst_deb or ret_deb else "")
+                                     + (t(" · Flathub : place sur le disque non mesurée", " · Flathub: disk space not measured") if fl else ""))
+
+        threading.Thread(target=lambda: GLib.idle_add(fini, mesurer(inst_deb, ret_deb)), daemon=True).start()
+
+    def lancer():
+        installer_b.set_sensitive(False)
+        ops = [f"{op}:{i}" for i, op in choix.items()]
+
+        def fait(code):
+            if code == 0:
+                choix.clear()
+                par_question.clear()
+                aller_installation()
+            else:
+                installer_b.set_sensitive(True)
+                recap_note.set_text({126: t("Annulé : rien n'a changé.", "Cancelled: nothing changed."),
+                                     127: t("Annulé : rien n'a changé.", "Cancelled: nothing changed."),
+                                     75: t("Un travail est déjà en cours.", "A job is already running.")}.get(
+                    code, t(f"La demande a échoué (code {code}).", f"The request failed (code {code}).")))
+
+        threading.Thread(target=lambda: GLib.idle_add(fait, subprocess.run(
+            ["pkexec", "/usr/bin/gulo", "setup", "--demande", *ops], stdin=subprocess.DEVNULL).returncode), daemon=True).start()
+
+    # 5. Installation ---------------------------------------------------------------------------------------
+    corps = boite(espace=6)
+    suivi = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+    suivi_attente = etiquette("", gras=True)
+    corps.pack_start(suivi_attente, False, False, 0)
+    defile_suivi = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    defile_suivi.add(suivi)
+    corps.pack_start(defile_suivi, True, True, 0)
+    corps.pack_start(etiquette(t("Tu peux fermer cette fenêtre : le travail continue, et reprend après un redémarrage.",
+                                 "You can close this window: the work goes on, and resumes after a restart."), attenue=True), False, False, 0)
+    reprendre_b = bouton(t("Re_prendre", "Re_sume"), lambda: subprocess.Popen(["pkexec", "/usr/bin/gulo", "setup", "--reprendre"]))
+    masquer = bouton(t("_Masquer", "_Hide"), win.destroy, True)
+    ecran("installation", t("Installation", "Installation"), corps, [reprendre_b, masquer])
+    lignes_suivi = {}
+
+    def ligne_suivi(cle, nom_l):
+        if cle not in lignes_suivi:
+            l = boite(False, 10, 4)
+            n = etiquette(nom_l, gras=True)
+            n.set_size_request(220, -1)
+            s = etiquette("")
+            l.pack_start(n, False, False, 0)
+            l.pack_start(s, True, True, 0)
+            suivi.add(l)
+            l.show_all()
+            lignes_suivi[cle] = s
+        return lignes_suivi[cle]
+
+    def instantane_texte(ins):
+        return {"attente": t("· instantané en attente", "· snapshot waiting"),
+                "fait": t(f"✓ pris, n° {ins.get('numero')}", f"✓ taken, no. {ins.get('numero')}"),
+                "sans": t("– aucun : pas d'instantanés sur ce système", "– none: no snapshots on this system"),
+                "echec": "✗ " + raison(ins.get("raison"))}.get(ins["etat"], "")
+
+    def sonder():
+        e = lire_etat()
+        if not e or ecrans.get_visible_child_name() != "installation":
+            return ecrans.get_visible_child_name() == "installation"
+        ligne_suivi("instantane", t("Instantané", "Snapshot")).set_text(instantane_texte(e["instantane"]))
+        for el in e["elements"]:
+            marque = {"installe": "✓ ", "retire": "✓ ", "echec": "✗ ", "encours": "⟳ "}.get(el["etat"], "· ")
+            ligne_suivi(el["id"], texte(apps[el["id"]]["nom"]) if el["id"] in apps else el["id"]).set_text(marque + etat_texte(el))
+        if time.time() - etat["vu_actif"] > 3:
+            etat["vu_actif"] = time.time()
+            etat["actif"] = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE]).returncode == 0
+        arrete = not e.get("fin") and not etat["actif"]
+        suivi_attente.set_text(attente_texte(e) or (t("Le travail est interrompu ; il reprendra au prochain démarrage, ou maintenant :",
+                                                      "The work is interrupted; it will resume at the next start, or now:") if arrete else ""))
+        reprendre_b.set_visible(arrete)
+        if e.get("fin"):
+            aller_bilan(e)
+            return False
+        return True
+
+    def aller_installation():
+        for c in suivi.get_children():
+            c.destroy()
+        lignes_suivi.clear()
+        etat["vu_actif"] = 0
+        montrer("installation", masquer)
+        reprendre_b.hide()
+        sonder()
+        GLib.timeout_add(700, sonder)
+
+    # 6. Bilan ----------------------------------------------------------------------------------------------
+    corps = boite(espace=6)
+    bilan = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+    defile_bilan = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    defile_bilan.add(bilan)
+    corps.pack_start(defile_bilan, True, True, 0)
+    bilan_note = etiquette("", attenue=True)
+    corps.pack_start(bilan_note, False, False, 0)
+    reessayer = bouton(t("Réessayer les é_checs", "_Retry failures"), lambda: reessayer_echecs())
+    ok_b = bouton(t("_OK", "_OK"), win.destroy, True)
+    ecran("bilan", t("Terminé", "Done"), corps, [reessayer, bouton(t("_Exporter ma liste", "_Export my list"), lambda: exporter()), ok_b])
+    echecs = []
+
+    def ouvrir(a):
+        if a["source"] == "flathub":
+            info = Gio.DesktopAppInfo.new(paquets(a)[0] + ".desktop")
+            if info is None:
+                subprocess.Popen(["flatpak", "run", paquets(a)[0]])
+                return
+        else:
+            info = None
+            for f in (f for p in paquets(a) for f in sortie("dpkg", "-L", p)):
+                if re.match(r"/usr/share/applications/[^/]+\.desktop$", f):
+                    info = Gio.DesktopAppInfo.new_from_filename(f)
+                    if info and not info.get_nodisplay():
+                        break
+        if info:
+            info.launch([], None)
+
+    def peut_ouvrir(a):
+        if a["source"] == "flathub":
+            return True
+        return any(re.match(r"/usr/share/applications/[^/]+\.desktop$", f) for p in paquets(a)[:1] for f in sortie("dpkg", "-L", p))
+
+    def aller_bilan(e):
+        relire()
+        for c in bilan.get_children():
+            c.destroy()
+        echecs.clear()
+        for el in e["elements"]:
+            a = apps.get(el["id"])
+            l = boite(False, 10, 4)
+            if a is None:
+                l.pack_start(etiquette(f"✗ {el['id']} : {raison({'code': 'inconnu'})}"), True, True, 0)
+            else:
+                # L'état vient de dpkg et de flatpak, relus maintenant ; le travail ne donne que la raison d'un échec.
+                ok = (not est(a)) if el["op"] == "retirer" else complet(a, etat["deb"], etat["fl"])
+                n = texte(a["nom"])
+                if ok:
+                    l.pack_start(etiquette(f"✓ {n}" + (t(" : retiré", ": removed") if el["op"] == "retirer" else ""), gras=True), True, True, 0)
+                    if el["op"] == "installer" and peut_ouvrir(a):
+                        l.pack_end(bouton(t("Ouvrir", "Open"), lambda a=a: ouvrir(a)), False, False, 0)
+                else:
+                    echecs.append((el["op"], el["id"]))
+                    r = raison(el.get("raison")) or (t("non vérifié", "not checked"))
+                    l.pack_start(etiquette(f"✗ {n} : {r}", gras=True), True, True, 0)
+            bilan.add(l)
+        bilan.show_all()
+        ins = e["instantane"]
+        bilan_note.set_text(t(f"Instantané n° {ins['numero']} pris avant : « gulo rollback {ins['numero']} » revient à l'état d'avant, hors Flathub.",
+                              f"Snapshot no. {ins['numero']} taken first: \"gulo rollback {ins['numero']}\" goes back, except Flathub.")
+                            if ins.get("numero") else "")
+        reessayer.set_visible(bool(echecs))
+        pref_fichier().parent.mkdir(parents=True, exist_ok=True)
+        (pref_fichier().parent / "gulos-setup-vu").write_text(e["id"])
+        montrer("bilan", ok_b)
+
+    def reessayer_echecs():
+        choix.clear()
+        par_question.clear()
+        choix.update({i: op for op, i in echecs})
+        aller_recap()
+
+    def exporter():
+        d = Gtk.FileChooserDialog(title=t("Exporter ma liste", "Export my list"), transient_for=win, action=Gtk.FileChooserAction.SAVE)
+        d.add_buttons(t("_Annuler", "_Cancel"), Gtk.ResponseType.CANCEL, t("_Enregistrer", "_Save"), Gtk.ResponseType.ACCEPT)
+        d.set_do_overwrite_confirmation(True)
+        d.set_current_name(t("gulos-applications.txt", "gulos-applications.txt"))
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            Path(d.get_filename()).write_text(exporter_texte(apps), encoding="utf-8")
+            bilan_note.set_text(t(f"Liste écrite dans {d.get_filename()}.", f"List written to {d.get_filename()}."))
+        d.destroy()
+
     win.show_all()
+    e = lire_etat()
+    vu = pref_fichier().parent / "gulos-setup-vu"
+    if e and not e.get("fin"):
+        aller_installation()
+    elif e and (not vu.exists() or vu.read_text().strip() != e["id"]) and not os.environ.get("GULOS_SETUP_ACCUEIL"):
+        aller_bilan(e)
+    else:
+        montrer("accueil", continuer_a)
+
+    def guetter():
+        # Un travail lancé ailleurs (terminal, autre fenêtre) pendant l'accueil ou le bilan : on le suit.
+        e = lire_etat()
+        if e and not e.get("fin") and ecrans.get_visible_child_name() in ("accueil", "bilan"):
+            aller_installation()
+        return True
+    GLib.timeout_add(2000, guetter)
     Gtk.main()
     return 0
+
+
+def nom_edition():
+    """« GulOS Frenzy », d'après PRETTY_NAME sans le numéro de version."""
+    for ligne in Path("/etc/os-release").read_text(encoding="utf-8").splitlines():
+        if ligne.startswith("PRETTY_NAME="):
+            return ligne.split("=", 1)[1].strip('"').rsplit(" ", 1)[0]
+    return "GulOS"
+
+
+def racine(args):
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", "--", "/usr/bin/gulo", "setup", *args])
 
 
 def main(args):
@@ -294,34 +1311,78 @@ def main(args):
         return 0
     if args == ["--verifier"]:
         return verifier()
+    if args == ["--travail"]:
+        return travailler()
+    accueil = lire_accueil()
+    packs = ordonner(lire(edition()), accueil)
+    apps = {a["id"]: a for p in packs for a in p["applications"]}
+    if args[:1] == ["--demande"]:  # appelé par la fenêtre, via pkexec
+        ops = [tuple(o.split(":", 1)) for o in args[1:]]
+        if not ops or any(len(o) != 2 or o[0] not in ("installer", "retirer") or o[1] not in apps for o in ops):
+            return 64
+        return demander(ops)
+    if args == ["--reprendre"]:
+        return reprendre()
+    if args == ["--suivre"]:
+        return suivre(apps)
     if args == ["--bienvenue"]:
         import grp
-        fait = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gulos-bienvenue"
-        if os.path.exists("/run/live") or fait.exists() or grp.getgrnam("sudo").gr_gid not in os.getgroups():
+        e = lire_etat()
+        vu = pref_fichier().parent / "gulos-setup-vu"
+        bilan_en_attente = e and (not e.get("fin") or not vu.exists() or vu.read_text().strip() != e["id"])
+        if (os.path.exists("/run/live") or not packs or grp.getgrnam("sudo").gr_gid not in os.getgroups()
+                or (pref_fichier().exists() and not bilan_en_attente)):
             return 0
-        packs = lire(edition())
-        if not packs:
-            return 0
-        fait.parent.mkdir(parents=True, exist_ok=True)
-        fait.touch()
         time.sleep(6)  # Plasma ne donne le mode sombre aux applications GTK qu'après l'ouverture de la session
-        return fenetre(packs, True)
-    packs = lire(edition())
-    apps = {a["id"]: a for p in packs for a in p["applications"]}
+        return fenetre(packs, accueil, nom_edition())
     if args == ["--liste"]:
-        deja = installees()
+        deb, fl = installees()
         for p in packs:
             print(f"\n{texte(p['nom'])}")
             for a in p["applications"]:
-                print(f"  {'*' if paquets(a)[0] in deja else ' '} {a['id']:<14} {texte(a['usage'])}")
+                print(f"  {'*' if present(a, deb, fl) else ' '} {a['id']:<14} {texte(a['usage'])}")
         return 0
-    inconnus = [a for a in args if a not in apps]
+    if args[:1] == ["--exporter"] and len(args) <= 2:
+        txt = exporter_texte(apps)
+        if len(args) == 2:
+            Path(args[1]).write_text(txt, encoding="utf-8")
+        else:
+            print(txt, end="")
+        return 0
+    if args[:1] == ["--importer"] and len(args) == 2:
+        ids = lire_liste(args[1])
+        ignores = [i for i in ids if i not in apps]
+        if ignores:
+            print(t("Ignorés, absents de ce catalogue : ", "Ignored, not in this catalogue: ") + " ".join(ignores), file=sys.stderr)
+        deb, fl = installees()
+        args = [i for i in ids if i in apps and not present(apps[i], deb, fl)]
+        if not args:
+            print(t("Tout est déjà installé.", "Everything is already installed."))
+            return 0
+    op = "installer"
+    if args[:1] == ["--retirer"]:
+        op, args = "retirer", args[1:]
+    if not args:
+        if not packs:  # Ghost : rien pour l'hôte ; l'accueil de l'édition peut dire où aller
+            avis = texte(accueil["intro"]) if accueil.get("intro") else t(
+                "Cette édition ne propose pas d'applications à ajouter au système.",
+                "This edition offers no applications to add to the system.")
+            if sys.stdout.isatty():
+                print(avis)
+                return 0
+            import gi
+            gi.require_version("Gtk", "3.0")
+            from gi.repository import Gtk
+            Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK, text=avis).run()
+            return 0
+        return fenetre(packs, accueil, nom_edition())
+    inconnus = [a for a in args if a not in apps or a.startswith("-")]
     if inconnus:
         print(t("gulo : inconnu du catalogue : ", "gulo: not in the catalogue: ") + " ".join(inconnus), file=sys.stderr)
         return 64
-    if args:
-        return installer(args, apps)
-    return fenetre(packs, False)
+    racine(["--retirer", *args] if op == "retirer" else args)
+    code = demander([(op, i) for i in args])
+    return code or suivre(apps)
 
 
 if __name__ == "__main__":

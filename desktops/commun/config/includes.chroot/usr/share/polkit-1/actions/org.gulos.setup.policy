@@ -6,8 +6,8 @@
   <action id="org.gulos.setup">
     <description>Install the chosen applications</description>
     <description xml:lang="fr">Installer les applications choisies</description>
-    <message>Your password is needed to install the chosen applications.</message>
-    <message xml:lang="fr">Ton mot de passe est nécessaire pour installer les applications choisies.</message>
+    <message>Your password is needed to add or remove the chosen applications.</message>
+    <message xml:lang="fr">Ton mot de passe est nécessaire pour ajouter ou retirer les applications choisies.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

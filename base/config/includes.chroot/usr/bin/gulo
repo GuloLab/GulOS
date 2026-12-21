@@ -22,14 +22,14 @@ liste() { snapper --no-dbus --csvout -c root list --disable-used-space --columns
 
 usage() {
   t "Usage : gulo <commande>
-  setup            choisit des applications, par thème
+  setup            complète GulOS : ajoute, retire, exporte des applications
   update           met à jour le système et les applications Flatpak
   list             liste les états auxquels on peut revenir
   rollback [n°]    revient à un état ; sans numéro, celui d'avant la dernière opération
   doctor           contrôle l'état du système
   report [fichier] écrit un rapport de diagnostic, sans rien envoyer" \
     "Usage: gulo <command>
-  setup            choose applications, by theme
+  setup            complete GulOS: add, remove, export applications
   update           update the system and the Flatpak applications
   list             list the states you can go back to
   rollback [no.]   go back to a state; without a number, the one before the last operation
