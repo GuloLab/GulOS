@@ -1023,7 +1023,7 @@ def fenetre(packs, accueil, nom):
     defile_recap = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
     defile_recap.add(corps)
     installer_b = bouton(t("_Installer", "_Install"), lambda: lancer(), True)
-    ecran("recap", t("Avant d'installer", "Before installing"), defile_recap,
+    ecran("recap", t("Avant de valider", "Before confirming"), defile_recap,
           [bouton(t("_Retour", "_Back"), lambda: aller_themes()), installer_b])
 
     def mesurer(inst_deb, ret_deb):
@@ -1116,8 +1116,8 @@ def fenetre(packs, accueil, nom):
                 aller_installation()
             else:
                 installer_b.set_sensitive(True)
-                recap_note.set_text({126: t("Installation annulée.", "Installation cancelled."),
-                                     127: t("Installation annulée.", "Installation cancelled."),
+                recap_note.set_text({126: t("Annulé : rien n'a changé.", "Cancelled: nothing changed."),
+                                     127: t("Annulé : rien n'a changé.", "Cancelled: nothing changed."),
                                      75: t("Un travail est déjà en cours.", "A job is already running.")}.get(
                     code, t(f"La demande a échoué (code {code}).", f"The request failed (code {code}).")))
 
