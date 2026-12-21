@@ -216,8 +216,9 @@ machine) :
 - **Une clé par identité.** Couche `qcow2` chiffrée en LUKS par QEMU, au-dessus de l'image de Whonix intacte. libvirt
   reçoit la phrase dans un secret éphémère et privé, oublié dès que QEMU l'a : une identité fermée reste illisible, même
   l'hôte déverrouillé. Une mauvaise phrase est refusée avant que rien ne démarre.
-- **Aucun nom sur le disque.** Le dossier d'une identité gardée porte une empreinte de son nom ; les journaux de libvirt
-  sont en mémoire (`var-log-libvirt.mount`), comme ceux de systemd. Limite : qui devine un nom peut vérifier qu'il existe.
+- **Aucun nom sur le disque.** Le dossier d'une identité gardée porte une empreinte de son nom ; les disques jetables, un
+  numéro. Restent en mémoire : les journaux et l'état de libvirt (`var-log-libvirt.mount`, `var-lib-libvirt-qemu.mount`),
+  et le journal de systemd (`Storage=volatile`). Limite : qui devine un nom peut vérifier qu'il existe.
 - **Échanges.** Les définitions de Whonix n'activent ni le presse-papiers SPICE ni le transfert de fichiers ; Ghost
   refuse d'ouvrir une VM si elles le faisaient. Aucun dossier ni périphérique USB partagé. Le passage d'un fichier d'un
   espace à l'autre, avec `mat2`, n'est pas encore fait.

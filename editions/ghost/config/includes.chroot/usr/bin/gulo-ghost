@@ -96,6 +96,14 @@ appliquer() { # mode ; les règles passent toujours avant la connexion
   if [[ $1 == hors-ligne ]]; then echo 'DisableNetwork 1' > "$torhote"; else torrc "$1" | install -m 640 -g debian-tor /dev/stdin "$torhote"; fi
 }
 
+# libvirt nomme chaque VM, donc chaque identité, dans ses journaux, son état et les profils AppArmor des VM : ces dossiers
+# vivent en mémoire, avec les droits et les fichiers qu'ils avaient (prompt 31, § 3 : l'hôte ne retient rien).
+memoire=(/var/log/libvirt /var/lib/libvirt/qemu /etc/apparmor.d/libvirt)
+en_memoire() { # dossier
+  local t; mountpoint -q "$1" && return; t=$(mktemp -d); cp -a "$1/." "$t/"
+  mount -t tmpfs -o "mode=$(stat -c %a "$1"),uid=$(stat -c %u "$1"),gid=$(stat -c %g "$1"),nosuid,nodev,size=64m" ghost "$1"; cp -a "$t/." "$1/"; rm -rf "$t"
+}
+
 demarrage() { # appelé avant le réseau ; toute erreur laisse le pare-feu fermé et NetworkManager éteint
   local m ok=false; m=$(lire_mode)
   if [[ $m == pont ]] && ! (lire_ponts "$ponts") > /dev/null; then m=hors-ligne; fi
@@ -103,6 +111,7 @@ demarrage() { # appelé avant le réseau ; toute erreur laisse le pare-feu ferm�
   [[ $m == hors-ligne ]] || ok=true
   mkdir -p /var/lib/NetworkManager; install -d -m 700 "$reseaux"
   printf '[main]\nNetworkingEnabled=%s\nWirelessEnabled=true\nWWANEnabled=true\n' $ok > /var/lib/NetworkManager/NetworkManager.state
+  for i in "${memoire[@]}"; do en_memoire "$i" || echo "gulo-ghost : $i reste sur le disque ; aucune identité ne s'ouvrira" >&2; done
 }
 
 changer() { # mode [fichier de ponts ou de VPN]
@@ -395,7 +404,7 @@ trousse() {
 }
 
 menage() { # garde les deux derniers gabarits, et ceux dont dépend un poste ; au moindre doute, ne retire rien
-  local f servis; servis=$(for f in "$garde"/*/poste.qcow2 "$vif"/*/poste.qcow2; do [[ ! -e $f ]] || qemu-img info -U -f qcow2 "$f" || exit; done) || return 0
+  local f servis; servis=$(for f in "$garde"/*/poste.qcow2 "$vif"/disques/*/poste.qcow2; do [[ ! -e $f ]] || qemu-img info -U -f qcow2 "$f" || exit; done) || return 0
   gabarits | head -n -2 | while read -r f; do grep -qF "$f" <<< "$servis" || rm -f "$f"; done
 }
 
@@ -467,15 +476,18 @@ place() { # Mo demandés : refuse plutôt que de faire échanger l'hôte, qui n'
 }
 
 ouvrir() { # identité [persistant|coffre|suspect]
-  local id=$1 e=${2:-jetable} d=$vif/$1 g n=0 poste c u='' x='' m=0
+  local id=$1 e=${2:-jetable} d=$vif/$1 g n=0 poste c u='' x='' m=0 k
   g=$(dossier "$id")
   [[ -e $images/Whonix-Gateway.xml ]] || fin "images absentes : gulo-ghost telecharger"
   [[ ! -e $d ]] || fin "$id est déjà ouverte"
+  for x in "${memoire[@]}"; do mountpoint -q "$x" || fin "$x n'est pas en mémoire : l'hôte garderait le nom de l'identité"; done; x=''
   [[ ! -e $g/espace || $(cat "$g/espace") == "$e" ]] || fin "$id existe déjà, d'un autre espace : $(cat "$g/espace")"
   mountpoint -q "$vif" || { mkdir -p "$vif"; mount -t tmpfs -o mode=0711,nosuid,nodev,noexec,size=60% ghost "$vif"; }
   while grep -qsx "$n" "$vif"/*/numero; do n=$((n + 1)); done; ((n < 100)) || fin "trop d'identités ouvertes"
   systemctl start libvirtd.service
   mkdir -m 711 "$d"; echo "$n" > "$d/numero"
+  k=$vif/disques/$n; mkdir -p -m 711 "$vif/disques"; rm -rf "$k"; mkdir -m 711 "$k" # disques jetables : leur chemin, que libvirt
+  # écrit dans le profil AppArmor de la VM (/etc/apparmor.d/libvirt), ne porte pas le nom de l'identité
   trap 'fermer "$id"' ERR
   if [[ $e == persistant || $e == coffre ]]; then
     phrase "$g"; mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$e" > "$g/espace"
@@ -486,15 +498,15 @@ ouvrir() { # identité [persistant|coffre|suspect]
   case $e in
     persistant) chiffre "$images/Gateway-$version.qcow2" "$g/passerelle.qcow2"; poste=$g/poste.qcow2; chiffre "$(base)" "$poste" ;;
     coffre) poste=$g/poste.qcow2; chiffre "$(base)" "$poste" ;;
-    *) poste=$d/poste.qcow2
+    *) poste=$k/poste.qcow2
       if [[ $id == trousse ]]; then # AppArmor : libvirt ne suit la base d'une couche que si elle finit par .qcow2
         poste=$images/gabarit.neuf.qcow2; rm -f "$poste"; neuf "$images/Workstation-$version.qcow2" "$poste"
       else neuf "$(base)" "$poste"; fi
-      [[ $e == suspect ]] || neuf "$images/Gateway-$version.qcow2" "$d/passerelle.qcow2" ;;
+      [[ $e == suspect ]] || neuf "$images/Gateway-$version.qcow2" "$k/passerelle.qcow2" ;;
   esac
   c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
   if [[ $e == coffre || $e == suspect ]]; then x=sans-reseau
-  else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$d")/passerelle.qcow2" ghost-passerelle $((2 * n % c)) "$u" > "$d/passerelle.xml"; fi
+  else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$k")/passerelle.qcow2" ghost-passerelle $((2 * n % c)) "$u" > "$d/passerelle.xml"; fi
   definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) "$u" $x > "$d/poste.xml"
   # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
   ! grep -qE '5577|6688|pool=' "$d"/*.xml || non "définitions de Whonix inattendues"
@@ -502,7 +514,8 @@ ouvrir() { # identité [persistant|coffre|suspect]
   for x in "$d"/{passerelle,poste}.xml; do [[ -e $x ]] || continue; c=$(sed -nE "s|.*<memory[^>]*unit='GB'>([0-9]+)<.*|\1|p" "$x")
     [[ $c =~ ^[0-9]+$ ]] || non "mémoire des VM illisible"; m=$((m + c * 1024)); done; place $m
   if [[ -n $u ]]; then virsh -q secret-define "$d/secret.xml" > /dev/null; virsh -q secret-set-value "$u" --file "$d/phrase" --plain > /dev/null; fi
-  [[ ! -e $d/passerelle.xml ]] || virsh -q create "$d/passerelle.xml"
+  [[ ! -e $d/passerelle.xml ]] || \
+  virsh -q create "$d/passerelle.xml"
   virsh -q create "$d/poste.xml"
   if [[ -n $u ]]; then virsh -q secret-undefine "$u" > /dev/null; rm -f "$d/phrase"; fi # QEMU a la clé ; libvirt l'oublie
   trap - ERR
@@ -515,6 +528,7 @@ fermer() {
   for ((i = 0; i < 60; i++)); do virsh -q list --name | grep -qxE "(poste|passerelle)-$id" || break; sleep 1; done
   for v in poste passerelle; do virsh -q destroy "$v-$id" 2> /dev/null || true; done
   [[ ! -e $vif/$id/secret.xml ]] || virsh -q secret-undefine "$(sed -n 's|.*<uuid>\(.*\)</uuid>.*|\1|p' "$vif/$id/secret.xml")" > /dev/null 2>&1 || true
+  [[ ! -e $vif/$id/numero ]] || rm -rf "${vif:?}/disques/$(cat "$vif/$id/numero")"
   rm -rf "${vif:?}/$id"
 }
 

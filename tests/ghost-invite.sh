@@ -1,7 +1,7 @@
 #!/bin/bash
 # Partie de tests/ghost.sh qui s'exécute en root sur l'hôte Ghost. Sortie : « T|essai|code attendu|code obtenu|détail ».
 # Porte d'essai : un shell root dans chaque VM par son port série, ouvert par une copie modifiée de gulo-ghost.
-export LC_ALL=C.UTF-8; E=/run/essai; mkdir -p $E
+export LC_ALL=C.UTF-8; E=/run/essai; mkdir -p $E; touch $E/debut # repère : fichiers de l'hôte écrits pendant l'essai
 cat > /usr/sbin/cree-essai <<'C'
 #!/bin/bash
 b64() { printf "$1" | base64 -w0; }
@@ -209,7 +209,7 @@ trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disq
   r=$SECONDS; coupe 1; gulo-ghost trousse > $E/o 2>&1; T "trousse arrêtée une fois : installée au second essai" 0 $? "$(tail -n 1 $E/o)"; T "trousse : nouvel essai annoncé" 1 "$(grep -c 'nouvel essai' $E/o)"; sed 's/^/INFO trousse : /' $E/o; echo "INFO trousse en $((SECONDS - r)) s, $(du -m $I/gabarit-* | xargs)"
   [[ $(tar -ScP --owner=0 --group=0 --mtime=@0 $I/Workstation-$v.qcow2 | sha256sum) == "$a" ]]; T "image officielle du poste intacte" 0 $?
   T "ni VM, ni identité laissée" 00 "$(virsh list --name | grep -c .)$(gulo-ghost liste | grep -c trousse)"
-  gg ouvrir alice > /dev/null; pret poste-alice; T "alice : naît du gabarit" 0 "$(dit "$I/gabarit-$v-1.qcow2" "$(qemu-img info -U /run/gulos-ghost/alice/poste.qcow2)")"
+  gg ouvrir alice > /dev/null; pret poste-alice; T "alice : naît du gabarit" 0 "$(dit "$I/gabarit-$v-1.qcow2" "$(qemu-img info -U /run/gulos-ghost/disques/$(cat /run/gulos-ghost/alice/numero)/poste.qcow2)")"
   p=$(grep -v '^#' /usr/share/gulos/ghost/trousse | xargs); r=$(va poste-alice "dpkg-query -W -f '\${db:Status-Status}\n' $p 2>&1 | sort | uniq -c"); T "alice : toute la trousse est là" 0 "$([[ $(xargs <<< "$r") == "$(wc -w <<< "$p") installed" ]]; echo $?)" "$r"
   r=$(va poste-alice 'ls /var/lib/dkms/mok.key 2> /dev/null; cat /etc/machine-id'); T "alice : ni clé, ni identifiant propre à ce gabarit" 0 "$([[ $r == b08dfa6083e7567a1921a715000001fb ]]; echo $?)" "$r"
   tor_pret alice > /dev/null; web alice "alice, née du gabarit : web"; gg fermer alice
@@ -372,7 +372,7 @@ for i in $(seq 60); do [[ -e $E/apt.code ]] && break; sleep 1; done; T "hôte : 
 # 7. Traces. La marque est noyée dans des octets aléatoires, pour que la compression du disque ne la cache pas.
 r=$(va poste-bob 'cat /tmp/entendu || cat /tmp/ecoute.err'); T "bob : n'entend que lui, jamais alice" 0 "$([[ $r =~ ^alice=0\ bob=[1-9] ]]; echo $?)" "$r"
 for v in alice bob; do va poste-$v "(head -c 30000 /dev/urandom; printf 'TRACE-%s-%s' $v 7f3a91; head -c 30000 /dev/urandom) > /var/tmp/trace; sync" > /dev/null; done
-gg fermer alice; T "alice : fermeture" 0 $?; [[ ! -e /run/gulos-ghost/alice ]]; T "alice : poste effacé de la mémoire" 0 $?
+n=$(cat /run/gulos-ghost/alice/numero); gg fermer alice; T "alice : fermeture" 0 $?; [[ ! -e /run/gulos-ghost/alice && ! -e /run/gulos-ghost/disques/$n ]]; T "alice : passerelle et poste effacés de la mémoire" 0 $?
 gg fermer bob; T "bob : fermeture" 0 $?; virsh list --name | grep -q .; T "aucune VM restante" refus $?
 gg ouvrir alice > /dev/null; gg ouvrir bob persistant < $E/pbob > /dev/null; pret poste-alice; pret poste-bob
 r=$(va poste-alice 'ls /var/tmp/trace 2>&1 | grep -c "^/var"'); T "alice : poste neuf à la réouverture" 0 "$r"
@@ -388,11 +388,12 @@ T "mémoire : $n identités sur $t Mo, la suivante refusée" 0 "$([[ $n == $(((t
 T "identité refusée : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/$c ]] || virsh list --name | grep -q -- "-$c$"; echo $?)"
 for c in carol dave erin fanny gaston hugo ines jules; do [[ ! -e /run/gulos-ghost/$c ]] || gg fermer $c; done
 # Identité gardée : chiffrée, sa phrase seule l'ouvre, son nom n'est écrit nulle part sur le disque.
-G=/var/lib/gulos/ghost/identites; r=$(qemu-img info -U $G/*/*.qcow2 2> /dev/null | grep -c 'encrypted: yes'); T "bob : passerelle et poste chiffrés" 2 "$r"
+G=/var/lib/gulos/ghost/identites; r=$(for i in $G/*/*.qcow2; do qemu-img info -U "$i"; done 2> /dev/null | grep -c 'encrypted: yes'); T "bob : passerelle et poste chiffrés" 2 "$r"
 gg fermer bob; echo 'pas-la-bonne-phrase' | gg ouvrir bob persistant > $E/o 2>&1; T "bob : mauvaise phrase refusée" refus $? "$(cat $E/o)"
 virsh list --name | grep -q bob; T "bob, mauvaise phrase : aucune VM" refus $?; T "bob, mauvaise phrase : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/bob ]]; echo $?)"
-r=$(find /var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /var/cache /var/tmp /root -xdev \( -iname '*alice*' -o -iname '*bob*' -o -iname '*coffre*' \) 2> /dev/null
-  find /var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /var/cache /var/tmp /root -xdev -type f -size -20M -exec grep -lsaE '(poste|passerelle)-(alice|bob)|identit[eé] (alice|bob)' {} + 2> /dev/null)
+F="/var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /etc/apparmor.d/libvirt /var/cache /var/tmp /root"
+r=$(find $F -xdev \( -iname '*alice*' -o -iname '*bob*' -o -iname '*coffre*' \) 2> /dev/null
+  find $F -xdev -type f -newer $E/debut -size -20M -exec grep -lsaE '(poste|passerelle)-(alice|bob)|gulos-ghost/(alice|bob)|(alice|bob) ouverte' {} + 2> /dev/null)
 T "noms des identités absents des fichiers de l'hôte" 0 "$([[ -z $r ]]; echo $?)" "$r"; T "journaux de libvirt en mémoire" 0 "$(dit tmpfs "$(findmnt -no FSTYPE /var/log/libvirt)")"
 # Coffre : chiffré, sans réseau. Document suspect : en mémoire, sans réseau. Leur marque ne doit pas se lire sur le disque.
 sansreseau() { local r; r=$(va poste-$1 'ls /sys/class/net | xargs; ping -c 1 -W 3 10.152.152.10 > /dev/null 2>&1; echo code=$?')
