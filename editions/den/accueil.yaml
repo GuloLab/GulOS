@@ -1,0 +1,32 @@
+# Accueil de « gulo setup » pour Den (docs/prompts/08-chantier-parallele.md, § 6 ; 51-den-logiciels.md, § 2).
+# Ne cite que des identifiants de packages/catalogue.yaml ; « gulo setup --verifier » le contrôle.
+#
+# recommandes  cochés d'avance par « Recommandé » ; trois au plus. Un seul pour Den : la sauvegarde.
+# question     écran 2 ; une réponse ouvre des thèmes et coche des applications, elle n'installe rien
+# ordre        thèmes en tête de l'écran 3 ; les autres suivent dans l'ordre du catalogue
+recommandes: [kup]
+question:
+  texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
+  reponses:
+    - nom: {fr: "Écrire, calculer, gérer mon courrier", en: "Write, calculate, manage my mail"}
+      ouvre: [bureautique]
+      coche: [thunderbird]
+    - nom: {fr: "Parler à mes proches", en: "Talk to my family and friends"}
+      ouvre: [communication]
+      coche: [signal, zoom]
+    - nom: {fr: "Retoucher, dessiner, trier mes photos", en: "Edit, draw, sort my photos"}
+      ouvre: [creation]
+      coche: [gimp, krita, digikam]
+    - nom: {fr: "Monter une vidéo, enregistrer du son", en: "Edit video, record sound"}
+      ouvre: [creation]
+      coche: [kdenlive, audacity]
+    - nom: {fr: "Protéger les enfants", en: "Protect the children"}
+      ouvre: [famille]
+      coche: [timekpr]
+    - nom: {fr: "Programmer", en: "Write code"}
+      ouvre: [developpement]
+      coche: [vscodium, conteneurs]
+    - nom: {fr: "Je viens de Windows", en: "I come from Windows"}
+      ouvre: [bureautique, communication, creation, sauvegarde]
+      coche: []
+ordre: [bureautique, communication, creation, famille, sauvegarde, developpement]
