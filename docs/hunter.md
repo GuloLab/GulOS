@@ -197,6 +197,23 @@ noms : la session Wayland reste utilisable, et le confinement réseau et fichier
 lancé dans l'espace, sudo compris. Le menu propre à chaque espace n'est pas fait : les outils se lancent depuis le
 terminal de l'espace.
 
+## ISO d'essai, preuve finale
+
+Construite depuis `chantier/hunter` après fusion de `main` (661c793), `GULOS_ESSAI=1` (SquashFS en zstd 3) :
+3 945 613 312 octets, sous le budget de 5 Go et sous 4 Gio (clé FAT32 possible). Avec xz, l'ISO publiée sera plus petite.
+
+| Passe du 2026-12-21 | Résultat |
+|---|---|
+| `tests/boot.sh`, BIOS, UEFI, UEFI + Secure Boot | démarrage complet, session, aucun service en échec ; ~1,3 Go de RAM au rapport |
+| Live, 4 Go, câble débranché : bloqueur | `actif`, témoin SATA protégé (`ro=1`), icône verte dans la barre |
+| Live : unités de l'arsenal activées ; ports en plus (hors avahi et cups) | aucune ; aucun |
+| Live : `gulo-arsenal doctor` | 13 sur 13 |
+| Live, hors ligne : affaire créée, témoin acquis (empreinte de l'hôte), chronologie (`fls`, `mactime`), rapport HTML et PDF, affaire refermée | conforme ; témoin inchangé |
+| Live : mémoire utilisée, session ouverte | 1 540 Mo sur 3 876 |
+| `tests/bloqueur.sh` sur l'ISO, arsenal complet | 423 essais conformes sur 423 (USB 129, SATA 156, NVMe 138) |
+
 ## Non fait
 
-Icône, `gulo-case`, arsenal et espaces essayés en session installée seulement : en live, à refaire sur l'ISO. `gulo-tools` : attend l'accord (prompt 11, première action). Menu par espace.
+Déverrouillage par l'icône, espaces : essayés sur un Hunter installé (couche), pas en live. Installation de cette ISO
+non refaite (les essais installés reposent sur un Hunter installé plus une couche de la branche). `gulo-tools` : attend
+l'accord (prompt 11, première action). Menu par espace. `gulo arsenal geler`, retrait d'un domaine en un geste.
