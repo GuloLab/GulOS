@@ -21,3 +21,15 @@ question:
       ouvre: [jeu]
       coche: [retroarch]
 ordre: [jeu, communication, creation]
+intro:
+  fr: "Steam est déjà là. Heroic, ProtonPlus et GOverlay couvrent Epic, GOG, Amazon, les versions de Proton et l'affichage des images par seconde. Ce qui sert à ta souris de jeu n'apparaît que si elle est branchée. Rien n'est obligatoire : tu reviens ici quand tu veux, « Compléter GulOS » dans le menu."
+  en: "Steam is already here. Heroic, ProtonPlus and GOverlay cover Epic, GOG, Amazon, Proton versions and the frame-rate overlay. Tools for your gaming mouse only show up when it is plugged in. Nothing is required: come back any time, \"Complete GulOS\" in the menu."
+# materiel  application liée à du matériel : proposée seulement si /sys le montre (entrée « vvvv » ou « vvvv:pppp » ; gpu « vvvv »).
+#           « gulo setup <id> » l'installe toujours. Identifiants : lsusb, /sys/class/input/input*/id, lspci -nn.
+#           Constructeurs de souris de jeu : Razer 1532, SteelSeries 1038, Corsair 1b1c, Roccat 1e7d.
+#           Récepteurs Logitech (Unifying, Bolt, Lightspeed) : liste de la règle udev de Solaar. Non essayés sur du vrai matériel.
+materiel:
+  piper:
+    entree: ["1532", "1038", "1b1c", "1e7d", "046d:c08b", "046d:c092", "046d:c083", "046d:c088", "046d:c086"]
+  solaar:
+    entree: ["046d:c52b", "046d:c532", "046d:c534", "046d:c52f", "046d:c531", "046d:c539", "046d:c53a", "046d:c53f", "046d:c545", "046d:c548"]
