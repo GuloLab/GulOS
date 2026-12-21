@@ -1,0 +1,7 @@
+# En échec = à regarder : la page web l'affiche dans la carte « Santé ». Détail : gulo-burrow etat.
+[Unit]
+Description=Burrow : disques, miroir, sauvegardes et mises à jour (en échec : lancer gulo-burrow etat)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gulo-burrow etat

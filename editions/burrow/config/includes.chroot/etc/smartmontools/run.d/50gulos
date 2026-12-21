@@ -1,0 +1,3 @@
+#!/bin/sh
+# smartd (par smartd-runner) : un disque inquiète. Alerte locale seulement, rien n'est envoyé (gulo-burrow etat).
+exec /usr/bin/gulo-burrow _alerte "SMART : ${SMARTD_DEVICESTRING:-$SMARTD_DEVICE} : ${SMARTD_MESSAGE:-$SMARTD_FAILTYPE}"
