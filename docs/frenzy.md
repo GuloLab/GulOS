@@ -52,3 +52,43 @@ même nom de scène. `gulo-bench compare debian windows` les lit.
 - Lutris vient de Flathub : ses auteurs ne prennent plus en charge la version de Debian (0.5.19), et le disent à l'ouverture.
 - gamescope et MangoHud 32 bits sont installés mais non essayés : ils demandent une vraie carte graphique et un vrai jeu.
 - NVIDIA : l'ISO n'a que le pilote libre (NVK). Le pilote de NVIDIA viendra avec `gulo-gpu`.
+
+## « Où sont tes jeux ? » et le matériel détecté
+
+L'accueil de `gulo setup` (`editions/frenzy/accueil.yaml`) pose la question, coche Heroic, Lutris ou RetroArch selon la réponse
+(Steam, déjà présent, ne coche rien) et dit en une phrase ce qui est déjà là. Elle n'installe rien.
+
+**Matériel.** Piper et Solaar sont au catalogue, mais la fenêtre ne les montre que si le noyau voit le matériel. La règle est dans
+la clé `materiel` de l'accueil ; la détection lit `/sys` (`/sys/class/input/input*/id` pour les entrées USB, Bluetooth ou sans fil,
+`/sys/bus/pci/devices` pour les cartes graphiques), sans programme ni service de plus. Elle se refait à chaque ouverture de la
+fenêtre : brancher la souris, puis rouvrir « Compléter GulOS ». Une application déjà installée reste visible, pour pouvoir la
+retirer ; `gulo setup piper` l'installe toujours.
+
+| Logiciel | Vu quand | Ajoute un service |
+|---|---|---|
+| Piper | souris Razer (1532), SteelSeries (1038), Corsair (1b1c), Roccat (1e7d), ou Logitech G502, G203, G403, G Pro, G903 | oui : `ratbagd` (dépendance de Piper), service système D-Bus ; non vérifié après installation |
+| Solaar | récepteur Logitech (Unifying, Bolt, Lightspeed) | non : règles udev seulement |
+
+Les listes d'identifiants sont une première approche, à étendre quand une souris réelle n'est pas reconnue : relever
+`cat /sys/class/input/input*/id/{vendor,product}` ou `lsusb`, et ajouter l'identifiant à l'accueil.
+
+**Pas encore faits, faute d'entrée au catalogue** (demande au Catalogue) : Oversteer (volants : Logitech `046d`, Thrustmaster
+`044f`, Fanatec `0eb7`), OpenRGB (éclairage ; ajoute des règles udev et accède au bus I²C), LACT (carte AMD : `gpu: ["1002"]`).
+La règle `gpu` est écrite et essayée, mais aucune application ne l'utilise encore. Les manettes n'ont rien à proposer : `steam-devices`
+est installé et donne leurs droits.
+
+## À faire par l'utilisateur (matériel et comptes réels)
+
+Rien de ceci n'a pu être essayé en VM. Sur un PC avec une vraie carte graphique, un compte Steam, un compte Epic et un compte GOG :
+
+1. Installer Frenzy sur le disque (pas le mode live), ouvrir la session : la fenêtre « Compléter GulOS Frenzy » s'ouvre seule.
+2. Brancher une souris de jeu, un récepteur Logitech ou un volant **avant** d'ouvrir la fenêtre, puis la rouvrir. Noter, pour
+   chaque appareil : `lsusb`, `cat /sys/class/input/input*/id/{vendor,product}`, et si Piper ou Solaar apparaît sur la page
+   « Manettes, souris et volants ». Un appareil absent de la fenêtre alors qu'il est branché est un défaut de la liste.
+3. Débrancher puis rouvrir : Piper et Solaar doivent disparaître (sauf s'ils sont installés).
+4. Répondre « Epic, GOG ou Amazon » : Heroic est coché. Installer les trois recommandés.
+5. Lancer un jeu Steam, un jeu Epic et un jeu GOG. Chronométrer de la fin de l'installation au premier jeu lancé, sans
+   terminal : le critère est 10 minutes hors téléchargement.
+6. Lancer `gulo-bench reference debian` (voir plus haut) pour la référence, et noter `lspci -nn | grep VGA`.
+7. Lancer une mise à jour pendant une partie : elle doit attendre. (`gulo-gpu` et ce blocage ne sont pas écrits : à ce jour,
+   rien ne l'empêche.)
