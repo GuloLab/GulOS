@@ -33,3 +33,8 @@ materiel:
     entree: ["1532", "1038", "1b1c", "1e7d", "046d:c08b", "046d:c092", "046d:c083", "046d:c088", "046d:c086"]
   solaar:
     entree: ["046d:c52b", "046d:c532", "046d:c534", "046d:c52f", "046d:c531", "046d:c539", "046d:c53a", "046d:c53f", "046d:c545", "046d:c548"]
+  # Volants : Logitech (G25, G27, DFGT, Driving Force, G29, G920, G923), Thrustmaster 044f, Fanatec 0eb7. Non essayés sur du vrai matériel.
+  oversteer:
+    entree: ["044f", "0eb7", "046d:c299", "046d:c29b", "046d:c29a", "046d:c294", "046d:c298", "046d:c24f", "046d:c260", "046d:c262", "046d:c266", "046d:c26e"]
+  lact:
+    gpu: ["1002"]
