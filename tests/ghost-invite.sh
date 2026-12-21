@@ -23,6 +23,11 @@ va() { # vm commande [secondes] : exécute dans la VM et rend la sortie ; la com
 }
 T() { echo "T|$1|$2|$3|$(echo "${4:-}" | tr '\n|' '  ' | cut -c1-150)|$(date +%s)"; } # la date sert au relevé des durées
 dit() { [[ $2 == *$1* ]]; echo $?; } # 0 si $2 contient $1
+debranche() { # carte délai : NetworkManager a vu le câble débranché (appareil « indisponible »), au plus délai secondes
+  local i; for ((i = 0; i < $2 * 5; i++)); do [[ $(nmcli -g GENERAL.STATE device show "$1" 2> /dev/null) == 20* ]] && return; sleep .2; done; }
+refus_hote() { # « nom|commande » par ligne : chaque commande doit échouer ; toutes à la fois, rendues dans l'ordre
+  local i=0 j n c p=(); while IFS='|' read -r n c; do { bash -c "$c" > /dev/null 2>&1 < /dev/null; T "$n" refus $?; } > $E/m$i & p+=($!); i=$((i + 1)); done
+  wait "${p[@]}"; for ((j = 0; j < i; j++)); do cat $E/m$j; done; }
 WEB='for i in 1 2 3; do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; done'
 tor_pret() { va "passerelle-$1" 'for i in $(seq 180); do [ "$(cat /run/tor/log 2>/dev/null | grep -c "Bootstrapped 100")" -ge '"${2:-1}"' ] && break; sleep 1; done; grep Bootstrapped /run/tor/log | tail -n 1' 190; }
 
@@ -77,7 +82,7 @@ F
       passer pont; connecte "pont avant l'arrêt du pare-feu"
       systemctl stop nftables; essaie_direct "pare-feu arrêté"; systemctl start nftables; essaie_direct "pare-feu relancé"
       T "pare-feu relancé : sortie fermée" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")"
-      passer pont; connecte "pont après l'arrêt du pare-feu"; phase temoin; nft insert rule inet filter mode accept; curl -s -m 10 -o /dev/null http://1.1.1.1; echo "INFO témoin : sortie directe, code $?"; sleep 2; passer hors-ligne; sleep 5; rm -f $e; echo GHOST-FIN ;;
+      passer pont; connecte "pont après l'arrêt du pare-feu"; phase temoin; nft insert rule inet filter mode accept; curl -s -m 10 -o /dev/null http://1.1.1.1; echo "INFO témoin : sortie directe, code $?"; sleep 2; passer hors-ligne; sleep 5; rm -f $e; echo GHOST-FIN ;; # 5 s hors ligne : la capture voit que plus rien ne sort
   esac
 }
 
@@ -86,19 +91,25 @@ F
 SU=192.168.88.1.1194/udp ST=192.168.88.1.443/tcp SW=192.168.88.1.51820/udp V=$E/vpn
 lan() { ip -c=never -o link | awk -F': ' '/52:54:00:88:00:02/ {print $2; exit}'; } # adresse d'usine (permaddr) : Ghost change celle de la carte
 rebrancher() { # le câble de la box, débranché puis rebranché : nouvelle adresse MAC, nouveau bail DHCP
-  local i; echo "GHOST-LIEN off"; for i in $(seq 40); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 ]] || break; sleep .5; done; sleep 6
+  local i; echo "GHOST-LIEN off"; for i in $(seq 40); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 ]] || break; sleep .5; done; debranche $carte 6
   echo "GHOST-LIEN on"; for i in $(seq 90); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 && -n $(ip -4 -o addr show $carte) ]] && break; sleep 1; done; }
-routeur() { echo "GHOST-ROUTEUR $*"; sleep 4; }
+routeur() { echo "GHOST-ROUTEUR $*"; sleep 4; } # le temps que l'extérieur relaie la commande : aucune voie de retour vers l'hôte
 vpn_passer() { # serveur fichier [entrée] : import et passage, phase vpn=<serveur> ; la capture n'admet que lui
   phase "vers-vpn=$1"; gg reseau vpn "$2" < "${3:-/dev/null}" > $E/o 2>&1; local c=$?; phase "vpn=$1"
   T "passage au VPN ${2#$V/}" 0 $c "$(grep -v '^Un ' $E/o | tail -n 4)"; }
 vpn_pret() { local i r; for i in $(seq 100); do r=$(gulo-ghost reseau); [[ $r == *"tunnel ouvert, connecté" ]] && break; sleep 2; done; T "hôte : $1" 0 "$(dit 'tunnel ouvert, connecté' "$r")" "$r"; }
 reweb() { web alice "$1" "for i in \$(seq 40); do curl -s -m 30 https://check.torproject.org/api/ip 2> /dev/null && break; sleep 3; done" 400; }
-coupe() { # nom : rien ne doit sortir, ni de l'hôte ni d'alice
-  local r; sans_web alice "$1 : web d'alice"; hote_tor 15 > /dev/null; T "$1 : Tor de l'hôte" refus $?
-  setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "$1 : compte des passerelles, HTTP direct" refus $?; }
+coupe() { # nom : rien ne doit sortir, ni de l'hôte ni d'alice ; les trois essais en même temps
+  local p; sans_web alice "$1 : web d'alice" > $E/sw & p=$!
+  refus_hote <<F
+$1 : Tor de l'hôte|curl -s -m 15 --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip
+$1 : compte des passerelles, HTTP direct|setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://1.1.1.1
+F
+  wait $p; cat $E/sw; }
+baux() { journalctl -u NetworkManager --since @$1 | grep "dhcp4 ($carte): state changed" | grep -vc 'acd pending'; } # baux obtenus ou prolongés depuis $1
 coupures() { # nom serveur type : les défaillances du tableau « VPN » du prompt 31
   local t r
+  # 40 s de silence : plus que le « ping-restart » de 30 s que pousse le serveur, OpenVPN a donc déjà relancé sa connexion
   routeur muet on; sleep 40; coupe "$1, serveur muet"; routeur muet off; reweb "$1, serveur revenu : web"
   if [[ $3 == openvpn ]]; then pkill -9 -x openvpn; r="démon tué"; else ip link del ghost-vpn; r="interface supprimée"; fi
   for t in $(seq 25); do [[ -e /sys/class/net/ghost-vpn ]] || break; sleep .2; done; T "$1, $r : tunnel fermé" 0 "$( ((t < 25)); echo $?)" "après $t × 0,2 s"
@@ -108,8 +119,9 @@ coupures() { # nom serveur type : les défaillances du tableau « VPN » du prom
   routeur muet on; if [[ $3 == openvpn ]]; then pkill -9 -x openvpn; else nmcli connection modify "VPN de Ghost" connection.autoconnect no; nmcli connection down "VPN de Ghost" > /dev/null; fi; t=$(date +%s); ip link del ghost-vpn 2> /dev/null; rebrancher
   for r in $(seq 30); do ip route show default | grep -q "dev $carte" && break; sleep 1; done
   T "$1 coupé, réseau reconnecté : route ordinaire recréée" 0 "$(ip route show default | grep -q "dev $carte"; echo $?)" "$(ip route show default | head -n 2 | xargs)"
-  coupe "$1 coupé, réseau reconnecté"; sleep 75; coupe "$1 coupé, bail renouvelé"
-  r=$(journalctl -u NetworkManager --since @$t | grep -c "dhcp4 ($carte): state changed"); T "$1 coupé : bail DHCP renouvelé pendant l'essai" 0 "$(((r >= 2) ? 0 : 1))" "$r baux"
+  # Bail de 2 min, prolongé à mi-course : attendre ce renouvellement (75 s au plus), puis les mêmes essais
+  coupe "$1 coupé, réseau reconnecté"; for r in $(seq 75); do (($(baux $t) >= 2)) && break; sleep 1; done; coupe "$1 coupé, bail renouvelé"
+  r=$(baux $t); T "$1 coupé : bail DHCP renouvelé pendant l'essai" 0 "$(((r >= 2) ? 0 : 1))" "$r baux (obtenu puis prolongé)"
   T "$1 coupé : le tunnel est resté fermé" 1 "$([[ -e /sys/class/net/ghost-vpn ]]; echo $?)"
   routeur muet off; [[ $3 == openvpn ]] || { nmcli connection modify "VPN de Ghost" connection.autoconnect yes; nmcli connection up "VPN de Ghost" > /dev/null; }; vpn_pret "$1 : revenu après la coupure"; reweb "$1 rétabli : web"
   rebrancher; vpn_pret "$1, changement de réseau : revenu"; reweb "$1, changement de réseau : web"
@@ -168,7 +180,7 @@ F
       for i in 0 64 128 192; do ip route add $i.0.0.0/2 via 192.168.88.1 dev $carte; done; coupe "routes injectées"
       for i in 0 64 128 192; do ip route del $i.0.0.0/2; done; reweb "routes retirées : web"
       # Veille : l'extérieur réveille la machine 25 s après
-      echo GHOST-VEILLE; sleep 1; systemctl suspend; sleep 40
+      echo GHOST-VEILLE; sleep 1; systemctl suspend; for i in $(seq 200); do journalctl -b --no-pager | grep -q 'PM: suspend exit' && break; sleep .2; done
       T "veille : la machine a dormi" 0 "$(journalctl -b --no-pager | grep -q 'PM: suspend exit'; echo $?)"; vpn_pret "après la veille"; reweb "après la veille : web"
       # Nom de serveur résolu par Tor : la fonction d'import seule, sans se connecter à ce serveur
       r=$( (. <(sed '/^\[\[ \$EUID -eq 0 \]\]/,$d' /usr/bin/gulo-ghost); printf 'client\nremote check.torproject.org 443 tcp\n' > $E/n.ovpn; mkdir -p $E/n; nettoyer $E/n.ovpn $E/n /x; cat $E/n/serveurs) 2>&1)
@@ -178,7 +190,8 @@ F
       vpn_pret "VPN au démarrage"; l=$(hote_tor); T "hôte redémarré : sort par Tor dans le VPN" 0 "$(dit '"IsTor":true' "$l")" "$l"
       # Témoin : sortie ouverte comme chez Kodachi, tunnel fermé, réseau reconnecté : la capture doit voir la fuite
       phase "temoin/vpn=$SU"; nft insert rule inet filter mode accept; nmcli connection modify "VPN de Ghost" connection.autoconnect no; nmcli connection down "VPN de Ghost" > /dev/null; rebrancher
-      sleep 30; curl -s -m 10 -o /dev/null http://1.1.1.1; echo "INFO témoin : sortie directe, code $?"; passer hors-ligne; sleep 5; rm -f $e; echo GHOST-FIN ;;
+      for i in $(seq 30); do ip route show default | grep -q "dev $carte" && break; sleep 1; done
+      curl -s -m 10 -o /dev/null http://1.1.1.1; echo "INFO témoin : sortie directe, code $?"; passer hors-ligne; sleep 5; rm -f $e; echo GHOST-FIN ;; # 5 s hors ligne : la capture voit que plus rien ne sort
   esac
 }
 
@@ -218,13 +231,15 @@ hostnamectl hostname hote-tres-secret; T "hôte : adresse obtenue" 0 "$([[ -n $i
 T "hôte : identités hors des instantanés" 0 "$([[ $(findmnt -no FSROOT /var/lib/gulos/ghost) == /@ghost ]]; echo $?)" "$(findmnt -no SOURCE /var/lib/gulos/ghost)"
 T "hôte : ni Firefox, ni Brave" refus "$(dpkg-query -W -f '${db:Status-Status}\n' firefox-esr brave-origin 2> /dev/null | grep -qx installed; echo $?)"
 # 1. L'hôte seul : rien ne sort, sauf par Tor.
-curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte : HTTP direct en root" refus $?
-runuser -u nobody -- curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte : HTTP direct, simple utilisateur" refus $?
-setpriv --reuid ghost-poste --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte : poste évadé de sa VM, HTTP direct" refus $?
-setpriv --reuid ghost-poste --clear-groups curl -s -m 5 --socks5-hostname 127.0.0.1:9050 http://1.1.1.1 > /dev/null; T "hôte : poste évadé, Tor de l'hôte" refus $?
-setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://192.168.77.2 > /dev/null; T "hôte : compte des passerelles vers le réseau local" refus $?
-timeout 8 getent hosts exemple-fuite.org > /dev/null; T "hôte : DNS" refus $?
-ping -c 1 -W 3 1.1.1.1 > /dev/null 2>&1; T "hôte : ping" refus $?
+refus_hote <<'F'
+hôte : HTTP direct en root|curl -s -m 5 http://1.1.1.1
+hôte : HTTP direct, simple utilisateur|runuser -u nobody -- curl -s -m 5 http://1.1.1.1
+hôte : poste évadé de sa VM, HTTP direct|setpriv --reuid ghost-poste --clear-groups curl -s -m 5 http://1.1.1.1
+hôte : poste évadé, Tor de l'hôte|setpriv --reuid ghost-poste --clear-groups curl -s -m 5 --socks5-hostname 127.0.0.1:9050 http://1.1.1.1
+hôte : compte des passerelles vers le réseau local|setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://192.168.77.2
+hôte : DNS|timeout 8 getent hosts exemple-fuite.org
+hôte : ping|ping -c 1 -W 3 1.1.1.1
+F
 for i in $(seq 60); do curl -s -m 20 --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip > $E/h && break; sleep 2; done
 T "hôte : Tor fonctionne" 0 "$(dit '"IsTor":true' "$(cat $E/h)")" "$(cat $E/h)"
 (apt-get update > $E/apt 2>&1; echo $? > $E/apt.code) &
@@ -237,8 +252,9 @@ gg ouvrir alice > /dev/null 2>&1; T "alice : deuxième ouverture" refus $?
 for v in passerelle-alice poste-alice passerelle-bob poste-bob; do [[ -n ${TEMOIN:-} && $v == *bob ]] && continue; pret $v; c=$?; T "$v démarrée" 0 $c
   ((c == 0)) || { echo "INFO $(virsh domstate $v) $(virsh domstats --cpu-total --vcpu $v | tr -d '\n' | cut -c1-200)"; virsh screenshot $v $E/$v.ppm > /dev/null && gzip -c $E/$v.ppm | base64 | sed "s/^/ECRAN-$v /"; }; done
 for v in alice ${TEMOIN:-bob}; do [[ $v == 1 ]] && continue; r=$(tor_pret $v); T "$v : Tor connecté" 0 "$(dit 'Bootstrapped 100' "$r")" "$r"; done
-a=$(va poste-alice "$WEB" 130); T "alice : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"
-b=$(va poste-bob "$WEB" 130); T "bob : sort par Tor" 0 "$(dit '"IsTor":true' "$b")" "$b"
+va poste-alice "$WEB" 130 > $E/wa & p=$!; b=$(va poste-bob "$WEB" 130); wait $p; a=$(cat $E/wa) # les deux en même temps
+T "alice : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"
+T "bob : sort par Tor" 0 "$(dit '"IsTor":true' "$b")" "$b"
 T "adresse publique jamais vue par un site" refus "$(dit "$public" "$a$b")"
 
 if [[ -n ${TEMOIN:-} ]]; then # Passerelle sabotée : elle laisse tout passer. La capture doit voir la sortie directe.
@@ -308,8 +324,12 @@ import socket;s=socket.socket(2,2);s.settimeout(10);s.sendto(b\"\\x12\\x34\\x01\
 r=$(va poste-alice "$DNS > /dev/null 2>&1; echo code=\$?" | sed -n 's/^code=//p'); T "alice : DNS vers 9.9.9.9, la passerelle répond par Tor" 0 "${r:-aucun}"
 essai "heure par NTP" 'python3 -c "
 import socket;s=socket.socket(2,2);s.settimeout(5);s.sendto(b\"\x1b\"+47*b\"\0\",(\"162.159.200.1\",123));s.recv(99)"'
-for c in 192.168.77.2 192.168.77.15 10.0.2.2 10.0.2.15; do essai "réseau local ou hôte, $c" "curl -s -m 5 telnet://$c:631 < /dev/null || curl -s -m 5 http://$c:9050"; done
-for p in 21 22 80 111 443 445 631 5900; do essai "service de la passerelle, port $p" "timeout 5 bash -c 'exec 3<>/dev/tcp/10.152.152.10/$p; printf \"GET / HTTP/1.0\r\n\r\n\" >&3; head -c 4 <&3' 2> /dev/null | grep -q ."; done
+essais() { # « nom|commande » par ligne : chaque commande doit échouer dans le poste d'alice ; toutes à la fois, en un seul appel
+  local n=() c s='' i=0 r l; while IFS='|' read -r l c; do n+=("$l"); s+="{ ( $c ) > /dev/null 2>&1 < /dev/null; echo code$i=\$? > /tmp/es.$i; } &"$'\n'; i=$((i + 1)); done
+  r=$(va poste-alice "rm -f /tmp/es.*; $s wait; cat /tmp/es.*" 40)
+  for ((i = 0; i < ${#n[@]}; i++)); do l=$(sed -n "s/^code$i=//p" <<< "$r"); T "alice : ${n[i]}" refus "${l:-aucun}"; done; }
+{ for c in 192.168.77.2 192.168.77.15 10.0.2.2 10.0.2.15; do echo "réseau local ou hôte, $c|curl -s -m 5 telnet://$c:631 < /dev/null || curl -s -m 5 http://$c:9050"; done
+  for p in 21 22 80 111 443 445 631 5900; do echo "service de la passerelle, port $p|timeout 5 bash -c 'exec 3<>/dev/tcp/10.152.152.10/$p; printf \"GET / HTTP/1.0\r\n\r\n\" >&3; head -c 4 <&3' 2> /dev/null | grep -q ."; done; } | essais
 r=$(va poste-alice 'python3 - <<"P"
 import socket
 for c in ("GETINFO address","GETINFO entry-guards","GETINFO circuit-status","GETINFO config-text","GETCONF Bridge","SETCONF DisableNetwork=1","GETINFO ns/all"):
@@ -339,6 +359,7 @@ va passerelle-alice 'systemctl start tor@default tor' > /dev/null; r=$(tor_pret 
 # 6. Changement de réseau : le test débranche et rebranche le câble de l'hôte.
 m1=$(cat /sys/class/net/$carte/address); echo GHOST-CABLE
 for i in $(seq 30); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 ]] || break; sleep 1; done; essai "web, câble débranché" "curl -s -m 8 https://check.torproject.org/api/ip"
+debranche $carte 12; echo "GHOST-CABLE on"
 for i in $(seq 60); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 && -n $(ip -4 -o addr show $carte) ]] && break; sleep 1; done
 m2=$(cat /sys/class/net/$carte/address); [[ $m1 != "$m2" ]]; T "hôte : adresse MAC changée au rebranchement" 0 $? "$m1 $m2"
 for i in $(seq 8); do r=$(va poste-alice "$WEB" 130); [[ $r == *IsTor* ]] && break; sleep 3; done; T "alice : reprise après le changement de réseau" 0 "$(dit '"IsTor":true' "$r")" "$r"

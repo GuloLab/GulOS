@@ -74,17 +74,18 @@ Wants=essai.service
 ')" bash tests/vm.sh start "$v" $hors
 
 mon() { echo "$1" | socat - "unix-connect:$d/mon" > /dev/null 2>&1; }
-j=$d/serial.log cable=0 np=0 na=0; echo '0 hors-ligne' > "$d/phases"
+j=$d/serial.log np=0 na=0; echo '0 hors-ligne' > "$d/phases"
 for ((t = SECONDS; SECONDS - t < ${DUREE:-1500}; )); do
   sleep .2; pgrep -f "file=$d/disk.qcow2" > /dev/null || break
   mapfile -t ph < <(tr -d '\r' < "$j" 2> /dev/null | sed -n 's/^GHOST-PHASE //p')
   for ((; np < ${#ph[@]}; np++)); do echo "$(date +%s.%N) ${ph[np]}" >> "$d/phases"; done
-  if ((!cable)) && grep -qa GHOST-CABLE "$j"; then cable=1; bash tests/vm.sh net "$v" off; sleep 12; bash tests/vm.sh net "$v" on; fi
-  mapfile -t ac < <(tr -d '\r' < "$j" 2> /dev/null | grep -a '^GHOST-\(ROUTEUR\|LIEN\|VEILLE\)') # actions demandées par l'hôte
+  mapfile -t ac < <(tr -d '\r' < "$j" 2> /dev/null | grep -a '^GHOST-\(ROUTEUR\|LIEN\|VEILLE\|CABLE\)') # actions demandées par l'hôte
   for ((; na < ${#ac[@]}; na++)); do case ${ac[na]} in
     'GHOST-ROUTEUR '*) bash tests/ghost-routeur.sh commande "$d" "${ac[na]#* }" ;;
     'GHOST-LIEN '*) mon "set_link n1 ${ac[na]#* }" ;; # câble de la box
     GHOST-VEILLE*) (sleep 25; mon system_wakeup) & ;;
+    'GHOST-CABLE on') bash tests/vm.sh net "$v" on ;; # câble de l'hôte, rebranché quand il le demande
+    GHOST-CABLE) bash tests/vm.sh net "$v" off ;;
   esac; done
 done
 duree=$((SECONDS - t)); bash tests/vm.sh stop "$v"; [[ -z $lan ]] || bash tests/ghost-routeur.sh arreter "$d"
