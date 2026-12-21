@@ -81,7 +81,8 @@ regles() {
   echo 'add rule inet filter mode udp sport 68 udp dport 67 accept comment "DHCP"'
   if [[ $1 == vpn ]]; then # OpenVPN peut ouvrir sa connexion en root puis changer de compte : le filtre porte sur le serveur
     s=$(lire_serveurs | paste -sd,) || return; [[ $(cat "$vpn/type") != wireguard ]] || m="meta mark $marque "
-    echo "add rule inet filter mode ${m}ip daddr . meta l4proto . th dport { $s } accept comment \"serveur VPN\""
+    # jamais par le tunnel lui-même : sans route vers la box (veille, câble), OpenVPN s'emboîtait dans son propre tunnel
+    echo "add rule inet filter mode oifname != \"$tunnel\" ${m}ip daddr . meta l4proto . th dport { $s } accept comment \"serveur VPN\""
   fi
   echo 'add rule inet filter mode ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop'
   case $1 in

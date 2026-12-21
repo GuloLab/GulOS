@@ -161,6 +161,8 @@ Le VPN de l'hôte porte tout Tor : celui de l'hôte et ceux des passerelles. Le 
   sortent que par l'interface `ghost-vpn`. Si le tunnel disparaît, leurs paquets prennent la route ordinaire et sont
   jetés, même après un nouveau bail DHCP. WireGuard : seuls ses paquets chiffrés, marqués `0x4757`, vont au serveur.
   OpenVPN peut ouvrir sa connexion en root puis changer de compte : la règle porte sur le serveur, pas sur le compte.
+  Le serveur n'est jamais joint par le tunnel lui-même : pendant une veille, sans route vers la box, OpenVPN s'y
+  emboîtait, et le serveur d'essai renvoyait ses paquets en boucle dans le tunnel (passe vpn3, 119 549 paquets en 28 s).
 - **Ni DNS, ni IPv6, ni routes du serveur.** OpenVPN : tout passe dans le tunnel par deux routes /1 posées par Ghost.
   Une route plus précise, poussée par la box (option DHCP 121, « TunnelVision ») ou par le serveur, coupe la connexion
   sans rien laisser sortir.

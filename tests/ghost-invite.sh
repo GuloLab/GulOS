@@ -170,6 +170,10 @@ F
       r=$(ip route); T "routes poussées vers la box : ignorées" 0 "$(grep -c '/1 via' <<< "$r")" "$(xargs <<< "$r")"
       T "OpenVPN sans accélération noyau (DCO)" 0 "$(lsmod | grep -c '^ovpn')" "$(openvpn --version | grep -i dco | head -n 1)"
       essaie_direct vpn; timeout 8 getent hosts exemple-fuite.org > /dev/null; T "hôte, VPN : DNS" refus $?
+      PT='import socket; s = socket.socket(2, 2); s.setsockopt(1, 25, b"ghost-vpn"); s.sendto(b"x", ("192.168.88.1", 1194))' # envoi forcé dans le tunnel
+      python3 -c "$PT" 2> /dev/null; T "hôte, VPN : serveur VPN par le tunnel lui-même" refus $?
+      h=$(nft -e -a insert rule inet filter mode ip daddr 192.168.88.1 udp dport 1194 accept | sed -n 's/.*# handle //p') # témoin : l'ancienne règle, sans oifname
+      python3 -c "$PT" 2> /dev/null; T "témoin : règle sans interface, l'envoi par le tunnel passe" 0 $?; nft delete rule inet filter mode handle "$h"
       l=$(hote_tor); T "hôte, VPN : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"
       gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte derrière le VPN" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"
       a=$(va poste-alice "$WEB" 130); T "alice, OpenVPN UDP : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"; T "alice : adresse publique jamais vue" refus "$(dit "$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC)" "$a")"
