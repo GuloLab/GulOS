@@ -1,0 +1,19 @@
+#!/bin/bash
+# Burrow : actions de l'administrateur sur la console du serveur.
+#   gulo-burrow 2fa      active la double authentification de la page web pour ce compte (code à 6 chiffres)
+#   gulo-burrow ecran    ouvre la page d'administration en plein écran sur le serveur (cage et Firefox), fermée ensuite
+#   gulo-burrow ports    liste ce qui écoute sur le réseau
+set -euo pipefail
+case ${1:-} in
+  2fa)
+    [[ $EUID -ne 0 ]] || { echo "Lancez-le avec votre compte, pas en root." >&2; exit 1; }
+    # -t : codes à durée limitée ; -d : pas de réutilisation ; -r/-R : 3 essais par 30 s ; -w 3 : tolère l'écart d'horloge
+    # Au clavier, le code est confirmé avant d'enregistrer (pas de secret mal recopié) ; hors terminal (essais), sans.
+    [[ -t 0 ]] || set -- -C
+    exec google-authenticator "$@" -t -d -f -r 3 -R 30 -w 3 -Q UTF8 ;;
+  ecran)
+    export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBSEAT_BACKEND=logind MOZ_ENABLE_WAYLAND=1
+    exec cage -s -- firefox-esr --kiosk --no-remote https://localhost:9090 ;;
+  ports) ss -Hltun | awk '{print $1, $5}' ;;
+  *) sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 64 ;;
+esac

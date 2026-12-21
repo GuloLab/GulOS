@@ -1,0 +1,18 @@
+[Unit]
+Description=Immich : base de données (PostgreSQL et VectorChord)
+
+[Container]
+ContainerName=immich-db
+Image=ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3
+Network=immich.network
+EnvironmentFile=%h/.config/immich.env
+Environment=POSTGRES_INITDB_ARGS=--data-checksums
+Volume=immich-db.volume:/var/lib/postgresql/data
+ShmSize=128m
+
+[Service]
+Restart=always
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

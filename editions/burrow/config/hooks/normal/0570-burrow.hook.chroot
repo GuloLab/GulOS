@@ -1,0 +1,9 @@
+#!/bin/sh
+# Burrow : seuls la page d'administration (sur le réseau local) et l'installateur du live démarrent.
+set -e
+systemctl enable cockpit.socket gulos-installateur.service
+# Installés pour être activés plus tard (prompts/71 § 1) : aucun ne doit écouter ni démarrer seul.
+systemctl disable smbd.service nmbd.service samba-ad-dc.service nut-monitor.service 2>/dev/null || true
+systemctl mask samba-ad-dc.service
+# Aucun navigateur n'est installé par l'installateur ici : le témoin de Brave n'existe jamais.
+systemctl disable gulos-navigateur.service

@@ -1,0 +1,123 @@
+#!/bin/bash
+# Services de Burrow : un compte, un dossier de données, une sauvegarde et un port par service (fiches dans
+# /usr/share/gulos/services/). Conteneurs Podman sans droits d'administrateur ; aucun port n'est ouvert avant « installer ».
+#   gulo-service liste
+#   gulo-service installer <service>
+#   gulo-service sauvegarder <service>                    [--depot DOSSIER]
+#   gulo-service restaurer <service> --depot DOSSIER --cle FICHIER   (installe d'abord le service s'il manque)
+#   gulo-service retirer <service> garder|effacer         (effacer supprime aussi les données)
+# La phrase de la sauvegarde est créée au premier usage dans /etc/gulos/sauvegarde.cle : la noter hors du serveur.
+# ponytail: un seul service (immich) ; en ajouter un = un dossier de fiche et ses deux fonctions avant_sauv / apres_rest.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
+cmd=${1:-} svc=${2:-}
+fiches=/usr/share/gulos/services
+cle=/etc/gulos/sauvegarde.cle depot=/srv/burrow/sauvegardes
+usage() { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 64; }
+
+if [[ $cmd == liste ]]; then
+  for f in "$fiches"/*/fiche.conf; do
+    ( . "$f"; printf '%s\t%s\tport %s\tRAM %s Mo\tdisque %s Mo\tdonnées %s\t%s\n' "$NOM" "$USAGE" "$PORT" "$RAM_MO" "$DISQUE_MO" "$DONNEES" \
+        "$([[ -d $DONNEES/.config/containers/systemd ]] && echo installé || echo disponible)" )
+  done; exit 0
+fi
+[[ $cmd =~ ^(installer|sauvegarder|restaurer|retirer)$ && $svc =~ ^[a-z]+$ && -f $fiches/$svc/fiche.conf ]] || usage
+shift 2
+. "$fiches/$svc/fiche.conf"
+uid() { id -u "$COMPTE"; }
+# Commande lancée en tant que compte du service, dans sa session systemd (nécessite le linger).
+chez() { ( cd / && runuser -u "$COMPTE" -- env XDG_RUNTIME_DIR="/run/user/$(uid)" HOME="$DONNEES" "$@" ); }
+unite() { chez systemctl --user "$@"; }
+attendre() { # <secondes> <commande...>
+  local t=$1; shift; for ((i = 0; i < t; i += 3)); do "$@" >/dev/null 2>&1 && return 0; sleep 3; done; return 1
+}
+installe() { [[ -d $DONNEES/.config/containers/systemd ]]; }
+
+installer() {
+  installe && { echo "$NOM est déjà installé."; return 0; }
+  mkdir -p "$(dirname "$DONNEES")"
+  id "$COMPTE" >/dev/null 2>&1 || useradd -m -d "$DONNEES" -s /usr/sbin/nologin -U "$COMPTE"
+  loginctl enable-linger "$COMPTE"
+  attendre 30 test -d "/run/user/$(uid)"
+  mkdir -p "$DONNEES/upload" "$DONNEES/.config/containers/systemd"
+  chown -R "$COMPTE:$COMPTE" "$DONNEES/upload" "$DONNEES/.config"
+  install -d -m 700 "$DONNEES/dump"
+  # Secret propre au service, créé ici (rien n'est écrit dans l'image ni dans le dépôt) et gardé si les données le sont.
+  local mdp; mdp=$(head -c 48 /dev/urandom | base64 -w0 | tr -dc A-Za-z0-9 | head -c 32)
+  [[ -f $DONNEES/.config/immich.env ]] || ( umask 077; cat > "$DONNEES/.config/immich.env" <<ENV
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=$mdp
+POSTGRES_DB=immich
+DB_HOSTNAME=immich-db
+DB_USERNAME=postgres
+DB_PASSWORD=$mdp
+DB_DATABASE_NAME=immich
+REDIS_HOSTNAME=immich-redis
+IMMICH_MACHINE_LEARNING_ENABLED=false
+ENV
+  )
+  chown "$COMPTE:$COMPTE" "$DONNEES/.config/immich.env"
+  install -o "$COMPTE" -g "$COMPTE" -m 644 "$fiches/$svc"/*.{container,network,volume} "$DONNEES/.config/containers/systemd/"
+  # Le port n'est ouvert qu'au réseau local (adresses privées), et seulement une fois le service installé.
+  cat > "/etc/gulos/nft.d/$svc.nft" <<NFT
+ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } tcp dport $PORT accept comment "$NOM, réseau local"
+ip6 saddr { fc00::/7, fe80::/10 } tcp dport $PORT accept comment "$NOM, réseau local"
+NFT
+  systemctl reload nftables
+  echo "Téléchargement des images (versions figées par empreinte)…"
+  for img in $(grep -h '^Image=' "$DONNEES"/.config/containers/systemd/*.container | cut -d= -f2); do chez podman pull -q "$img" >/dev/null; done
+  unite daemon-reload
+  unite start immich-server.service
+  attendre 300 curl -fs "http://127.0.0.1:$PORT/api/server/ping" || { echo "$NOM ne répond pas ; voir : journalctl _UID=$(uid)" >&2; return 1; }
+  echo "$NOM répond sur le port $PORT (réseau local). Le premier compte est créé par la page web."
+}
+
+preparer_sauvegarde() { # [--depot D] [--cle F]
+  while (($#)); do case $1 in --depot) depot=$2 ;; --cle) install -m 600 "$2" "$cle" ;; *) usage ;; esac; shift 2; done
+  [[ -s $cle ]] || { ( umask 077; head -c 64 /dev/urandom | base64 -w0 | tr -dc A-Za-z0-9 | head -c 40 > "$cle" ); echo "Phrase de la sauvegarde créée dans $cle : la noter hors du serveur."; }
+  export RESTIC_REPOSITORY=$depot RESTIC_PASSWORD_FILE=$cle RESTIC_CACHE_DIR=/var/cache/restic
+}
+
+sauvegarder() {
+  installe || { echo "$NOM n'est pas installé." >&2; exit 1; }
+  preparer_sauvegarde "$@"
+  mkdir -p "$depot"
+  restic cat config >/dev/null 2>&1 || restic init -q
+  # Base : un export complet, repris tel que le documente Immich. Les fichiers : le dossier de données entier.
+  chez podman exec immich-db pg_dumpall --clean --if-exists --username=postgres | gzip > "$DONNEES/dump/immich.sql.gz"
+  # Avec le secret de la base : la base restaurée garde le mot de passe d'origine. Le dépôt est chiffré par restic.
+  restic backup -q --tag "$svc" "$DONNEES/upload" "$DONNEES/dump" "$DONNEES/.config/immich.env"
+  restic snapshots --tag "$svc" --latest 1 --compact
+}
+
+restaurer() {
+  preparer_sauvegarde "$@"
+  installe || installer
+  unite stop immich-server.service immich-db.service
+  chez podman volume rm -f immich-db >/dev/null
+  find "$DONNEES/upload" -mindepth 1 -delete
+  restic restore -q latest --tag "$svc" --target / --include "$DONNEES/upload" --include "$DONNEES/dump" --include "$DONNEES/.config/immich.env"
+  chown -R "$COMPTE:$COMPTE" "$DONNEES/upload" "$DONNEES/.config/immich.env"
+  unite start immich-db.service
+  attendre 120 chez podman exec immich-db pg_isready -U postgres
+  gunzip -c "$DONNEES/dump/immich.sql.gz" \
+    | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+    | chez podman exec -i immich-db psql -q --dbname=postgres --username=postgres 2>&1 >/dev/null \
+    | { grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true; }
+  unite start immich-server.service
+  attendre 300 curl -fs "http://127.0.0.1:$PORT/api/server/ping" || { echo "$NOM ne répond pas après restauration." >&2; exit 1; }
+  echo "$NOM restauré depuis $depot."
+}
+
+retirer() {
+  local d=${1:-}; [[ $d =~ ^(garder|effacer)$ ]] || usage
+  installe || { echo "$NOM n'est pas installé."; return 0; }
+  unite stop immich-server.service immich-db.service immich-redis.service || true
+  rm -f "/etc/gulos/nft.d/$svc.nft"; systemctl reload nftables
+  rm -rf "$DONNEES/.config/containers/systemd"
+  loginctl disable-linger "$COMPTE"
+  if [[ $d == effacer ]]; then pkill -u "$COMPTE" || true; userdel -r "$COMPTE" 2>/dev/null || true; rm -rf "$DONNEES"; fi
+  echo "$NOM retiré (données : $d)."
+}
+
+"$cmd" "$@"

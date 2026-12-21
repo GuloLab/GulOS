@@ -1,0 +1,11 @@
+#%PAM-1.0
+# Mot de passe du compte, puis code à usage unique. Sans secret enregistré (gulo-burrow 2fa), la connexion est refusée.
+auth       required     pam_sepermit.so
+auth       substack     common-auth
+auth       required     pam_google_authenticator.so
+account    required     pam_nologin.so
+account    include      common-account
+password   include      common-password
+session    required     pam_loginuid.so
+session    optional     pam_keyinit.so force revoke
+session    include      common-session
