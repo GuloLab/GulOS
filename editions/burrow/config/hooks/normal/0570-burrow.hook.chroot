@@ -7,3 +7,10 @@ systemctl disable smbd.service nmbd.service samba-ad-dc.service nut-monitor.serv
 systemctl mask samba-ad-dc.service
 # Aucun navigateur n'est installé par l'installateur ici : le témoin de Brave n'existe jamais.
 systemctl disable gulos-navigateur.service
+# Veille (disques, miroir, sauvegardes), nuit (sauvegarde puis mise à jour vérifiée), contrôle d'intégrité mensuel.
+# Aucun n'écoute le réseau. gulos-donnees ne fait rien tant que « gulo-burrow miroir » n'a pas créé le miroir.
+systemctl enable gulos-veille.timer gulos-nuit.timer gulos-mensuel.timer gulos-donnees.service
+# La mise à jour de la nuit (gulos-nuit) vérifie et revient en arrière seule : elle remplace celle du socle sur Burrow.
+systemctl disable apt-daily-upgrade.timer
+# Alertes SMART : locales seulement (run.d/50gulos). Le courriel de smartd est coupé : rien ne part par défaut.
+chmod -x /etc/smartmontools/run.d/10mail

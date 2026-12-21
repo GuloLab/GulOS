@@ -10,5 +10,3 @@ restic
 smartmontools nut-client wireguard-tools libpam-google-authenticator libpam-u2f samba
 # Écran du serveur sans bureau : cage lance l'installateur (live) ou un navigateur à la demande (gulo-burrow ecran)
 cage qt6-wayland firefox-esr fonts-dejavu-core xkb-data
-# Crochets du socle (0500, 0520-theme) écrits pour un bureau. À retirer quand ils sauront se passer de ces paquets.
-python3 desktop-base libglib2.0-bin gtk-update-icon-cache papirus-icon-theme

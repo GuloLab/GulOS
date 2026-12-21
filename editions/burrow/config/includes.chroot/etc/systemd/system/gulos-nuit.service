@@ -1,0 +1,9 @@
+[Unit]
+Description=Burrow : sauvegarde des services, puis mise à jour vérifiée (retour arrière seul si elle casse)
+ConditionKernelCommandLine=!boot=live
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gulo-burrow _nuit
