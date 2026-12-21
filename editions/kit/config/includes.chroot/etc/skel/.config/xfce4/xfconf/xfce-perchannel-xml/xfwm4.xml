@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="GulOS-Sombre"/>
+    <property name="title_font" type="string" value="Inter Bold 10"/>
+    <!-- Sans GLX : en « auto », xfwm4 charge Mesa et LLVM (llvmpipe logiciel sans carte 3D) et prend 60 Mo de plus.
+         Kit : synchronisation par X Present, sans OpenGL. -->
+    <property name="vblank_mode" type="string" value="xpresent"/>
+  </property>
+</channel>
