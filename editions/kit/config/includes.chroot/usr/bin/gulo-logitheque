@@ -21,13 +21,16 @@ PAQUETS = ["gnome-software", "gnome-software-plugin-deb", "gnome-software-plugin
 
 
 def taille():
-    """Mo à télécharger, d'après APT (simulation) ; None si les listes ne sont pas à jour ou sans réseau."""
-    r = subprocess.run(["apt-get", "-s", "--no-install-recommends", "install", *PAQUETS], capture_output=True,
-                       text=True, env={**os.environ, "LC_ALL": "C"})
-    for ligne in r.stdout.splitlines():
-        if ligne.startswith("Need to get"):
-            return ligne.split("Need to get ", 1)[1].split("/")[-1].split(" of ")[0].strip()
-    return None
+    """Taille à télécharger, d'après les listes d'APT (sans droits root) ; à défaut, la dernière mesure, datée.
+
+    « apt-get -s » n'affiche pas « Need to get » : --print-uris donne la taille de chaque paquet à télécharger.
+    """
+    r = subprocess.run(["apt-get", "--print-uris", "-qq", "--no-install-recommends", "install", *PAQUETS],
+                       capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    if r.returncode:
+        return t("environ 4 Mo, mesuré le 21/12/2026", "about 4 MB, measured on 2026-12-21")
+    mo = sum(int(c[2]) for c in map(str.split, r.stdout.splitlines()) if len(c) > 2 and c[2].isdigit()) / 1e6
+    return f"{mo:.1f} Mo".replace(".", ",") if fr else f"{mo:.1f} MB"
 
 
 def dialogue(texte, boutons=()):
@@ -43,10 +46,9 @@ def dialogue(texte, boutons=()):
 if shutil.which(CMD[0]):
     os.execvp(CMD[0], CMD + sys.argv[1:])
 
-mo = taille()
 d = dialogue(t("La logithèque n'est pas encore installée : elle ne prend aucune place en mémoire tant qu'on ne s'en sert pas.\n"
                "Elle sera téléchargée (", "The software centre is not installed yet: it uses no memory until you need it.\n"
-               "It will be downloaded (") + (mo or t("quelques dizaines de Mo", "a few dozen MB")) + t(
+               "It will be downloaded (") + taille() + t(
                ") puis ouverte. Un accès au réseau est nécessaire.", ") and opened. A network connection is required."),
              [(t("Annuler", "Cancel"), Gtk.ResponseType.CANCEL), (t("Installer", "Install"), Gtk.ResponseType.OK)])
 rep = d.run()

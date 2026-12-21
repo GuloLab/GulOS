@@ -62,11 +62,11 @@ Essayés sur Frenzy installé, en VM (QEMU, Secure Boot, image calculée par le 
 | `preempt=full` (noyau Debian, `PREEMPT_DYNAMIC`) | live : crochet `0610-preempt.hook.binary` ; installé : `/etc/default/grub.d/90-gulos-frenzy.cfg` | `Dynamic Preempt: full` au démarrage |
 | NTSYNC chargé au démarrage | `/etc/modules-load.d/ntsync.conf` | `/dev/ntsync` en `crw-rw-rw-`, ouvert par un compte ordinaire |
 | Mesa des backports, 64 et 32 bits | `config/archives/gulo-mesa.pref` (`src:mesa:any`) | 26.1.6-1~bpo13+1 au lieu de 25.0.7 ; sans `:any`, les paquets i386 restent en 25.0.7 et APT refuse de mettre à jour |
-| GameMode | `gamemode`, bibliothèques 32 bits | aucun processus ni service au repos ; le démon ne démarre qu'à la demande d'un jeu |
+| GameMode | `gamemode`, bibliothèques 32 bits | aucun processus ni service au repos ; le démon démarre à la demande d'un jeu, puis reste en mémoire (1,3 Mo) |
 | Pas de mise à jour pendant une partie | `/usr/lib/gulos/hors-partie`, `ExecStartPre` de `apt-daily` et `apt-daily-upgrade` | voir plus bas |
 
 `preempt=full` est posé **avant** la référence, sur décision : il reste à le départager avec `gulo-bench` sur une vraie carte.
-Pour comparer, remplacer `preempt=full` par `preempt=voluntary` (le défaut de Debian) dans la ligne du noyau, au
+Pour comparer, remplacer `preempt=full` par `preempt=lazy` (le défaut du noyau Debian, relevé sur Kit) dans la ligne du noyau, au
 démarrage (touche `e` dans GRUB).
 
 **Mises à jour et parties.** Le téléchargement et l'installation automatiques attendent la fin de la partie, puis
