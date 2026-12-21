@@ -22,4 +22,11 @@ systemctl enable gulos-ghost.service
 chown root: /etc/NetworkManager/dispatcher.d/90-gulos-ghost; chmod 755 /etc/NetworkManager/dispatcher.d/90-gulos-ghost
 # Urgence : raccourcis du bureau (dconf) et geste lancé par pkexec
 dconf update
-chmod 755 /usr/lib/gulos/ghost-urgence
+chmod 755 /usr/lib/gulos/ghost-urgence /usr/lib/gulos/ghost-action /usr/lib/gulos/ghost-etat /usr/lib/gulos/ghost-fenetre
+# USBGuard : les périphériques présents au démarrage restent permis (clavier compris) ; tout ce qui est branché ensuite
+# est bloqué. Aucune règle : celles qu'écrirait l'installation décriraient la machine de construction.
+sed -i 's/^PresentDevicePolicy=.*/PresentDevicePolicy=allow/' /etc/usbguard/usbguard-daemon.conf
+grep -qx 'PresentDevicePolicy=allow' /etc/usbguard/usbguard-daemon.conf
+grep -qx 'ImplicitPolicyTarget=block' /etc/usbguard/usbguard-daemon.conf
+install -m 600 /dev/null /etc/usbguard/rules.conf
+systemctl enable usbguard.service

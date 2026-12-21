@@ -97,7 +97,7 @@ abandonne KVM.
 
 ## Prototype
 
-`gulo-ghost`, en ligne de commande et sans interface : `reseau`, `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`,
+`gulo-ghost`, en ligne de commande, et la fenêtre « Ghost » qui l'appelle : `reseau`, `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`,
 `couper`, `reprendre`, `eteindre`, `cle-usb`, `armer`, `desarmer`, `detruire`.
 
 - **Images intactes.** Signature OpenPGP exigée, avec la clé de Whonix livrée dans l'ISO et le nom du fichier signé : une
@@ -282,6 +282,44 @@ machine) :
   `/boot`, en clair ; détruire des données visées par une enquête, ou sous la contrainte, peut aggraver la situation et
   constituer une infraction selon le pays (pas de conseil juridique).
 
+### Fenêtre « Ghost » et reste de l'hôte
+
+- **Une fenêtre**, lancée à l'ouverture de session : l'état du réseau en une phrase, relu toutes les 5 s ; les identités
+  ouvertes, chacune d'une couleur, avec « Voir » et « Fermer » ; « Nouvelle identité jetable » ; le choix du réseau
+  (fichier de ponts ou de VPN, identifiant et mot de passe s'il en faut) ; le bouton Urgence. Au premier lancement, trois
+  questions : la connexion, l'image à télécharger, armer ou non Détruire, après les limites.
+- **« Protégé » est mesuré** : affiché seulement si `gulo-ghost reseau` trouve les règles du mode chargées dans le noyau
+  et un circuit établi selon Tor, sur une connexion encore ouverte à un relais : sans elle, le drapeau de Tor reste
+  levé un moment après un changement de tunnel.
+- **Droits étroits.** La fenêtre ne lance que deux programmes, par pkexec : `ghost-etat` (lire l'état et la liste, sans
+  mot de passe dans la session active) et `ghost-action` (tout le reste, mot de passe de l'administrateur gardé quelques
+  minutes). Chacun n'accepte qu'une liste fermée et ne passe que des noms vérifiés à `gulo-ghost`. Un seul programme
+  pour les deux, distingués par leur premier argument, laissait pkexec choisir la mauvaise action : vu à l'essai. Les fichiers de ponts ou de VPN sont lus
+  par l'utilisateur et transmis à root sur l'entrée standard : root n'ouvre aucun chemin donné par l'utilisateur.
+  Couper, Éteindre et Détruire restent ceux des raccourcis (`ghost-urgence`) : la fenêtre les explique, elle ne tient
+  pas les touches à votre place.
+- **Écran d'une identité** : une prise locale (SPICE, fichier Unix), donnée au compte qui a ouvert l'identité ; aucun
+  port réseau. `remote-viewer` l'affiche.
+- **USBGuard** : ce qui est branché au démarrage reste permis, clavier compris ; ce qui est branché ensuite est bloqué.
+  Une clé USB s'utilise donc en la branchant avant d'allumer.
+- **Micro et caméra** : aucun micro dans la session (règle de WirePlumber) ; pilotes de caméra UVC et IPU6 refusés. Un
+  programme root peut encore lire le micro par ALSA : seul un interrupteur matériel le coupe vraiment.
+- **Écran de connexion sans liste des comptes.**
+- **kloak et sdwdate** : déjà dans les postes de Whonix, qui seuls touchent au réseau ; rien de Kicksecure sur l'hôte.
+
+`SUITE=hote tests/ghost.sh`, 40 essais conformes sur 40, chaque protection avec son témoin retiré : clé USB branchée
+après le démarrage bloquée (une règle d'essai la laisse passer) ; liste des comptes cachée (réglage retiré : elle
+revient) ; `uvcvideo` refusé (règle ignorée : il se charge) ; aucun micro dans PipeWire, haut-parleur présent (règle
+retirée : le micro paraît) ; chaque action polkit n'ouvre que son programme ; la fenêtre tient 25 s dans un GNOME sans
+écran et ne demande que l'état et la liste ; l'écran d'une identité répond au compte qui l'a ouverte, pas à un autre ;
+horloge reculée de 6 h : l'état le dit, puis Tor revient. Non essayés : le dessin de la fenêtre et ses dialogues à
+l'écran, la caméra IPU6 et le micro Bluetooth (pas de tel matériel émulé).
+
+Essai débutant, à faire par une personne qui ne connaît pas Ghost, chronomètre en main, sans aide : allumer, ouvrir la
+session, suivre les trois questions avec le fichier `.ovpn` ou `.conf` d'un VPN de test, puis « Nouvelle identité
+jetable » et « Voir ». Réussi si `check.torproject.org` s'affiche dans le poste en moins de 10 min (image déjà
+téléchargée). Noter chaque hésitation.
+
 ### Test bloquant
 
 `tests/ghost.sh` fait tourner l'hôte dans une VM, et les VM de Whonix dans la sienne. Un poste y est supposé compromis :
@@ -334,14 +372,13 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 - Ghost lui-même lancé dans une machine virtuelle (VirtualBox, VMware…) n'est pas conseillé : ses postes y tournent en
   imbrication, comme dans nos essais.
 - Un poste compromis lit le modèle exact du processeur, commun à toutes les identités de la machine.
-- L'horloge de l'hôte n'est plus corrigée (NTP est bloqué). Trop fausse, elle empêcherait Tor de démarrer ; Whonix règle la
-  sienne par Tor.
+- L'horloge de l'hôte n'est plus corrigée (NTP est bloqué). Trop fausse, elle empêche Tor de se connecter : l'état le dit
+  alors, d'après le journal de Tor, et renvoie au réglage de la date. Whonix règle celle des postes par Tor.
 - L'installateur propose encore une installation sans chiffrement, et l'hôte garde l'interface GNOME complète.
 
 ### Ensuite
 
-Les lots 2 à 5 de [prompts/31-ghost-vpn-destruction.md](prompts/31-ghost-vpn-destruction.md). À ne pas oublier : l'heure de
-l'hôte, le chiffrement obligatoire, et l'empreinte de Tor Browser sur un vrai site.
+L'essai débutant (voir « Fenêtre »), le chiffrement obligatoire, l'empreinte de Tor Browser sur un vrai site, puis Clair.
 
 ## Sources
 

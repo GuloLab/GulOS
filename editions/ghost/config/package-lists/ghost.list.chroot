@@ -16,3 +16,7 @@ xz-utils
 network-manager-openvpn-gnome
 # Urgence (prompt 31, § 4) : phrase de destruction à l'invite de l'initramfs ; sans phrase posée, ne fait rien
 cryptsetup-nuke-password
+# Fenêtre « Ghost » (prompt 31, lot 5 ; prompt 32) : remote-viewer affiche l'écran d'une identité
+virt-viewer
+# Protection locale (prompt 30, § 6 ; prompt 31, lot 5) : ce qui est branché après le démarrage reste bloqué
+usbguard

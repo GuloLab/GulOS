@@ -6,8 +6,10 @@
 #   ONIONSHARE=1 tests/ghost.sh <disque>                  les mêmes essais, la case OnionShare cochée pour alice seule
 #   tests/ghost.sh capture <fichier.pcap> [phases]        contrôle une capture seule
 #   SUITE=vpn tests/ghost.sh <disque>                     VPN puis Tor, derrière tests/ghost-routeur.sh (box et serveurs VPN de test)
+#   SUITE=wg tests/ghost.sh <disque>                      essai ciblé : WireGuard, changements de réseau répétés, web d'alice et état de sa passerelle
 #   SUITE=mtu tests/ghost.sh <disque>                     essai ciblé : lien de la box rétréci, web d'alice sans puis avec clamp du MSS
 #   TEMOIN=1 tests/ghost.sh <disque>          passerelle sabotée : réussit si la capture voit la fuite
+#   SUITE=hote tests/ghost.sh <disque>                    lot 5 : USBGuard, micro, caméra, écran de connexion, fenêtre « Ghost »
 #   SUITE=urgence|nuke|coupure tests/ghost.sh <disque d'un Ghost chiffré, phrase azqwm1, noyau sur ttyS1>
 #                                             Couper, Éteindre, Détruire ; l'extérieur tape les phrases de l'initramfs
 # Hôte Ghost dans une VM, passerelles et postes de Whonix dans la sienne. La preuve vient de l'extérieur de l'hôte :
@@ -58,7 +60,7 @@ public=$(curl -fsS https://check.torproject.org/api/ip | jq -r .IP); [[ -n $publ
 printf %s "$public" > "$d/public"; truncate -s 1M "$d/public"
 cat "${PONTS:-/dev/null}" | tr -d '\r' > "$T/$v.ponts"; cp "$T/$v.ponts" "$d/ponts"; truncate -s 1M "$d/ponts"
 cred() { echo "value=io.systemd.credential.binary:$1=$(printf %s "$2" | base64 -w0)"; }
-lan='' hors='' urg=''
+lan='' hors='' urg='' son=''
 if [[ ${SUITE:-} =~ ^(urgence|nuke|coupure)$ ]]; then # invite de l'initramfs sur ttyS1, et une clé USB à retirer
   urg=1; truncate -s 8M "$d/cle"
   lan="-chardev socket,id=c1,path=$d/console,server=on,wait=off -serial chardev:c1
@@ -89,7 +91,10 @@ while s:
 P
   phr=$!
 fi
-if [[ ${SUITE:-} == vpn || ${SUITE:-} == mtu ]]; then # la carte habituelle reste débranchée ; une seconde mène à la box simulée, capturée à part
+if [[ ${SUITE:-} == hote ]]; then # micro et haut-parleur sans son réel ; deux clés USB, branchées plus tard par l'hôte
+  son="-audiodev none,id=son -device intel-hda -device hda-micro,audiodev=son"; for c in usba usbb; do truncate -s 8M "$d/$c"; done
+fi
+if [[ ${SUITE:-} =~ ^(vpn|mtu|wg)$ ]]; then # la carte habituelle reste débranchée ; une seconde mène à la box simulée, capturée à part
   bash tests/ghost-routeur.sh demarrer "$d" || exit 1
   tar -C "$W/routeur/clients" -cf "$d/vpn" .; truncate -s 4M "$d/vpn"; hors=hors
   lan="-drive if=none,id=v,format=raw,readonly=on,file=$d/vpn -device virtio-blk-pci,drive=v,serial=VPN -global ICH9-LPC.disable_s3=0
@@ -97,7 +102,7 @@ if [[ ${SUITE:-} == vpn || ${SUITE:-} == mtu ]]; then # la carte habituelle rest
   -device virtio-net-pci,netdev=n1,mac=52:54:00:88:00:02 -object filter-dump,id=f1,netdev=n1,file=$d/lan.pcap"
 fi
 demarrer() {
-VM_NET=',net=192.168.77.0/24' VM_PLUS="-m ${RAM:-14336} -smp ${COEURS:-12} $lan
+VM_NET=',net=192.168.77.0/24' VM_PLUS="-m ${RAM:-14336} -smp ${COEURS:-12} $lan $son
   -drive if=none,id=s,format=raw,readonly=on,file=$d/script -device virtio-blk-pci,drive=s,serial=SCRIPT
   -drive if=none,id=p,format=raw,readonly=on,file=$d/public -device virtio-blk-pci,drive=p,serial=PUBLIC
   -drive if=none,id=o,format=raw,readonly=on,file=$d/ponts -device virtio-blk-pci,drive=o,serial=PONTS
@@ -186,7 +191,7 @@ for ((t = SECONDS; SECONDS - t < ${DUREE:-1500}; )); do
   [[ -z $couper_sur ]] || ! lignes | grep -v '^GHOST-COUPER-SUR' | grep -qF "$couper_sur" || { mon quit; couper_sur=''; echo "INFO coupure de courant faite"; continue; }
   mapfile -t ph < <(lignes | sed -n 's/^GHOST-PHASE //p')
   for ((; np < ${#ph[@]}; np++)); do echo "$(date +%s.%N) ${ph[np]}" >> "$d/phases"; done
-  mapfile -t ac < <(lignes | grep -a '^GHOST-\(ROUTEUR\|LIEN\|VEILLE\|CABLE\|TOUCHE\|TENIR\|USB-RETIRE\|VIDAGE\|PHRASES\|CHRONO\|REDEMARRER\|DISQUE-DETRUIT\|COUPER-SUR\|COUPER-DANS\)') # actions demandées par l'hôte
+  mapfile -t ac < <(lignes | grep -a '^GHOST-\(ROUTEUR\|LIEN\|VEILLE\|CABLE\|TOUCHE\|TENIR\|USB-RETIRE\|USB-BRANCHE\|VIDAGE\|PHRASES\|CHRONO\|REDEMARRER\|DISQUE-DETRUIT\|COUPER-SUR\|COUPER-DANS\)') # actions demandées par l'hôte
   for ((; na < ${#ac[@]}; na++)); do case ${ac[na]} in
     'GHOST-ROUTEUR '*) bash tests/ghost-routeur.sh commande "$d" "${ac[na]#* }" ;;
     'GHOST-LIEN '*) mon "set_link n1 ${ac[na]#* }" ;; # câble de la box
@@ -196,6 +201,8 @@ for ((t = SECONDS; SECONDS - t < ${DUREE:-1500}; )); do
     'GHOST-TOUCHE '*) mon "sendkey ${ac[na]#* }" ;; # touches et durée de maintien (ms)
     'GHOST-TENIR '*) tenir ${ac[na]#* } & ;; # idem par QMP : appui et relâche explicites
     GHOST-USB-RETIRE) { echo "device_del cleusb"; sleep 1; echo "info usb"; } | socat -t2 - "unix-connect:$d/mon" | tr -d '\r' | grep -a 'Device\|rror' > "$d/usb-retire.log" 2>&1 ;;
+    'GHOST-USB-BRANCHE '*) read -r ua us <<< "${ac[na]#* }"; [[ $ua =~ ^usb[ab]$ && $us =~ ^[A-Z0-9]+$ ]] && # « id numéro-de-série », après le démarrage
+      { echo "drive_add 0 if=none,id=d$ua,format=raw,file=$d/$ua"; echo "device_add usb-storage,drive=d$ua,id=$ua,serial=$us"; } | socat -t2 - "unix-connect:$d/mon" | tr -d '\r' | grep -a 'rror' >> "$d/usb-branche.log" ;;
     'GHOST-VIDAGE '*) vidage ${ac[na]#* } ;;
     'GHOST-PHRASES '*) echo "${ac[na]#* }" > "$d/phrases" ;;
     'GHOST-CHRONO '*) chrono="$(date +%s.%N) ${ac[na]#* }" ;; # « secondes admises, nom »
@@ -221,7 +228,7 @@ grep -qa '^GHOST-FIN' "$j" || { echo "le script n'est pas allé au bout"; ko=$((
 if [[ -n $lan && -z $urg ]]; then # par la box ; dans chaque tunnel, ce que voit le fournisseur de VPN : que des relais Tor
   echo "carte de la box :"; capture "$d/lan.pcap" "$d/phases" || ko=$((ko + 1))
   [[ $(tcpdump -nn -r "$d"/net-*.pcap 'not (ether[6:2] = 0x5255 or ether[6:2] = 0x5256)' 2> /dev/null | wc -l) == 0 ]] || { echo "FUITE par la carte débranchée"; ko=$((ko + 1)); }
-  for i in tun0 tun1 wg0; do [[ ${SUITE:-} != mtu || $i == tun0 ]] || continue # mtu : OpenVPN UDP seul
+  for i in tun0 tun1 wg0; do [[ ${SUITE:-} != mtu || $i == tun0 ]] && [[ ${SUITE:-} != wg || $i == wg0 ]] || continue # mtu : OpenVPN UDP seul ; wg : WireGuard seul
     echo "dans le tunnel $i :"; capture "$d/tunnel/$i.pcap" '' 'ip and src net 10.0.0.0/8' || ko=$((ko + 1)); done
 else for p in "$d"/net-*.pcap; do capture "$p" "$d/phases" || # une capture par démarrage ; en urgence, un démarrage
   { [[ -n $urg && $(tcpdump -nn -r "$p" 2> /dev/null | wc -l) == 0 ]] && echo "  (vide : hors ligne ou arrêté à l'initramfs)"; } || ko=$((ko + 1)); done; fi # resté hors ligne n'émet rien

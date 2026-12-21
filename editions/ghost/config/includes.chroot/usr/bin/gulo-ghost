@@ -189,10 +189,16 @@ etat() { # mesuré, jamais supposé : règles chargées dans le noyau, et circui
   t=$(python3 - 2> /dev/null <<'P'
 import socket
 s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/run/tor/control"); f=s.makefile("rw",newline="\r\n")
-f.write("AUTHENTICATE %s\nGETINFO status/circuit-established\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); f.readline(); print(f.readline().strip()[-1])
+f.write("AUTHENTICATE %s\nGETINFO status/circuit-established orconn-status\nQUIT\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); r=f.read()
+# le drapeau de Tor reste levé un moment après la perte de ses connexions (tunnel changé, connexions closes) : il faut aussi
+# au moins une connexion à un relais
+print(int("circuit-established=1" in r and " CONNECTED" in r))
 P
   ) || true
-  [[ $t == 1 ]] && echo "Réseau : $n, connecté" || echo "Réseau : $n, pas encore connecté"
+  [[ $t == 1 ]] && { echo "Réseau : $n, connecté"; return; }; echo "Réseau : $n, pas encore connecté"
+  # NTP est bloqué : l'heure vient de l'horloge matérielle. Trop fausse, Tor ne se connecte pas ; il le dit, on le répète.
+  ! journalctl -u tor@default --since -10min -o cat 2> /dev/null | grep -iE 'our clock is|skewed time' > /dev/null ||
+    echo "Horloge : Tor la juge fausse (il est $(date '+%H:%M le %d/%m/%Y') ici). La corriger : Paramètres, Système, Date et heure."
 }
 
 # VPN de l'utilisateur. Le fichier est réécrit d'après une liste d'options connues, avant que NetworkManager ne le lise :
@@ -430,7 +436,7 @@ onionshare() { # Gateway|Workstation : lignes tmpfiles.d
 }
 
 # Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte et la RAM changent.
-definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement] [sans-reseau]
+definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement] [sans-reseau] [socket de l'écran]
   local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque='' src="<source file='$3'/>"
   [[ -z ${6:-} ]] || src="<source file='$3'><encryption format='luks'><secret type='passphrase' uuid='$6'/></encryption></source>"
   local nul; nul=$(printf '[Unit]\nConditionPathExists=/nulle-part\n' | base64 -w0)
@@ -458,6 +464,7 @@ definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement
     s|cpuset='[01]'|cpuset='$5'|; s|unit='GB'>2<|unit='GB'>$go<|
     ${disque:+s|(<driver name=\"qemu\" type=\"qcow2\")/>|\1 $disque/>|; s|(<on_reboot>)restart|\1destroy|; s|<vcpu (.*) cpuset=.*>1<|<vcpu \1>2<|}
     s|</os>|$os</os>$plus|
+    ${8:+s|<listen type='none'/>|<listen type='socket' socket='$8'/>|}
     s|</domain>|<seclabel type='static' model='dac' relabel='yes'><label>+$uid:+$gid</label></seclabel></domain>|" "$xml"
 }
 
@@ -520,7 +527,9 @@ ouvrir() { # identité [persistant|coffre|suspect]
   c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
   if [[ $e == coffre || $e == suspect ]]; then x=sans-reseau
   else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$k")/passerelle.qcow2" ghost-passerelle $((2 * n % c)) "$u" > "$d/passerelle.xml"; fi
-  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) "$u" $x > "$d/poste.xml"
+  # écran du poste : socket SPICE par numéro, remise à l'utilisateur qui a ouvert (remote-viewer, sans droit sur libvirt)
+  install -d -m 711 "$vif/ecrans"; rm -rf "$vif/ecrans/$n"; install -d -m 711 -o ghost-poste -g ghost-poste "$vif/ecrans/$n"
+  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) "$u" "$x" "$vif/ecrans/$n/poste.sock" > "$d/poste.xml"
   # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
   ! grep -qE '5577|6688|pool=' "$d"/*.xml || non "définitions de Whonix inattendues"
   ! grep -qE "copypaste='yes'|filetransfer enable='yes'" "$d"/*.xml || non "presse-papiers ou transfert de fichiers SPICE activé par Whonix : refusé"
@@ -531,6 +540,7 @@ ouvrir() { # identité [persistant|coffre|suspect]
   virsh -q create "$d/passerelle.xml"
   virsh -q create "$d/poste.xml"
   if [[ -n $u ]]; then virsh -q secret-undefine "$u" > /dev/null; rm -f "$d/phrase"; fi # QEMU a la clé ; libvirt l'oublie
+  x=${PKEXEC_UID:-${SUDO_UID:-}}; [[ ! $x =~ ^[1-9][0-9]*$ ]] || chown "$x" "$vif/ecrans/$n/poste.sock"
   trap - ERR
   echo "$id ouverte, poste $e"
 }
@@ -541,7 +551,7 @@ fermer() {
   for ((i = 0; i < 60; i++)); do virsh -q list --name | grep -qxE "(poste|passerelle)-$id" || break; sleep 1; done
   for v in poste passerelle; do virsh -q destroy "$v-$id" 2> /dev/null || true; done
   [[ ! -e $vif/$id/secret.xml ]] || virsh -q secret-undefine "$(sed -n 's|.*<uuid>\(.*\)</uuid>.*|\1|p' "$vif/$id/secret.xml")" > /dev/null 2>&1 || true
-  [[ ! -e $vif/$id/numero ]] || rm -rf "${vif:?}/disques/$(cat "$vif/$id/numero")"
+  [[ ! -e $vif/$id/numero ]] || rm -rf "${vif:?}/disques/$(cat "$vif/$id/numero")" "${vif:?}/ecrans/$(cat "$vif/$id/numero")"
   rm -rf "${vif:?}/$id"
 }
 
@@ -594,16 +604,7 @@ volumes() { # disques LUKS ouverts (le système en dépend), désignés par le n
 emplacements() { # disque : nombre d'emplacements de clé LUKS encore présents
   cryptsetup luksDump "$1" 2> /dev/null | awk '/^Keyslots:/ {k = 1; next} /^[A-Za-z]/ {k = 0} k && /^ +[0-9]+: / {n++} /^Key Slot [0-7]: ENABLED/ {n++} END {print n + 0}'; }
 
-limites() { cat <<'A'
-Avant d'armer Détruire :
-- un SSD peut garder une ancienne copie de la zone des clés ; « cryptsetup erase » ne le contrôle pas ;
-- toute sauvegarde de l'en-tête LUKS, ou copie du disque faite avant, avec la phrase de passe, annule la destruction ;
-- l'empreinte de la phrase de destruction est dans /boot, en clair : un examen montre que la fonction est armée et
-  peut tenter de deviner la phrase. Elle doit être forte et différente de toutes les autres ;
-- détruire des données visées par une enquête, ou devant quelqu'un qui contraint, peut aggraver la situation et
-  constituer une infraction selon le pays. Ceci n'est pas un conseil juridique.
-A
-}
+limites() { cat /usr/share/gulos/ghost/limites.txt; } # lu aussi par la fenêtre « Ghost »
 
 lire() { # invite : une ligne, masquée au clavier
   local r; if [[ -t 0 ]]; then read -rsp "$1 " r; echo >&2; else IFS= read -r r || true; fi; printf %s "$r"; }
@@ -686,7 +687,8 @@ case ${1:-} in
   armer) armer ;;
   desarmer) desarmer ;;
   detruire) if [[ -z ${2:-} ]]; then detruire; else nom "$2"; detruire_identite "$2"; fi ;;
-  liste) for d in "$vif"/*/; do [[ -e $d/numero ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] && echo "$i ouverte"; done
+  liste) for d in "$vif"/*/; do [[ -e $d/numero ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] && echo "$i ouverte (écran $(cat "$d/numero"))"; done
+    echo "Détruire : $([[ -e $armee ]] && echo armé || echo désarmé)"
     echo "gardées, noms non écrits sur le disque : $(ls "$garde"/*/espace 2> /dev/null | wc -l)" ;;
   *) usage ;;
 esac

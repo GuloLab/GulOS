@@ -1,0 +1,3 @@
+# Ghost (prompt 30, § 6) : écran de connexion sans liste des comptes ; GDM le compile à chaque démarrage (/usr/share/gdm/generate-config)
+[org/gnome/login-screen]
+disable-user-list=true

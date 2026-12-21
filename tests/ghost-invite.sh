@@ -43,7 +43,12 @@ diag() { # identité : après un échec, ce que voient l'hôte et sa passerelle
   va "passerelle-$1" 'tail -n 8 /run/tor/log; python3 -c "
 import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(\"/run/tor/control\")
 s.send(b\"AUTHENTICATE \" + open(\"/run/tor/control.authcookie\", \"rb\").read().hex().encode() + b\"\r\nGETINFO status/circuit-established network-liveness entry-guards\r\nQUIT\r\n\")
-import time; time.sleep(1); print(s.recv(65536).decode(errors=\"replace\"))" 2>&1 | tail -n 15' 30 | sed 's/^/INFO diag tor /'; } # lecture seule (GETINFO)
+import time; time.sleep(1); print(s.recv(65536).decode(errors=\"replace\"))" 2>&1 | tail -n 15' 30 | sed 's/^/INFO diag tor /'
+  # vu de la passerelle : ses connexions TCP (vers passt) et ce que Tor en pense ; comparé à celles de passt sur l'hôte
+  va "passerelle-$1" 'ss -4 -tni state established | awk "NR > 1 && !/^[ \t]/ {c=\$3\" \"\$4; getline; for (i = 1; i <= NF; i++) if (\$i ~ /^(retrans|lastsnd|lastrcv|unacked|backoff|rto):/) c = c \" \" \$i; print c}"; python3 -c "
+import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(\"/run/tor/control\")
+s.send(b\"AUTHENTICATE \" + open(\"/run/tor/control.authcookie\", \"rb\").read().hex().encode() + b\"\r\nGETINFO orconn-status circuit-status\r\nQUIT\r\n\")
+import time; time.sleep(1); print(s.recv(65536).decode(errors=\"replace\"))" 2>&1 | cut -c1-160 | tail -n 25' 30 | sed 's/^/INFO diag passerelle /'; } # lecture seule (GETINFO)
 sans_web() { local r; r=$(va "poste-$1" 'curl -s -m 15 https://check.torproject.org/api/ip > /dev/null 2>&1; echo code=$?' 30 | sed -n 's/^code=//p'); T "$2" refus "${r:-aucun}"; }
 essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP direct" refus $?
   [[ $1 == tor || $1 == vpn ]] && return # en Tor direct ou par VPN, la passerelle peut joindre tout relais : c'est la capture qui juge
@@ -422,10 +427,108 @@ nuke() {
     gulo-ghost detruire < /dev/null; fi
   sleep 60
 }
+fenetre() { # Lot 5 : la fenêtre « Ghost », son aide pkexec à liste fermée, l'écran d'une identité réservé à qui l'a ouverte
+  local a=/usr/lib/gulos/ghost-action n k r c
+  python3 -m py_compile /usr/lib/gulos/ghost-fenetre > $E/o 2>&1; T "fenêtre : le programme se compile" 0 $? "$(cat $E/o)"
+  refus_hote <<'F'
+aide de la fenêtre : commande inconnue|/usr/lib/gulos/ghost-action importer /etc/shadow
+aide de la fenêtre : Détruire, réservé à ghost-urgence|/usr/lib/gulos/ghost-action detruire
+aide de la fenêtre : nom avec une barre|/usr/lib/gulos/ghost-action fermer ../alice
+aide de la fenêtre : nom avec un point-virgule|/usr/lib/gulos/ghost-action ouvrir "a;id"
+aide de la fenêtre : mode inconnu|/usr/lib/gulos/ghost-action reseau direct
+aide de la fenêtre : image inconnue|/usr/lib/gulos/ghost-action telecharger Xfce
+aide de la fenêtre : la lecture passe par ghost-etat|/usr/lib/gulos/ghost-action etat
+lecture : commande inconnue|/usr/lib/gulos/ghost-etat armer
+F
+  for k in etat:yes fenetre:auth_admin_keep urgence:yes; do r=$(pkaction --verbose --action-id org.gulos.ghost.${k%%:*} 2>&1)
+    T "polkit : org.gulos.ghost.${k%%:*}, session active : ${k#*:}" 0 "$(grep -qE "implicit active: +${k#*:}\$" <<< "$r"; echo $?)" "$(grep -E 'implicit (any|active)' <<< "$r")"; done
+  # quelle action pkexec choisit : une règle d'essai, retirée ensuite, n'autorise à essai qu'une action à la fois
+  regle() { echo "polkit.addRule(function(a, s) { if (s.user == \"essai\" && [$1].indexOf(a.id) >= 0) return polkit.Result.YES; });" > /etc/polkit-1/rules.d/00-essai.rules; sleep 3; }
+  permis() { local k; for k in "ghost-etat etat" "ghost-etat liste" "ghost-action fermer bob"; do
+    runuser -u essai -- pkexec /usr/lib/gulos/$k < /dev/null 2>&1 | grep -q 'Not authorized' || echo -n "$(cut -d' ' -f2 <<< "$k") "; done; }
+  for k in etat:"etat liste" fenetre:fermer; do regle "\"org.gulos.ghost.${k%%:*}\""; r=$(permis)
+    T "polkit : l'action ${k%%:*} seule n'ouvre que « ${k#*:} »" 0 "$([[ $r == "${k#*:} " ]]; echo $?)" "permis : $r"; done
+  rm -f /etc/polkit-1/rules.d/00-essai.rules; sleep 3; r=$(permis); T "polkit : sans session ni règle, rien n'est permis" 0 "$([[ -z $r ]]; echo $?)" "permis : $r"
+  # la fenêtre elle-même, 25 s dans un GNOME sans écran (Wayland), l'état et la liste permis : elle ne plante pas, et ne
+  # demande que l'état et la liste (pkexec note au journal chaque commande permise)
+  regle '"org.gulos.ghost.etat", "org.gulos.ghost.fenetre"'; c=$(date +%s)
+  runuser -u essai -- env XDG_RUNTIME_DIR=/run/user/$(id -u essai) dbus-run-session -- sh -c 'gnome-shell --headless --wayland --virtual-monitor 1024x768 > /tmp/shell.log 2>&1 &
+    for i in $(seq 30); do w=$(ls $XDG_RUNTIME_DIR | grep -m1 "^wayland-[0-9]*$") && break; sleep 1; done; WAYLAND_DISPLAY=$w timeout 25 /usr/lib/gulos/ghost-fenetre; echo "code $?"' > $E/f 2>&1
+  T "fenêtre : 25 s ouverte, sans erreur Python" 0 "$(grep -q '^code 124$' $E/f && ! grep -q 'Traceback' $E/f; echo $?)" "$(grep -v 'wsdd\|^$' $E/f | tail -c 300)"
+  sleep 2; rm -f /etc/polkit-1/rules.d/00-essai.rules; r=$(journalctl --since @$c -o cat _COMM=pkexec | grep -o 'COMMAND=.*' | sort -u)
+  T "fenêtre : ne demande que l'état et la liste" 0 "$([[ $(sed 's|^COMMAND=/usr/lib/gulos/||; s|\]$||' <<< "$r" | sort -u | xargs) == 'ghost-etat etat ghost-etat liste' ]]; echo $?)" "$(xargs <<< "$r")"
+  T "alice reste ouverte (essai non autorisé)" 0 "$(gulo-ghost liste | grep -q '^alice ouverte'; echo $?)"
+  n=$(gulo-ghost liste | sed -n 's/^alice ouverte (écran \([0-9]*\))$/\1/p'); k=/run/gulos-ghost/ecrans/$n/poste.sock
+  T "liste : écran d'alice, Détruire désarmé" 0 "$([[ -n $n ]] && gulo-ghost liste | grep -qx 'Détruire : désarmé'; echo $?)" "$(gulo-ghost liste | tr '\n' ' ')"
+  T "écran d'alice : prise SPICE à essai, qui l'a ouverte" 0 "$([[ $(stat -c %U "$k" 2> /dev/null) == essai ]]; echo $?)" "$(stat -c '%U %a' "$k" 2>&1)"
+  cat > $E/spice.py <<'S'
+import socket, struct, sys  # message de lien SPICE (canal principal) : le serveur répond par « REDQ »
+s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); m = struct.pack("<IBBIII", 0, 1, 0, 0, 0, 18)
+s.sendall(b"REDQ" + struct.pack("<III", 2, 2, len(m)) + m); sys.exit(s.recv(4) != b"REDQ")
+S
+  r=$(runuser -u essai -- python3 $E/spice.py "$k" 2>&1); T "écran d'alice : essai le voit (SPICE répond)" 0 $? "$r"
+  r=$(runuser -u nobody -- python3 $E/spice.py "$k" 2>&1); T "écran d'alice : un autre compte ne le voit pas" refus $? "$r"
+}
+hote() { # Lot 5 : le reste de l'hôte (prompt 30, § 6), puis la fenêtre « Ghost ». Chaque protection a son témoin, retirée.
+  local u i r k n
+  id -u essai > /dev/null 2>&1 || useradd -m essai; u=$(id -u essai)
+  for i in $(seq 60); do r=$(systemctl is-active usbguard); [[ $r == activating ]] || break; sleep 1; done
+  T "USBGuard actif" 0 "$([[ $r == active ]]; echo $?)" "$r"; [[ $r == active ]] || journalctl -b -u usbguard -o cat | tail -n 8 | sed 's/^/INFO usbguard /'
+  r=$(grep -lx 0 /sys/bus/usb/devices/*/authorized 2> /dev/null); T "USB : tout ce qui était là au démarrage reste permis" 0 "$(grep -c . <<< "$r")" "$r"
+  usb() { local i f; for i in $(seq 20); do f=$(grep -lx "$1" /sys/bus/usb/devices/*/serial 2> /dev/null | head -n 1); [[ -n $f ]] && break; sleep 1; done
+    [[ -n $f ]] && { sleep 3; cat "${f%/serial}/authorized"; } || echo absente; }
+  echo "GHOST-USB-BRANCHE usba GHOSTA"; r=$(usb GHOSTA); T "clé USB branchée après le démarrage : bloquée" 0 "$([[ $r == 0 ]]; echo $?)" "authorized=$r"
+  usbguard append-rule -t 'allow serial "GHOSTB"' > $E/o 2>&1; echo "GHOST-USB-BRANCHE usbb GHOSTB"; r=$(usb GHOSTB) # règle d'essai, temporaire
+  T "témoin : clé permise par une règle d'essai, elle passe" 0 "$([[ $r == 1 ]]; echo $?)" "authorized=$r $(cat $E/o)"
+
+  lu() { /usr/share/gdm/generate-config > /dev/null 2>&1; DCONF_PROFILE=gdm dconf read /org/gnome/login-screen/disable-user-list 2>&1 | tail -n 1; } # GDM recompile ainsi ses réglages à chaque démarrage
+  r=$(lu); T "écran de connexion : liste des comptes cachée" 0 "$([[ $r == true ]]; echo $?)" "$r"
+  mv /usr/share/gdm/dconf/95-gulos-ghost $E/; r=$(lu); T "témoin : réglage retiré, la liste revient" 0 "$([[ $r != true ]]; echo $?)" "${r:-non réglé (défaut : liste affichée)}"
+  mv $E/95-gulos-ghost /usr/share/gdm/dconf/; [[ $(lu) == true ]] || { grep -v '^#' /usr/share/gdm/generate-config; ls -l /usr/share/gdm/dconf; } | sed 's/^/INFO dconf /'
+
+  modprobe uvcvideo > $E/o 2>&1; T "caméra : pilote uvcvideo refusé" refus $? "$(cat $E/o)"
+  modprobe --ignore-install uvcvideo > $E/o 2>&1; T "témoin : sans la règle, le pilote se charge" 0 $? "$(cat $E/o)"; modprobe -r uvcvideo
+
+  r=$(grep capture /proc/asound/pcm); T "micro : présent pour le noyau (carte son de la VM)" 0 "$([[ -n $r ]]; echo $?)" "$r"
+  usermod -aG audio essai; loginctl enable-linger essai; # audio : sans siège, la session d'essai n'a pas /dev/snd for i in $(seq 30); do [[ -S /run/user/$u/pipewire-0 ]] && break; sleep 1; done
+  noeuds() { runuser -u essai -- env XDG_RUNTIME_DIR=/run/user/$u pw-cli ls Node 2> /dev/null | grep -c "media.class = \"Audio/$1\""; }
+  attend() { local i; for i in $(seq 30); do (($(noeuds Sink) > 0)) && break; sleep 1; done; sleep 10; } # puis 10 s : un micro aurait eu le temps de paraître
+  attend; runuser -u essai -- env XDG_RUNTIME_DIR=/run/user/$u wpctl status 2>&1 | grep -v '^ *$' | head -n 30 | sed 's/^/INFO wpctl /'
+  T "session : haut-parleur vu par PipeWire" 0 "$(($(noeuds Sink) > 0 ? 0 : 1))" "sorties $(noeuds Sink)"
+  T "session : aucun micro vu par PipeWire" 0 "$(noeuds Source)" "entrées $(noeuds Source)"
+  mv /etc/wireplumber/wireplumber.conf.d/90-gulos-ghost.conf $E/; systemctl --user -M essai@ restart wireplumber 2>&1 | sed 's/^/INFO wireplumber /'
+  for i in $(seq 30); do (($(noeuds Source) > 0)) && break; sleep 1; done
+  T "témoin : règle retirée, le micro apparaît" 0 "$(($(noeuds Source) > 0 ? 0 : 1))" "entrées $(noeuds Source)"
+  mv $E/90-gulos-ghost.conf /etc/wireplumber/wireplumber.conf.d/; systemctl --user -M essai@ restart wireplumber
+
+  phase vers-tor; gulo-ghost reseau tor > /dev/null; phase tor
+  PKEXEC_UID=$u gulo-ghost ouvrir alice > $E/o 2>&1; T "alice : ouverte au nom d'essai (comme par pkexec)" 0 $? "$(cat $E/o)"
+  n=$(gulo-ghost liste | sed -n 's/^alice ouverte (écran \([0-9]*\))$/\1/p'); k=/run/gulos-ghost/ecrans/$n/poste.sock
+  for i in $(seq 90); do [[ -S $k ]] && break; sleep 1; done
+  fenetre
+  gulo-ghost fermer alice > $E/o 2>&1; T "alice fermée, son écran retiré" 0 "$([[ -n $n && ! -e /run/gulos-ghost/ecrans/$n ]]; echo $?)" "$(cat $E/o)"
+  # Heure de l'hôte : NTP bloqué, l'horloge matérielle seule ; trop fausse, Tor échoue et l'état le dit
+  connecte "Tor connecté, horloge juste"; T "horloge juste : aucun avertissement" refus "$(dit Horloge "$(gulo-ghost reseau)")"
+  date -s '-6 hours' > /dev/null; systemctl restart tor@default
+  for i in $(seq 60); do r=$(gulo-ghost reseau); [[ $r == *Horloge* ]] && break; sleep 2; done
+  T "horloge reculée de 6 h : l'état dit de la corriger" 0 "$(dit 'Horloge : Tor la juge fausse' "$r")" "$r"
+  date -s '+6 hours' > /dev/null; systemctl restart tor@default; connecte "horloge corrigée : Tor reconnecté"
+}
+if [[ ${SUITE:-} == hote ]]; then hote; echo GHOST-FIN; exit; fi
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
 if [[ ${SUITE:-} == urgence ]]; then urgence; echo GHOST-FIN; exit; fi
 if [[ ${SUITE:-} == nuke || ${SUITE:-} == coupure ]]; then nuke; exit; fi
+wg() { # essai ciblé (point rouge WireGuard) : quatre changements de réseau derrière WireGuard ; web d'alice après chacun
+  mkdir -p $V; tar -xf /dev/disk/by-id/virtio-VPN -C $V; carte=$(lan); echo "INFO carte de la box : $carte"
+  vpn_passer $SW $V/mullvad-wg.conf; vpn_pret "WireGuard connecté"
+  gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > /dev/null; reweb "WireGuard : web"
+  [[ -z ${COUPURE_MS:-} ]] || coupures "WireGuard" $SW wireguard # COUPURE_MS non vide : la séquence de la suite vpn avant le changement de réseau
+  local i; for i in 1 2 3 4; do rebrancher; vpn_pret "changement de réseau $i : revenu"
+    T "changement de réseau $i : même tunnel" 0 "$([[ -e /sys/class/net/ghost-vpn ]]; echo $?)" "$(ip -4 -br addr show dev ghost-vpn)"
+    reweb "changement de réseau $i : web"; done
+  gg fermer alice; echo GHOST-FIN; }
 if [[ ${SUITE:-} == mtu ]]; then mtu; exit; fi
+if [[ ${SUITE:-} == wg ]]; then wg; exit; fi
 if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
 if [[ ${SUITE:-} == vpn ]]; then vpn; exit; fi
 phase vers-tor; gulo-ghost reseau tor; phase tor
