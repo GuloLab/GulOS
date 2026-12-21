@@ -1,0 +1,9 @@
+# Terminal d'un espace de Hunter (gulo-espace) : l'invite et la première ligne portent son nom et sa couleur,
+# prises dans la palette du terminal, donc lisibles en clair comme en sombre.
+[ -f ~/.bashrc ] && . ~/.bashrc
+PS1="\[\e[1;${GULOS_ESPACE_COULEUR}m\][${GULOS_ESPACE_TITRE%% ·*}]\[\e[0m\] $PS1"
+printf '\e[1;%sm%s\e[0m\n' "$GULOS_ESPACE_COULEUR" "$GULOS_ESPACE_TITRE"
+if [ -n "${GULOS_PROFIL:-}" ]; then
+  alias navigateur='firefox-esr --no-remote --profile "$GULOS_PROFIL"'
+  echo "navigateur : profil propre à cette affaire"
+fi

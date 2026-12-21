@@ -161,8 +161,42 @@ bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl)
 | Services en marche et ports en écoute en plus, au redémarrage | aucun |
 | Disque occupé ; mémoire au repos sans session | +4 071 Mo (3 405 → 7 476) ; ~700 Mo, inchangée |
 
-Taille de l'ISO (budget 5 Go) : à mesurer sur l'ISO finale.
+Taille de l'ISO (budget 5 Go) : à mesurer sur l'ISO finale. Retrait de dix outils un à un (`apt-get -s remove`) :
+nmap, wireshark, sleuthkit, hashcat, john, gdb, binwalk, yara et sqlmap n'emportent aucun autre outil de la liste ;
+aircrack-ng emporte wifite et bully, qui en dépendent.
+
+## Trois espaces : `gulo-espace`
+
+Même compte et même bureau ; chaque espace est une unité `systemd-run` (lancée par pkexec, `auth_admin_keep`) dont le
+réseau et la vue des fichiers sont imposés par le noyau, et que garde tout ce qui s'y lance, sudo compris :
+
+- **Labo** (vert) : `PrivateNetwork=yes`, réseau coupé ; lit les preuves.
+- **Attaque** (rouge) : `gulo-espace attaque <affaire>`, affaire de pentest seulement ; espace réseau `gulos-attaque`
+  dont la sortie (chaîne `inet filter gulos_attaque`) n'autorise que le DNS et les adresses du périmètre déclaré à la
+  création de l'affaire, le reste est compté puis refusé ; `~/Affaires` inaccessible.
+- **Enquête** (violet) : espace réseau `gulos-enquete`, sortie libre ; profil de navigateur propre à l'affaire
+  (`~/.local/share/gulos/enquete/<affaire>`, alias `navigateur`) ; `~/Affaires` inaccessible ; rappel sur les traces
+  visibles par la personne recherchée et sur les données personnelles.
+
+Sans commande, un terminal Konsole titré et coloré à l'espace (menu : « Hunter : Labo », « Hunter : Attaque », « Hunter : Enquête » ; depuis le menu, Attaque et Enquête prennent la seule affaire ouverte qui convient).
+`gulo-espace etat` dit ce qui est ouvert et le périmètre d'Attaque.
+
+`editions/hunter/tests/espaces.sh <disque.qcow2>` : l'hôte (10.0.2.2:3142) sert de cible autorisée, 192.0.2.1 de cible
+hors périmètre.
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche + arsenal | Résultat |
+|---|---|
+| Affaire de pentest : périmètre au journal ; sans périmètre, refusée | conforme |
+| Labo : lit les preuves ; hôte et extérieur injoignables | conforme |
+| Attaque : preuves illisibles ; périmètre joint ; hors périmètre bloqué, compté par la règle de refus | conforme |
+| Enquête : preuves illisibles ; réseau ouvert ; profil `test:700` | conforme |
+| Ports en écoute en plus ; terminal du Labo affiché, marqué | aucun ; conforme |
+
+Écart avec le prompt 11 (§ 2) : un compte système par espace y était recommandé. Ici, même compte, avec des espaces de
+noms : la session Wayland reste utilisable, et le confinement réseau et fichiers tient quand même pour tout ce qui est
+lancé dans l'espace, sudo compris. Le menu propre à chaque espace n'est pas fait : les outils se lancent depuis le
+terminal de l'espace.
 
 ## Non fait
 
-Icône, `gulo-case` et arsenal essayés en session installée seulement : en live, à refaire sur l'ISO. Trois espaces.
+Icône, `gulo-case`, arsenal et espaces essayés en session installée seulement : en live, à refaire sur l'ISO. `gulo-tools` : attend l'accord (prompt 11, première action). Menu par espace.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hunter: Lab
+Name[fr]=Hunter : Labo
+Comment=Network cut, evidence readable
+Comment[fr]=réseau coupé, preuves lisibles
+Icon=applications-science
+Exec=gulo-espace labo
+Terminal=false
+Categories=System;Security;
