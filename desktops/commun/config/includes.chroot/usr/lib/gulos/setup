@@ -122,6 +122,36 @@ def ordonner(packs, accueil):
     return sorted(packs, key=lambda p: rang.get(p["id"], len(rang)))
 
 
+def lire_sys(chemin):
+    try:
+        return Path(chemin).read_text().strip().lower().removeprefix("0x")
+    except OSError:
+        return ""
+
+
+def materiel_vu(regle, sys="/sys"):
+    """La règle d'une application (accueil, clé « materiel ») correspond-elle à ce que le noyau voit ?
+    entree : « vvvv » ou « vvvv:pppp » d'un périphérique d'entrée (USB, Bluetooth, sans fil) ;
+    gpu : « vvvv » d'une carte graphique PCI. Tout vient de /sys, sans programme ni service en plus."""
+    ids = [(lire_sys(d / "vendor"), lire_sys(d / "product")) for d in Path(sys, "class/input").glob("input*/id")]
+    entrees = {v for v, _ in ids} | {f"{v}:{p}" for v, p in ids}
+    cartes = {lire_sys(d / "vendor") for d in Path(sys, "bus/pci/devices").glob("*") if lire_sys(d / "class").startswith("03")}
+    return any(e.lower() in entrees for e in map(str, regle.get("entree", []))) or \
+        any(g.lower() in cartes for g in map(str, regle.get("gpu", [])))
+
+
+def voir_materiel(packs, accueil, sys="/sys"):
+    """Ce que montrent la fenêtre et --liste : une application liée à du matériel n'y figure que si ce matériel est
+    vu, ou si elle est déjà installée (pour pouvoir la retirer). « gulo setup <id> » l'installe toujours."""
+    regles = accueil.get("materiel") or {}
+    if not regles:
+        return packs
+    deb, fl = installees()
+    vues = [{**p, "applications": [a for a in p["applications"] if a["id"] not in regles
+                                   or materiel_vu(regles[a["id"]], sys) or present(a, deb, fl)]} for p in packs]
+    return [p for p in vues if p["applications"]]
+
+
 def edition():
     for ligne in Path("/etc/os-release").read_text(encoding="utf-8").splitlines():
         if ligne.startswith("VARIANT_ID="):
@@ -547,6 +577,9 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
         ouverts = acc.get("ordre", []) + [i for r in reponses for i in r.get("ouvre", [])]
         fautes += [f"accueil : thème {i} inconnu" for i in ouverts if i not in themes]
         fautes += [f"accueil : réponse sans nom" for r in reponses if "nom" not in r]
+        fautes += [f"accueil : matériel de {i} sans entree ni gpu" for i, r in (acc.get("materiel") or {}).items()
+                   if not (r or {}).keys() & {"entree", "gpu"}]
+        fautes += [f"accueil : matériel, application {i} inconnue" for i in acc.get("materiel") or {} if i not in vus]
         if len(acc.get("recommandes", [])) > 3:
             fautes.append("accueil : plus de trois recommandés")
     print("\n".join(fautes) or f"Catalogue : {len(vus)} applications, aucune faute.")
@@ -1316,6 +1349,7 @@ def main(args):
     accueil = lire_accueil()
     packs = ordonner(lire(edition()), accueil)
     apps = {a["id"]: a for p in packs for a in p["applications"]}
+    montres = lambda: voir_materiel(packs, accueil)  # à la demande : lit dpkg et flatpak
     if args[:1] == ["--demande"]:  # appelé par la fenêtre, via pkexec
         ops = [tuple(o.split(":", 1)) for o in args[1:]]
         if not ops or any(len(o) != 2 or o[0] not in ("installer", "retirer") or o[1] not in apps for o in ops):
@@ -1334,10 +1368,10 @@ def main(args):
                 or (pref_fichier().exists() and not bilan_en_attente)):
             return 0
         time.sleep(6)  # Plasma ne donne le mode sombre aux applications GTK qu'après l'ouverture de la session
-        return fenetre(packs, accueil, nom_edition())
+        return fenetre(montres(), accueil, nom_edition())
     if args == ["--liste"]:
         deb, fl = installees()
-        for p in packs:
+        for p in montres():
             print(f"\n{texte(p['nom'])}")
             for a in p["applications"]:
                 print(f"  {'*' if present(a, deb, fl) else ' '} {a['id']:<14} {texte(a['usage'])}")
@@ -1375,7 +1409,7 @@ def main(args):
             from gi.repository import Gtk
             Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK, text=avis).run()
             return 0
-        return fenetre(packs, accueil, nom_edition())
+        return fenetre(montres(), accueil, nom_edition())
     inconnus = [a for a in args if a not in apps or a.startswith("-")]
     if inconnus:
         print(t("gulo : inconnu du catalogue : ", "gulo: not in the catalogue: ") + " ".join(inconnus), file=sys.stderr)

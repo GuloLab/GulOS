@@ -21,3 +21,20 @@ question:
       ouvre: [jeu]
       coche: [retroarch]
 ordre: [jeu, communication, creation]
+intro:
+  fr: "Steam est déjà là. Heroic, ProtonPlus et GOverlay couvrent Epic, GOG, Amazon, les versions de Proton et l'affichage des images par seconde. Ce qui sert à ta souris de jeu n'apparaît que si elle est branchée. Rien n'est obligatoire : tu reviens ici quand tu veux, « Compléter GulOS » dans le menu."
+  en: "Steam is already here. Heroic, ProtonPlus and GOverlay cover Epic, GOG, Amazon, Proton versions and the frame-rate overlay. Tools for your gaming mouse only show up when it is plugged in. Nothing is required: come back any time, \"Complete GulOS\" in the menu."
+# materiel  application liée à du matériel : proposée seulement si /sys le montre (entrée « vvvv » ou « vvvv:pppp » ; gpu « vvvv »).
+#           « gulo setup <id> » l'installe toujours. Identifiants : lsusb, /sys/class/input/input*/id, lspci -nn.
+#           Constructeurs de souris de jeu : Razer 1532, SteelSeries 1038, Corsair 1b1c, Roccat 1e7d.
+#           Récepteurs Logitech (Unifying, Bolt, Lightspeed) : liste de la règle udev de Solaar. Non essayés sur du vrai matériel.
+materiel:
+  piper:
+    entree: ["1532", "1038", "1b1c", "1e7d", "046d:c08b", "046d:c092", "046d:c083", "046d:c088", "046d:c086"]
+  solaar:
+    entree: ["046d:c52b", "046d:c532", "046d:c534", "046d:c52f", "046d:c531", "046d:c539", "046d:c53a", "046d:c53f", "046d:c545", "046d:c548"]
+  # Volants : Logitech (G25, G27, DFGT, Driving Force, G29, G920, G923), Thrustmaster 044f, Fanatec 0eb7. Non essayés sur du vrai matériel.
+  oversteer:
+    entree: ["044f", "0eb7", "046d:c299", "046d:c29b", "046d:c29a", "046d:c294", "046d:c298", "046d:c24f", "046d:c260", "046d:c262", "046d:c266", "046d:c26e"]
+  lact:
+    gpu: ["1002"]
