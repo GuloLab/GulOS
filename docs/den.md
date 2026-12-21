@@ -64,4 +64,30 @@ Rien n'est coché, sauf l'Essentiel. Une seule application par fonction ; les va
 2. **Packs à la demande**, pas dans l'ISO (sauf LibreOffice et Skanpage, installés d'office depuis le 2026-12-20 ;
    Thunderbird reste au choix) : catalogue commun `packages/catalogue.yaml` et `gulo setup`, à écrire.
 3. **Sauvegarde : Kup** (`kup-backup`) sur un disque externe, intégré aux réglages de Plasma, et **Vorta** (Borg) pour
-   une copie distante chiffrée. Aucun des deux n'a encore été essayé : la tâche 9 le dira.
+   une copie chiffrée. Essayés le 2026-12-21 (section suivante).
+
+## Essais en VM (2026-12-21, ISO Den `GULOS_ESSAI=1`, installée sur disque virtuel)
+
+Système installé depuis l'ISO, sans service en échec (`systemctl --failed` vide). Disque de sauvegarde : un disque USB
+virtuel (Kup), un second disque virtio (Vorta). Fichiers de test dans `/home/test/Documents`.
+
+| Promesse | Résultat |
+|---|---|
+| LibreOffice ouvre et enregistre un `.docx` | Ouvert en français, mise en forme conservée ; texte ajouté, enregistré en « format Word 2007 » : texte d'origine, gras et ajout présents dans le fichier |
+| Idem `.xlsx` | A1 passé de 10 à 100 ; la formule `SUM(A1:A3)` vaut 132 dans le fichier enregistré |
+| Skanpage se lance, scanner absent dit clairement | « Aucun périphérique trouvé » avec « Recharger la liste des périphériques ». Numérisation réelle : **non essayée**, il faut un scanner |
+| Kup : sauvegarde sur disque externe, puis restauration | Plan « versionnée », disque « DISQUE-EXT » ; `fichier2.txt` effacé puis restauré par « Ouvrir et restaurer », empreinte identique |
+| Vorta : sauvegarde Borg chiffrée, puis restauration | Dépôt `repokey-blake2` sur le second disque ; archive de 3 Mo ; `fichier3.txt` effacé puis extrait, empreinte identique ; aucun contenu lisible dans le dépôt |
+
+**Constaté pendant ces essais :**
+
+- Kup se règle dans Configuration du système ▸ Sauvegardes. Une sauvegarde « manuelle » se lance par le composant « État de
+  sauvegarde » de Plasma, absent du tableau de bord par défaut (l'essai l'a lancée par D-Bus). Par défaut, le plan attend
+  25 heures d'utilisation et demande une confirmation.
+- Sur un disque ext4 formaté en root, la racine n'appartient qu'à root : Kup n'a pas pu y créer son dossier
+  « Sauvegardes » et n'a rien dit. Passé après `chown` du dossier. exFAT et NTFS : non essayés.
+- Un disque externe n'apparaît dans Kup que s'il est branché avant l'ouverture de la fenêtre.
+- Vorta affiche « For simple and secure backup hosting, try BorgBase » (lien commercial) et des titres en anglais
+  (« Add New Repository »). Le dossier du dépôt doit exister avant d'être choisi.
+- LibreOffice affiche à la première ouverture un assistant de bienvenue, puis « Astuce du jour » ; enregistrer en `.docx`
+  ou `.xlsx` demande de confirmer le format.
