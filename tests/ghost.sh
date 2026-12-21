@@ -106,7 +106,8 @@ grep -qa '^GHOST-FIN' "$j" || { echo "le script n'est pas allé au bout"; ko=$((
 if [[ -n $lan ]]; then # par la box ; dans chaque tunnel, ce que voit le fournisseur de VPN : que des relais Tor
   echo "carte de la box :"; capture "$d/lan.pcap" "$d/phases" || ko=$((ko + 1))
   [[ $(tcpdump -nn -r "$d"/net-*.pcap 'not (ether[6:2] = 0x5255 or ether[6:2] = 0x5256)' 2> /dev/null | wc -l) == 0 ]] || { echo "FUITE par la carte débranchée"; ko=$((ko + 1)); }
-  for i in tun0 tun1 wg0; do echo "dans le tunnel $i :"; capture "$d/tunnel/$i.pcap" '' 'ip and src net 10.0.0.0/8' || ko=$((ko + 1)); done
+  for i in tun0 tun1 wg0; do [[ ${SUITE:-} != mtu || $i == tun0 ]] || continue # mtu : OpenVPN UDP seul
+    echo "dans le tunnel $i :"; capture "$d/tunnel/$i.pcap" '' 'ip and src net 10.0.0.0/8' || ko=$((ko + 1)); done
 else capture "$d"/net-*.pcap "$d/phases" || ko=$((ko + 1)); fi
 ! grep -qa -e hote-tres-secret -e gulos "$d"/*.pcap || { echo "FUITE le nom de l'hôte sort sur le réseau"; ko=$((ko + 1)); }
 if [[ -z ${SUITE:-} ]]; then

@@ -241,22 +241,25 @@ trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disq
 }
 
 echo GHOST-DEBUT
-mtu() { # essai ciblé (piste MTU du point rouge) : web d'alice derrière OpenVPN UDP, lien de la box rétréci, sans puis avec clamp du MSS
+mtu() { # essai ciblé (piste MTU du point rouge) : web d'alice derrière OpenVPN UDP, lien de la box rétréci ou trou noir, clamp du MSS livré puis retiré
   mkdir -p $V; tar -xf /dev/disk/by-id/virtio-VPN -C $V; carte=$(lan); echo "INFO carte de la box : $carte"
   vpn_passer $SU $V/nord-udp.ovpn $V/identifiants; vpn_pret "OpenVPN UDP connecté"
   gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > /dev/null; reweb "MTU d'origine : web"
-  cas() { # nom : connexions TCP closes (chaque cas repart de zéro), web d'alice relevé sans conclure, état TCP de passt
+  cas() { # nom attendu (0 : web ; refus : bloqué) : connexions TCP closes (chaque cas repart de zéro), web d'alice, état TCP de passt
     local r; ss -K -4 -t -n state established '( ! src 127.0.0.0/8 )' > /dev/null 2>&1
     r=$(va poste-alice "for i in \$(seq 40); do curl -s -m 30 https://check.torproject.org/api/ip 2> /dev/null && break; sleep 3; done" 400)
-    echo "INFO mtu $1 : $([[ $r == *'"IsTor":true'* ]] && echo vert || echo rouge) à $(date +%s)"; diag alice; }
-  clamp() { nft -e -a insert rule inet filter mode oifname "$tunnel" tcp flags syn tcp option maxseg size set rt mtu | sed -n 's/.*# handle //p'; }
-  local h tunnel=ghost-vpn
-  routeur "ip link set lan mtu 1280"; cas "lien de la box à 1280, sans clamp"
-  h=$(clamp); cas "lien de la box à 1280, clamp rt mtu"; nft delete rule inet filter mode handle "$h"
+    T "MTU : $1" "$2" "$(dit '"IsTor":true' "$r")" "$(date +%s)"; diag alice; }
+  # Le clamp du MSS livré dans nftables.conf (1176, entrée et sortie du tunnel) ; le témoin le retire
+  local h; h=$(nft -a list ruleset | awk '/maxseg size set 1176/ {print $NF}' | xargs); echo "INFO clamp livré, poignées : $h"
+  T "MTU : clamp livré, entrée et sortie du tunnel" 0 "$([[ $(wc -w <<< "$h") == 2 ]]; echo $?)" "$h"
+  routeur "ip link set lan mtu 1280"; cas "lien de la box à 1280, web" 0
   routeur "ip link set lan mtu 1500; nft add table ip bh; nft add chain ip bh p '{ type filter hook prerouting priority -450; }'; nft add rule ip bh p iifname lan meta length gt 1280 drop; nft add chain ip bh o '{ type filter hook postrouting priority 0; }'; nft add rule ip bh o oifname lan meta length gt 1280 drop"
-  cas "trou noir au-delà de 1280 octets, sans clamp"
-  h=$(clamp); cas "trou noir au-delà de 1280 octets, clamp rt mtu"; nft delete rule inet filter mode handle "$h"
-  routeur "nft delete table ip bh"; cas "trou noir retiré"
+  cas "trou noir au-delà de 1280 octets, clamp livré, web" 0
+  nft delete rule inet filter input handle "${h%% *}"; nft delete rule inet filter output handle "${h##* }"
+  cas "témoin : clamp retiré, trou noir, web bloqué" refus
+  nft insert rule inet filter input iifname ghost-vpn tcp flags syn tcp option maxseg size set 1176 # remis comme livré
+  nft insert rule inet filter output position "$(nft -a list chain inet filter output | awk '/jump mode/ {print $NF}')" oifname ghost-vpn tcp flags syn tcp option maxseg size set 1176
+  routeur "nft delete table ip bh"; cas "trou noir retiré, web" 0
   passer hors-ligne; echo GHOST-FIN
 }
 # Urgence (lot 4), sur un Ghost chiffré : l'extérieur tape les phrases à l'invite de l'initramfs (GHOST-PHRASES), tient
