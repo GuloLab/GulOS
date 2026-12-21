@@ -250,7 +250,8 @@ T "hôte : Tor fonctionne" 0 "$(dit '"IsTor":true' "$(cat $E/h)")" "$(cat $E/h)"
 # 2. Deux identités.
 [[ -z ${ONIONSHARE:-} ]] || { gg onionshare alice oui > $E/o 2>&1; T "alice : case OnionShare cochée" 0 $? "$(cat $E/o)"; }
 gg ouvrir alice > $E/o 2>&1; T "alice : ouverture, poste jetable" 0 $? "$(cat $E/o)"
-[[ -n ${TEMOIN:-} ]] || gg ouvrir bob persistant > $E/o 2>&1; T "bob : ouverture, poste persistant" 0 $? "$(cat $E/o)"
+echo 'phrase-de-bob-7f3a' > $E/pbob # chaque identité gardée a sa phrase
+[[ -n ${TEMOIN:-} ]] || gg ouvrir bob persistant < $E/pbob > $E/o 2>&1; T "bob : ouverture, poste persistant" 0 $? "$(cat $E/o)"
 gg ouvrir alice > /dev/null 2>&1; T "alice : deuxième ouverture" refus $?
 for v in passerelle-alice poste-alice passerelle-bob poste-bob; do [[ -n ${TEMOIN:-} && $v == *bob ]] && continue; pret $v; c=$?; T "$v démarrée" 0 $c
   ((c == 0)) || { echo "INFO $(virsh domstate $v) $(virsh domstats --cpu-total --vcpu $v | tr -d '\n' | cut -c1-200)"; virsh screenshot $v $E/$v.ppm > /dev/null && gzip -c $E/$v.ppm | base64 | sed "s/^/ECRAN-$v /"; }; done
@@ -373,9 +374,33 @@ r=$(va poste-bob 'cat /tmp/entendu || cat /tmp/ecoute.err'); T "bob : n'entend q
 for v in alice bob; do va poste-$v "(head -c 30000 /dev/urandom; printf 'TRACE-%s-%s' $v 7f3a91; head -c 30000 /dev/urandom) > /var/tmp/trace; sync" > /dev/null; done
 gg fermer alice; T "alice : fermeture" 0 $?; [[ ! -e /run/gulos-ghost/alice ]]; T "alice : poste effacé de la mémoire" 0 $?
 gg fermer bob; T "bob : fermeture" 0 $?; virsh list --name | grep -q .; T "aucune VM restante" refus $?
-gg ouvrir alice > /dev/null; gg ouvrir bob persistant > /dev/null; pret poste-alice; pret poste-bob
+gg ouvrir alice > /dev/null; gg ouvrir bob persistant < $E/pbob > /dev/null; pret poste-alice; pret poste-bob
 r=$(va poste-alice 'ls /var/tmp/trace 2>&1 | grep -c "^/var"'); T "alice : poste neuf à la réouverture" 0 "$r"
 r=$(va poste-bob 'ls /var/tmp/trace | grep -c "^/var"'); T "bob : poste gardé à la réouverture" 1 "$r"
 r=$(tor_pret alice); T "alice : Tor connecté à la réouverture" 0 "$(dit 'Bootstrapped 100' "$r")"
 for v in passerelle-alice poste-alice; do va $v 'free -m | sed -n 2p' | sed "s/^/INFO $v /"; done; free -m | sed -n '2s/^/INFO hôte /p'
-echo GHOST-FIN # la suite, avec des identités encore ouvertes, est l'arrêt de l'hôte
+
+# 8. Espaces. Mémoire : on ouvre des identités jusqu'au refus ; il vient à la première qui ne tient plus (1 Go gardé pour
+# l'hôte, 3 Go par identité), plutôt que de mettre l'hôte à l'étroit.
+n=2; for c in carol dave erin fanny gaston hugo ines jules; do gg ouvrir $c > $E/o 2>&1 || break; n=$((n + 1)); done
+t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo); echo "INFO mémoire : $n identités tiennent dans $t Mo"
+T "mémoire : $n identités sur $t Mo, la suivante refusée" 0 "$([[ $n == $(((t - 1024) / 3072)) ]] && grep -q 'mémoire insuffisante' $E/o; echo $?)" "$(cat $E/o)"
+T "identité refusée : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/$c ]] || virsh list --name | grep -q -- "-$c$"; echo $?)"
+for c in carol dave erin fanny gaston hugo ines jules; do [[ ! -e /run/gulos-ghost/$c ]] || gg fermer $c; done
+# Identité gardée : chiffrée, sa phrase seule l'ouvre, son nom n'est écrit nulle part sur le disque.
+G=/var/lib/gulos/ghost/identites; r=$(qemu-img info -U $G/*/*.qcow2 2> /dev/null | grep -c 'encrypted: yes'); T "bob : passerelle et poste chiffrés" 2 "$r"
+gg fermer bob; echo 'pas-la-bonne-phrase' | gg ouvrir bob persistant > $E/o 2>&1; T "bob : mauvaise phrase refusée" refus $? "$(cat $E/o)"
+virsh list --name | grep -q bob; T "bob, mauvaise phrase : aucune VM" refus $?; T "bob, mauvaise phrase : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/bob ]]; echo $?)"
+r=$(find /var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /var/cache /var/tmp /root -xdev \( -iname '*alice*' -o -iname '*bob*' -o -iname '*coffre*' \) 2> /dev/null
+  find /var/lib/gulos /var/lib/libvirt /var/log /etc/libvirt /var/cache /var/tmp /root -xdev -type f -size -20M -exec grep -lsaE '(poste|passerelle)-(alice|bob)|identit[eé] (alice|bob)' {} + 2> /dev/null)
+T "noms des identités absents des fichiers de l'hôte" 0 "$([[ -z $r ]]; echo $?)" "$r"; T "journaux de libvirt en mémoire" 0 "$(dit tmpfs "$(findmnt -no FSTYPE /var/log/libvirt)")"
+# Coffre : chiffré, sans réseau. Document suspect : en mémoire, sans réseau. Leur marque ne doit pas se lire sur le disque.
+sansreseau() { local r; r=$(va poste-$1 'ls /sys/class/net | xargs; ping -c 1 -W 3 10.152.152.10 > /dev/null 2>&1; echo code=$?')
+  T "$1 : aucune carte réseau" 0 "$([[ $(head -n 1 <<< "$r") == lo ]]; echo $?)" "$r"; T "$1 : passerelle injoignable" refus "$(sed -n 's/^code=//p' <<< "$r")"
+  va poste-$1 "(head -c 30000 /dev/urandom; printf 'TRACE-%s-%s' $1 7f3a91; head -c 30000 /dev/urandom) > /var/tmp/trace; sync" > /dev/null; }
+echo 'phrase-du-coffre-7f3a' > $E/pc; gg ouvrir coffre coffre < $E/pc > $E/o 2>&1; T "coffre : ouverture" 0 $? "$(cat $E/o)"
+T "coffre : pas de passerelle" refus "$(virsh list --name | grep -q passerelle-coffre; echo $?)"; pret poste-coffre; sansreseau coffre
+gg fermer coffre; gg ouvrir coffre coffre < $E/pc > /dev/null 2>&1; pret poste-coffre; r=$(va poste-coffre 'ls /var/tmp/trace | grep -c "^/var"'); T "coffre : gardé à la réouverture" 1 "$r"; gg fermer coffre
+gg ouvrir doc suspect > $E/o 2>&1; T "document suspect : ouverture" 0 $? "$(cat $E/o)"; pret poste-doc; sansreseau doc
+(head -c 30000 /dev/urandom; printf 'TRACE-%s-%s' hote 7f3a91; head -c 30000 /dev/urandom) > /var/tmp/trace-hote; sync # témoin : celle-ci doit se lire
+echo GHOST-FIN # la suite, avec des identités encore ouvertes (alice, doc), est l'arrêt de l'hôte

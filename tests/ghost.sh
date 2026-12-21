@@ -106,9 +106,10 @@ if [[ -n $lan ]]; then # par la box ; dans chaque tunnel, ce que voit le fournis
 else capture "$d"/net-*.pcap "$d/phases" || ko=$((ko + 1)); fi
 ! grep -qa -e hote-tres-secret -e gulos "$d"/*.pcap || { echo "FUITE le nom de l'hôte sort sur le réseau"; ko=$((ko + 1)); }
 if [[ -z ${SUITE:-} ]]; then
-# Le disque éteint : la marque du poste gardé doit s'y trouver (la recherche fonctionne), celle du poste jetable non.
-grep -qa TRACE-bob-7f3a91 "$d/disk.qcow2" || { echo "recherche de traces inopérante"; ko=$((ko + 1)); }
-! grep -qa TRACE-alice-7f3a91 "$d/disk.qcow2" || { echo "TRACE du poste jetable sur le disque"; ko=$((ko + 1)); }
+# Le disque éteint : la marque écrite en clair par l'hôte doit s'y trouver (la recherche fonctionne) ; aucune autre.
+# alice et doc vivent en mémoire ; bob et coffre sont chiffrés.
+grep -qa TRACE-hote-7f3a91 "$d/disk.qcow2" || { echo "recherche de traces inopérante"; ko=$((ko + 1)); }
+for m in alice bob coffre doc; do ! grep -qa TRACE-$m-7f3a91 "$d/disk.qcow2" || { echo "TRACE de $m lisible sur le disque"; ko=$((ko + 1)); }; done
 fi
 # Relevé : les dix plus longs intervalles entre deux lignes datées (essai ou phase), nommés par la ligne qui les clôt
 tr -d '\r' < "$j" | awk -F'|' '/^T\|/ {t=$NF; n=$2} /^GHOST-PHASE / {split($0,x," "); t=x[3]; n="phase " x[2]} t ~ /^[0-9]+$/ {if(p) printf "%5d s  %s\n", t-p, n; p=t; t=""}' |

@@ -1,7 +1,7 @@
 #!/bin/bash
 # gulo-ghost : identités de GulOS Ghost. Chacune a sa passerelle et son poste, les images officielles de Whonix,
 # non modifiées et reliées par un câble virtuel à deux bouts : aucun réseau n'est commun à deux identités.
-# La passerelle garde son état (un relais d'entrée Tor se garde longtemps) ; le poste vit en mémoire, sauf « persistant ».
+# Jetable : tout en mémoire. Persistant et coffre : chiffrés, une phrase par identité (voir ouvrir).
 # GulOS n'est pas affilié à Whonix.
 set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
@@ -33,12 +33,13 @@ gulo-ghost reseau hors-ligne             coupe tout
 gulo-ghost telecharger [CLI|LXQt]        télécharge par Tor, vérifie et installe les images de Whonix, puis la trousse (LXQt)
 gulo-ghost importer <archive>            la même chose avec une archive déjà là, et sa signature .asc à côté
 gulo-ghost trousse                       installe ou met à jour par Tor les logiciels des postes, sans toucher aux postes gardés
-gulo-ghost ouvrir <identité> [persistant]
+gulo-ghost ouvrir <identité> [jetable|persistant|coffre|suspect]   phrase de passe sur l'entrée standard pour persistant et coffre
 gulo-ghost onionshare <identité> oui|non   partage de fichiers par OnionShare ; non par défaut, identité fermée
 gulo-ghost fermer <identité>
 gulo-ghost liste
 A
 fin() { echo "gulo-ghost : $*" >&2; exit 1; }
+non() { echo "gulo-ghost : $*" >&2; return 1; } # dans ouvrir : l'échec passe par son piège ERR, qui referme tout
 nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus"; [[ $1 != trousse ]] || fin "trousse : nom réservé"; }
 
 lire_mode() { local m; m=$(cat "$reseau" 2> /dev/null) || true; [[ $m =~ ^(tor|pont|vpn)$ ]] && echo "$m" || echo hors-ligne; }
@@ -408,8 +409,9 @@ onionshare() { # Gateway|Workstation : lignes tmpfiles.d
 }
 
 # Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte et la RAM changent.
-definir() { # Gateway|Workstation nom disque compte cœur
-  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque=''
+definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement] [sans-reseau]
+  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque='' src="<source file='$3'/>"
+  [[ -z ${6:-} ]] || src="<source file='$3'><encryption format='luks'><secret type='passphrase' uuid='$6'/></encryption></source>"
   local nul; nul=$(printf '[Unit]\nConditionPathExists=/nulle-part\n' | base64 -w0)
   uid=$(id -u "$4") gid=$(id -g "$4")
   regle=$(onionshare "$role")
@@ -429,7 +431,8 @@ definir() { # Gateway|Workstation nom disque compte cœur
   [[ -z $plus ]] || plus="<sysinfo type='smbios'><oemStrings>$plus</oemStrings></sysinfo>" os="<smbios mode='sysinfo'/>"
   sed -E "s|<name>.*</name>|<name>$2</name>|
     s|type=\"volume\" device=\"disk\"|type='file' device='disk'|
-    s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|<source file='$3'/>|
+    s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|$src|
+    ${7:+/<interface type=/,/<\/interface>/d}
     s|(['\"])5577\1|'$((20000 + 2 * n))'|; s|(['\"])6688\1|'$((20001 + 2 * n))'|
     s|cpuset='[01]'|cpuset='$5'|; s|unit='GB'>2<|unit='GB'>$go<|
     ${disque:+s|(<driver name=\"qemu\" type=\"qcow2\")/>|\1 $disque/>|; s|(<on_reboot>)restart|\1destroy|; s|<vcpu (.*) cpuset=.*>1<|<vcpu \1>2<|}
@@ -437,30 +440,73 @@ definir() { # Gateway|Workstation nom disque compte cœur
     s|</domain>|<seclabel type='static' model='dac' relabel='yes'><label>+$uid:+$gid</label></seclabel></domain>|" "$xml"
 }
 
-ouvrir() {
-  local id=$1 d=$vif/$1 g=$garde/$1 n=0 poste c
+# Cinq espaces (prompt 31, § 3). Jetable : passerelle et poste en mémoire, rien n'en reste. Persistant : passerelle et
+# poste gardés, chiffrés (LUKS de QEMU) avec la phrase propre à l'identité. Coffre : un poste chiffré, sans réseau.
+# Suspect : un poste en mémoire, sans réseau. Le nom d'une identité n'est écrit nulle part sur le disque : son dossier
+# porte une empreinte du nom, et les journaux de libvirt sont en mémoire.
+dossier() { echo "$garde/$(printf 'gulos-ghost:%s' "$1" | sha256sum | cut -c1-32)"; }
+
+phrase() { # dossier : phrase de l'identité, lue sur l'entrée standard, posée dans $d/phrase (mémoire, root seul)
+  local p q; if [[ -t 0 ]]; then read -rsp "Phrase de passe de l'identité : " p; echo >&2
+    if [[ ! -e $1/poste.qcow2 ]]; then read -rsp "La même, encore : " q; echo >&2; [[ $p == "$q" ]] || non "les deux phrases diffèrent"; fi
+  else IFS= read -r p || true; fi
+  [[ ${#p} -ge 8 ]] || non "phrase de passe : 8 caractères au moins"
+  (umask 077; printf %s "$p" > "$d/phrase")
+}
+
+chiffre() { # base disque : crée une couche chiffrée, ou vérifie la phrase d'une couche existante
+  local o=(--object "secret,id=k,file=$d/phrase")
+  if [[ -e $2 ]]; then qemu-img check -q "${o[@]}" --image-opts "driver=qcow2,encrypt.key-secret=k,file.filename=$2" > /dev/null 2>&1 || non "phrase de passe refusée"
+  else qemu-img create -q -f qcow2 "${o[@]}" -o encrypt.format=luks,encrypt.key-secret=k -F qcow2 -b "$1" "$2"; fi
+}
+
+place() { # Mo demandés : refuse plutôt que de faire échanger l'hôte, qui n'a pas d'espace d'échange
+  local t pris=0 v; t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  for v in $(virsh -q list --name); do pris=$((pris + $(virsh dominfo "$v" | awk '/^Max memory/ {print int($3 / 1024)}'))); done
+  ((t - 1024 - pris >= $1)) || non "mémoire insuffisante : $1 Mo demandés, $((t - 1024 - pris)) Mo libres ; fermer d'abord une identité"
+}
+
+ouvrir() { # identité [persistant|coffre|suspect]
+  local id=$1 e=${2:-jetable} d=$vif/$1 g n=0 poste c u='' x='' m=0
+  g=$(dossier "$id")
   [[ -e $images/Whonix-Gateway.xml ]] || fin "images absentes : gulo-ghost telecharger"
   [[ ! -e $d ]] || fin "$id est déjà ouverte"
+  [[ ! -e $g/espace || $(cat "$g/espace") == "$e" ]] || fin "$id existe déjà, d'un autre espace : $(cat "$g/espace")"
   mountpoint -q "$vif" || { mkdir -p "$vif"; mount -t tmpfs -o mode=0711,nosuid,nodev,noexec,size=60% ghost "$vif"; }
   while grep -qsx "$n" "$vif"/*/numero; do n=$((n + 1)); done; ((n < 100)) || fin "trop d'identités ouvertes"
   systemctl start libvirtd.service
-  mkdir -p "$g"; chmod 711 "$garde" "$g"; mkdir -m 711 "$d"; echo "$n" > "$d/numero"
+  mkdir -m 711 "$d"; echo "$n" > "$d/numero"
   trap 'fermer "$id"' ERR
+  if [[ $e == persistant || $e == coffre ]]; then
+    phrase "$g"; mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$e" > "$g/espace"
+    u=$(cat /proc/sys/kernel/random/uuid)
+    printf "<secret ephemeral='yes' private='yes'><uuid>%s</uuid><usage type='volume'><volume>%s</volume></usage></secret>" "$u" "$d" > "$d/secret.xml"
+  fi
   neuf() { [[ -e $2 ]] || qemu-img create -q -f qcow2 -F qcow2 -b "$1" "$2"; }
-  neuf "$images/Gateway-$version.qcow2" "$g/passerelle.qcow2"
-  poste=$d/poste.qcow2; [[ ${2:-} != persistant ]] || poste=$g/poste.qcow2
-  if [[ $id == trousse ]]; then # AppArmor : libvirt ne suit la base d'une couche que si elle finit par .qcow2
-    poste=$images/gabarit.neuf.qcow2; rm -f "$poste"; neuf "$images/Workstation-$version.qcow2" "$poste"
-  else neuf "$(base)" "$poste"; fi
+  case $e in
+    persistant) chiffre "$images/Gateway-$version.qcow2" "$g/passerelle.qcow2"; poste=$g/poste.qcow2; chiffre "$(base)" "$poste" ;;
+    coffre) poste=$g/poste.qcow2; chiffre "$(base)" "$poste" ;;
+    *) poste=$d/poste.qcow2
+      if [[ $id == trousse ]]; then # AppArmor : libvirt ne suit la base d'une couche que si elle finit par .qcow2
+        poste=$images/gabarit.neuf.qcow2; rm -f "$poste"; neuf "$images/Workstation-$version.qcow2" "$poste"
+      else neuf "$(base)" "$poste"; fi
+      [[ $e == suspect ]] || neuf "$images/Gateway-$version.qcow2" "$d/passerelle.qcow2" ;;
+  esac
   c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
-  definir Gateway "passerelle-$id" "$g/passerelle.qcow2" ghost-passerelle $((2 * n % c)) > "$d/passerelle.xml"
-  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) > "$d/poste.xml"
+  if [[ $e == coffre || $e == suspect ]]; then x=sans-reseau
+  else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$d")/passerelle.qcow2" ghost-passerelle $((2 * n % c)) "$u" > "$d/passerelle.xml"; fi
+  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) "$u" $x > "$d/poste.xml"
   # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
-  grep -qE '5577|6688|pool=' "$d"/*.xml && { fermer "$id"; fin "définitions de Whonix inattendues"; }
-  virsh -q create "$d/passerelle.xml"
+  ! grep -qE '5577|6688|pool=' "$d"/*.xml || non "définitions de Whonix inattendues"
+  ! grep -qE "copypaste='yes'|filetransfer enable='yes'" "$d"/*.xml || non "presse-papiers ou transfert de fichiers SPICE activé par Whonix : refusé"
+  for x in "$d"/{passerelle,poste}.xml; do [[ -e $x ]] || continue; c=$(sed -nE "s|.*<memory[^>]*unit='GB'>([0-9]+)<.*|\1|p" "$x")
+    [[ $c =~ ^[0-9]+$ ]] || non "mémoire des VM illisible"; m=$((m + c * 1024)); done; place $m
+  if [[ -n $u ]]; then virsh -q secret-define "$d/secret.xml" > /dev/null; virsh -q secret-set-value "$u" --file "$d/phrase" --plain > /dev/null; fi
+  [[ ! -e $d/passerelle.xml ]] || virsh -q create "$d/passerelle.xml"
   virsh -q create "$d/poste.xml"
+  if [[ -n $u ]]; then virsh -q secret-undefine "$u" > /dev/null; rm -f "$d/phrase"; fi # QEMU a la clé ; libvirt l'oublie
   trap - ERR
-  echo "$id ouverte, poste ${2:-jetable}"
+  echo "$id ouverte, poste $e"
 }
 
 fermer() {
@@ -468,6 +514,7 @@ fermer() {
   for v in poste passerelle; do virsh -q shutdown "$v-$id" 2> /dev/null || true; done
   for ((i = 0; i < 60; i++)); do virsh -q list --name | grep -qxE "(poste|passerelle)-$id" || break; sleep 1; done
   for v in poste passerelle; do virsh -q destroy "$v-$id" 2> /dev/null || true; done
+  [[ ! -e $vif/$id/secret.xml ]] || virsh -q secret-undefine "$(sed -n 's|.*<uuid>\(.*\)</uuid>.*|\1|p' "$vif/$id/secret.xml")" > /dev/null 2>&1 || true
   rm -rf "${vif:?}/$id"
 }
 
@@ -484,11 +531,12 @@ case ${1:-} in
   telecharger) [[ ${2:-LXQt} =~ ^(CLI|LXQt)$ ]] || usage; telecharger "${2:-LXQt}"; [[ ${2:-LXQt} == CLI ]] || exec "$0" trousse ;;
   importer) [[ -f ${2:-} ]] || usage; importer "$(readlink -f "$2")" ;;
   trousse) trousse ;;
-  ouvrir) nom "${2:-}"; [[ ${3:-persistant} == persistant ]] || usage; ouvrir "$2" "${3:-}" ;;
+  ouvrir) nom "${2:-}"; [[ ${3:-jetable} =~ ^(jetable|persistant|coffre|suspect)$ ]] || usage; ouvrir "$2" "${3:-}" ;;
   onionshare) nom "${2:-}"; [[ ${3:-} =~ ^(oui|non)$ ]] || usage; [[ ! -e $vif/$2 ]] || fin "fermer d'abord $2"
-    if [[ $3 == oui || -e $garde/$2/onionshare ]]; then mkdir -p "$garde/$2"; chmod 711 "$garde" "$garde/$2"; echo "$3" > "$garde/$2/onionshare"; fi
+    g=$(dossier "$2"); if [[ $3 == oui || -e $g/onionshare ]]; then mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$3" > "$g/onionshare"; fi
     echo "$2 : OnionShare $3" ;;
   fermer) nom "${2:-}"; [[ -e $vif/$2 ]] || fin "$2 n'est pas ouverte"; fermer "$2" ;;
-  liste) for d in "$garde"/*/; do [[ -d $d ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] || continue; [[ -e $vif/$i ]] && echo "$i ouverte" || echo "$i fermée"; done ;;
+  liste) for d in "$vif"/*/; do [[ -e $d/numero ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] && echo "$i ouverte"; done
+    echo "gardées, noms non écrits sur le disque : $(ls "$garde"/*/espace 2> /dev/null | wc -l)" ;;
   *) usage ;;
 esac

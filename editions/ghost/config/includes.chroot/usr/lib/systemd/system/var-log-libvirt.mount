@@ -1,0 +1,15 @@
+# Ghost : les journaux de libvirt nomment chaque VM, donc chaque identité. Ils restent en mémoire (prompt 31, § 3).
+[Unit]
+Description=Journaux de libvirt en mémoire
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target libvirtd.service
+
+[Mount]
+What=tmpfs
+Where=/var/log/libvirt
+Type=tmpfs
+Options=mode=0700,nosuid,nodev,noexec,size=64m
+
+[Install]
+WantedBy=local-fs.target

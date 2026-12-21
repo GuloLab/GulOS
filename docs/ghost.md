@@ -104,8 +104,9 @@ abandonne KVM.
   les ports du câble, le processeur attribué, le compte, et la RAM de la passerelle : 1 Go au lieu de 2.
 - **Tor activé depuis l'hôte.** Les images attendent un choix au premier démarrage. L'hôte le transmet par un mécanisme
   prévu par systemd : connexion directe, ou ponts de l'utilisateur.
-- **Une passerelle par identité, gardée.** Tor choisit ses relais d'entrée pour des mois : en changer à chaque session
-  affaiblirait l'anonymat. Plusieurs identités utilisent donc plusieurs relais d'entrée.
+- **Une passerelle par identité.** Plusieurs identités utilisent donc plusieurs relais d'entrée. Celle d'une identité
+  persistante est gardée, chiffrée : Tor choisit ses relais d'entrée pour des mois, et en changer à chaque session
+  affaiblirait l'anonymat. Celle d'une identité jetable vit en mémoire, comme son poste (voir « Cinq espaces »).
 - **Poste jetable par défaut.** Ses écritures restent en mémoire vive et disparaissent à la fermeture.
 - **Deux comptes système.** Seul celui des passerelles peut sortir. Un programme échappé d'un poste reste bloqué par le
   pare-feu de l'hôte.
@@ -200,6 +201,31 @@ machine) :
    l'adresse du serveur VPN doit apparaître, avec DHCP et ARP.
 6. `gulo-ghost reseau hors-ligne`, puis supprimer le profil : `nmcli connection delete "VPN de Ghost"`.
 
+### Cinq espaces
+
+`gulo-ghost ouvrir <nom> [jetable|persistant|coffre|suspect]`. La phrase de passe se lit sur l'entrée standard.
+
+| Espace | Réseau | Disque | Ce que l'hôte garde |
+|---|---|---|---|
+| **Jetable** (défaut) | sa passerelle Tor | passerelle et poste en mémoire | rien |
+| **Persistant** | sa passerelle Tor | passerelle et poste chiffrés, phrase propre à l'identité | deux fichiers chiffrés |
+| **Coffre** | aucune carte réseau | poste chiffré | un fichier chiffré |
+| **Document suspect** | aucune carte réseau | poste en mémoire | rien |
+| **Clair** | non fait : à décider (voir plus bas) | | |
+
+- **Une clé par identité.** Couche `qcow2` chiffrée en LUKS par QEMU, au-dessus de l'image de Whonix intacte. libvirt
+  reçoit la phrase dans un secret éphémère et privé, oublié dès que QEMU l'a : une identité fermée reste illisible, même
+  l'hôte déverrouillé. Une mauvaise phrase est refusée avant que rien ne démarre.
+- **Aucun nom sur le disque.** Le dossier d'une identité gardée porte une empreinte de son nom ; les journaux de libvirt
+  sont en mémoire (`var-log-libvirt.mount`), comme ceux de systemd. Limite : qui devine un nom peut vérifier qu'il existe.
+- **Échanges.** Les définitions de Whonix n'activent ni le presse-papiers SPICE ni le transfert de fichiers ; Ghost
+  refuse d'ouvrir une VM si elles le faisaient. Aucun dossier ni périphérique USB partagé. Le passage d'un fichier d'un
+  espace à l'autre, avec `mat2`, n'est pas encore fait.
+- **Mémoire.** Ghost garde 1 Go pour l'hôte et compte ce que libvirt a promis aux VM ouvertes ; l'identité qui ne tient
+  plus est refusée, avec la raison, plutôt que de mettre l'hôte à l'étroit (il n'a pas d'espace d'échange). Une
+  identité compte 3 Go, un coffre ou un document suspect 2 Go. Calculé sur la mémoire que voit le système (un peu moins
+  que la barrette) : 2 identités dans 8 Go, 4 dans 16 Go, 10 dans 32 Go ; vérifié en VM de 8 Go seulement.
+
 ### Test bloquant
 
 `tests/ghost.sh` fait tourner l'hôte dans une VM, et les VM de Whonix dans la sienne. Un poste y est supposé compromis :
@@ -252,7 +278,6 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 - Ghost lui-même lancé dans une machine virtuelle (VirtualBox, VMware…) n'est pas conseillé : ses postes y tournent en
   imbrication, comme dans nos essais.
 - Un poste compromis lit le modèle exact du processeur, commun à toutes les identités de la machine.
-- Les journaux de l'hôte gardent le nom des identités et leurs horaires d'ouverture.
 - L'horloge de l'hôte n'est plus corrigée (NTP est bloqué). Trop fausse, elle empêcherait Tor de démarrer ; Whonix règle la
   sienne par Tor.
 - L'installateur propose encore une installation sans chiffrement, et l'hôte garde l'interface GNOME complète.
