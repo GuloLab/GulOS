@@ -73,7 +73,8 @@ MOTIFS = (
     ("absent", r"Unable to locate package|has no installation candidate|Nothing matches|No remote refs found"),
     ("reseau", r"resolv|Network is unreachable|No route to host|timed out|Timeout was reached|Failed to connect"
                r"|Could not connect|Connection refused|Couldn't connect|Failed to fetch|Server returned status"
-               r"|Unable to connect|Connection reset|Error reading from server"),
+               r"|Unable to connect|Connection reset|Error reading from server|Failed sending data|Failure when receiving"
+               r"|Recv failure|Send failure"),
 )
 
 
@@ -243,6 +244,16 @@ class Travail:
     def __init__(self, e, apps):
         self.e, self.apps = e, apps
         self.reste_reseau = ATTENTE_RESEAU  # compté à partir de la première coupure, pas du début du travail
+        # Flatpak reste muet tant que le réseau manque et peut échouer après son retour, sur une autre erreur :
+        # une veille note toute coupure survenue pendant une commande, et son heure.
+        self.coupe, self.coupe_vue = None, False
+        threading.Thread(target=self.veiller, daemon=True).start()
+
+    def veiller(self):
+        while True:
+            if not reseau_ok():
+                self.coupe, self.coupe_vue = self.coupe or time.strftime("%H:%M"), True
+            time.sleep(2)
 
     def ecrire(self):
         ecrire_etat(self.e)
@@ -278,15 +289,18 @@ class Travail:
 
     def reseau(self, faire, hote="?"):
         """faire() -> (code, sortie). Après une coupure, attend le retour du réseau puis recommence."""
+        self.coupe_vue = False
         code, out = faire()
-        while code and expliquer(out, hote)["code"] == "reseau" and self.reste_reseau > 0:
-            self.attendre("reseau", heure=time.strftime("%H:%M"))
+        while code and (self.coupe_vue or expliquer(out, hote)["code"] == "reseau") and self.reste_reseau > 0:
+            self.coupe = self.coupe or time.strftime("%H:%M")  # l'heure de la coupure, pas celle où l'on renonce
+            self.attendre("reseau", heure=self.coupe)
             while not reseau_ok() and self.reste_reseau > 0:
                 time.sleep(5)
                 self.reste_reseau -= 5
             self.attendre(None)
             if not reseau_ok():
                 break
+            self.coupe, self.coupe_vue = None, False
             time.sleep(5)  # le temps que le DNS revienne aussi
             code, out = faire()
         return code, out
@@ -298,6 +312,8 @@ class Travail:
         else:
             el["etat"] = "echec"
             el["raison"] = expliquer(out, hote) if code_sortie else defaut
+            if code_sortie and el["raison"].get("code") in ("reseau", "depot", "erreur") and (self.coupe_vue or el["raison"]["code"] == "reseau"):
+                el["raison"] = {"code": "reseau", "heure": self.coupe or time.strftime("%H:%M")}
         self.ecrire()
 
     def instantane(self):
@@ -485,7 +501,9 @@ def etat_texte(el):
 def attente_texte(e):
     a = e.get("attente")
     if not a:
-        return ""
+        # Pendant la coupure, avant que la commande n'échoue (Flatpak attend sans rien dire).
+        return "" if e.get("fin") or reseau_ok() else t("Réseau coupé : reprise dès son retour.",
+                                                       "Network down: resuming when it is back.")
     if a["code"] == "apt":
         return t(f"APT est occupé par {a['prog']} : j'attends qu'il finisse.", f"APT is busy ({a['prog']}): waiting for it to finish.")
     return t(f"Réseau coupé à {a['heure']} : reprise dès son retour.", f"Network down at {a['heure']}: resuming when it is back.")
@@ -1262,6 +1280,14 @@ def fenetre(packs, accueil, nom):
         aller_bilan(e)
     else:
         montrer("accueil", continuer_a)
+
+    def guetter():
+        # Un travail lancé ailleurs (terminal, autre fenêtre) pendant l'accueil ou le bilan : on le suit.
+        e = lire_etat()
+        if e and not e.get("fin") and ecrans.get_visible_child_name() in ("accueil", "bilan"):
+            aller_installation()
+        return True
+    GLib.timeout_add(2000, guetter)
     Gtk.main()
     return 0
 
