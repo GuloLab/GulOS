@@ -16,15 +16,17 @@ OK=0; ok() { if "$@"; then echo "OK    $d"; else echo "ECHEC $d"; OK=1; fi; }
 attendre_rapport() { for _ in $(seq 100); do grep -q GULOS-END "$GULOS_WORK/vm-$1/serial.log" 2>/dev/null && break; sleep 3; done; }
 ouvrir_agent() { # <vm> : session sur tty2, puis l'agent (touches AZERTY de vm.sh : pas de | ni de _)
   vm act "$1" k:alt-f2 s:2 t:test k:ret s:2 "t:$mdp" k:ret s:3 t:curl k:spc t:-so k:spc t:a.sh k:spc t:http://10.0.2.2:8099/agent.sh k:ret s:3 \
-    t:sudo k:spc t:sh k:spc t:a.sh k:ret s:3 "t:$mdp" k:ret s:3 > /dev/null
+    t:sudo k:spc t:sh k:spc t:a.sh k:ret s:7 "t:$mdp" k:ret s:3 > /dev/null
 }
 
 cp "$ici"/canal.py "$ici"/connexion.py "$ici"/immich_api.py "$W/"; cp "$ici/agent-vm.sh" "$W/canal/agent.sh"
 rm -f "$W"/canal/[0-9]* "$W"/canal/out.* "$W"/canal/rc.* "$W/canal/.n"
 pkill -f "canal.py $W/canal" 2>/dev/null; setsid python3 "$W/canal.py" "$W/canal" 8099 > /dev/null 2>&1 < /dev/null &
 
-# 1. Installation
-n=bw-i; vm stop $n 2>/dev/null; rm -rf "$GULOS_WORK/vm-$n"; mkdir -p "$GULOS_WORK/vm-$n"
+# 1. Installation (GULOS_SANS_INSTALL=1 : reprend base.qcow2 d'un passage précédent)
+n=bw-i
+if [[ -z ${GULOS_SANS_INSTALL:-} ]]; then
+vm stop $n 2>/dev/null; rm -rf "$GULOS_WORK/vm-$n"; mkdir -p "$GULOS_WORK/vm-$n"
 vm start $n "$iso"; attendre_rapport $n
 vm act $n c:1143,777 s:4 c:1143,777 s:4 c:1143,777 s:5 c:188,93 s:3 c:1143,777 s:6 \
   c:280,77 t:test s:1 c:280,189 t:burrow "c:280,245" "t:$mdp" "c:485,245" "t:$mdp" s:2 c:1143,777 s:5 c:1143,777 s:3 c:637,429 s:200 > /dev/null
@@ -33,6 +35,9 @@ vm act $n s:0 > /dev/null; sleep 150; vm act $n s:0 > /dev/null; cp "$GULOS_WORK
 echo "  capture : $W/fin-installation.png (à regarder : « Installation terminée »)"
 vm stop $n; sleep 3
 cp "$GULOS_WORK/vm-$n/disk.qcow2" "$W/base.qcow2"; cp "$GULOS_WORK/vm-$n/vars" "$W/base.vars"
+fi
+vm stop $n 2>/dev/null; sleep 3; rm -rf "$GULOS_WORK/vm-$n"; mkdir -p "$GULOS_WORK/vm-$n"
+qemu-img create -q -f qcow2 -b "$W/base.qcow2" -F qcow2 "$GULOS_WORK/vm-$n/disk.qcow2"; cp "$W/base.vars" "$GULOS_WORK/vm-$n/vars"
 
 # 2. Démarrage, page web
 export VM_NET=",hostfwd=tcp:127.0.0.1:19090-:9090,hostfwd=tcp:127.0.0.1:12283-:2283"
@@ -42,7 +47,7 @@ vm start $n; attendre_rapport $n
 d="installé : aucun service en échec, 9090 seul à l'écoute"
 ok grep -qE '^failed=$' <(tr -d '\r' < "$GULOS_WORK/vm-$n/serial.log" | sed -n '/GULOS-BEGIN/,/GULOS-END/p')
 ouvrir_agent $n
-GULOS_TEST_MDP=$mdp "$ici/web.sh" "$W/canal" https://127.0.0.1:19090 test || OK=1
+[[ -n ${GULOS_SANS_WEB:-} ]] || GULOS_TEST_MDP=$mdp "$ici/web.sh" "$W/canal" https://127.0.0.1:19090 test || OK=1
 
 # 3. Immich, photo, sauvegarde
 vmx 'gulo-service installer immich 2>&1 | tail -3'

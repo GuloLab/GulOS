@@ -4,6 +4,21 @@
 [71-burrow-logiciels.md](prompts/71-burrow-logiciels.md). Chaque ligne « essayé » renvoie à un essai rejouable dans
 `editions/burrow/tests/`. Le reste est dit « construit, non essayé » ou « non fait ».
 
+## Essayé
+
+ISO d'essai (`GULOS_ESSAI=1`, zstd 3) du 2026-12-21, sous QEMU/KVM. Rejouer : `GULOS_TEST_MDP=… editions/burrow/tests/burrow.sh <iso>`.
+
+| Promesse | Essai | Résultat |
+|---|---|---|
+| Live démarre, sans service en échec | `tests/boot.sh` (BIOS, UEFI, Secure Boot) | 3 sur 3 ; 475 à 487 Mo de RAM ; seul 9090 écoute |
+| S'installe (Secure Boot, disque chiffré non essayé) | Calamares sous cage, piloté à la souris | « Installation terminée » ; démarre, aucun service en échec, tty1 donne un terminal |
+| Page web : un port, un seul compte, 2FA | `tests/web.sh` | 11 vérifications sur 11 |
+| 9090 fermé en adresse publique, ouvert en privée | deux espaces de noms réseau dans la VM | `pub=000 prv=200` |
+| Immich installé, photo envoyée, sauvegarde, restauration neuve | `burrow.sh` | Photo retrouvée, empreinte sha256 identique |
+
+Non essayé : installation en BIOS, installation chiffrée, balayage depuis une vraie adresse publique, redémarrage d'Immich
+après coupure franche, `retirer`, mise à jour.
+
 ## Ce qui est construit
 
 - **Pas de bureau** (`DESKTOP=none`). L'installateur (Calamares) tourne sous `cage` en live ; installé, `gulo-burrow ecran`
