@@ -11,10 +11,11 @@
 # « install » crée le compte test / testgulos ; avec luks, la phrase secrète est azqwm1 (touches propres à l'AZERTY).
 # VM_PLUS : options QEMU en plus (sans espace dans les chemins).
 # VM_NET : réglages du réseau simulé, par exemple « ,net=192.168.77.0/24 ».
+# VM_BUREAU : kde ou xfce, pour les positions de l'installateur (d'office : le bureau de l'édition de l'ISO).
 # Écran : <dossier de la VM>/s.png ; trafic : net-*.pcap. Positions calées sur un écran de 1280x800.
 set -uo pipefail
 cmd=${1:-} n=${2:-}
-[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 64; }
+[[ $cmd =~ ^(install|fin|start|login|act|net|stop)$ && $n =~ ^[a-z0-9-]+$ ]] || { sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 64; }
 shift 2
 d=${GULOS_WORK:-/srv/gulos-work}/vm-$n; mkdir -p "$d"
 
@@ -84,6 +85,33 @@ report() { # secondes
   tr -d '\r' < "$d/serial.log" | sed -n '/GULOS-BEGIN/,/GULOS-END/p'
 }
 
+bureau() { # kde ou xfce : le bureau de l'édition de l'ISO (gulos-<édition>-…), ou VM_BUREAU
+  local e=${1##*/}; e=${e#gulos-}; e=${e%%-*}
+  [[ -z ${VM_BUREAU:-} ]] || { echo "$VM_BUREAU"; return; }
+  [[ $(sed -n 's/^DESKTOP="\(.*\)"/\1/p' "$(dirname "$0")/../editions/$e/edition.conf" 2>/dev/null) == kde ]] && echo kde || echo xfce
+}
+
+page_applications() { # l'ISO a-t-elle la page « Applications » de l'installateur ? (lecture seule)
+  local m r=1; m=$(mktemp -d)
+  if mount -o loop,ro "$1" "$m" 2>/dev/null; then
+    unsquashfs -l "$m/live/filesystem.squashfs" etc/calamares/modules/packagechooser-departs.conf 2>/dev/null | grep -q departs && r=0
+    umount "$m"
+  fi
+  rmdir "$m"; return $r
+}
+
+disque_calme() { # secondes : le disque système n'a rien lu ni écrit depuis au moins ce temps (QMP, idle_time_ns)
+  { echo '{"execute":"qmp_capabilities"}'; sleep .2; echo '{"execute":"query-blockstats"}'; sleep .5; } |
+    socat - "unix-connect:$d/qmp" | python3 -c '
+import json, sys
+for l in sys.stdin:
+    r = json.loads(l).get("return")
+    if isinstance(r, list):
+        s = [b["stats"] for b in r if b.get("device") == "hd"]
+        sys.exit(0 if s and s[0].get("idle_time_ns", 0) >= int(sys.argv[1]) * 10**9 else 1)
+sys.exit(1)' "$1"
+}
+
 case $cmd in
   start) start "$@" ;;
   act) act "$@"; shot ;;
@@ -95,21 +123,31 @@ case $cmd in
     iso=${1:?iso manquante}; shift; luks=0 opts=()
     for a in "$@"; do case $a in luks) luks=1 ;; hors|bios) opts+=("$a") ;; esac; done
     rm -f "$d/disk.qcow2" "$d/vars" "$d/bios"
+    # Plasma : icône en haut à gauche (double-clic) ; boutons de l'installateur placés autrement.
+    if [[ $(bureau "$iso") == kde ]]; then icone=D:57,42 installer=c:988,731 maintenant=c:638,436
+    else icone=D:60,370 installer=c:1011,741 maintenant=c:806,429; fi
     start "$iso" "${opts[@]}"; report 700 | grep -E '^(os|failed)='; sleep 15
-    act D:60,370 s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
+    act "$icone" s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
     # En BIOS, le choix du disque de GRUB décale la page de 31 pixels.
     if ((luks)); then
       y=505; [[ ! -f $d/bios ]] || y=474
       act "c:338,$y" s:3 "c:573,$y" t:azqwm1 "c:792,$y" t:azqwm1 s:3
     fi
     act c:1011,691 s:8 c:430,161 t:test s:2 c:430,341 t:testgulos c:637,341 t:testgulos s:3
-    act c:1011,691 s:8 c:1011,741 s:5 c:806,429 s:20; shot ;;
-  fin) # la ligne « Terminer » prend la couleur d'accent au point 145,465
+    act c:1011,691 s:8
+    # Page « Applications » (packagechooser, un choix fait d'avance), dans les ISO qui l'ont.
+    ! page_applications "$iso" || act c:1011,691 s:8
+    act "$installer" s:5 "$maintenant" s:20; shot ;;
+  fin) # Une ISO récente écrit GULOS-INSTALLATION-FINIE sur le port série (shellprocess@fin) : seul signe sûr.
+    # Plus ancienne : la ligne « Terminer » prend la couleur d'accent au point 145,465, et le disque ne travaille plus
+    # depuis 30 s (sous Plasma, ce point s'allume avant la fin).
     for ((t = SECONDS; SECONDS - t < 1800; )); do
-      sleep 5; mon "screendump $d/f.ppm"; sleep 1
+      sleep 5
+      grep -aq GULOS-INSTALLATION-FINIE "$d/serial.log" 2>/dev/null && { echo "terminé"; exit 0; }
+      mon "screendump $d/f.ppm"; sleep 1
       z=$(stat -c %s "$d/f.ppm" 2>/dev/null || echo 0); ((z > 3000000)) || continue
       read -r r g b < <(od -An -tu1 -j $((z - 1280 * 800 * 3 + (465 * 1280 + 145) * 3)) -N3 "$d/f.ppm")
-      ((r > 140 || g > 140 || b > 140)) && { echo "terminé"; exit 0; }
+      ((r > 140 || g > 140 || b > 140)) && disque_calme 30 && { echo "terminé (écran)"; exit 0; }
     done
     echo "délai dépassé" >&2; exit 1 ;;
 esac
