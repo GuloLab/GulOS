@@ -242,7 +242,7 @@ class Travail:
 
     def __init__(self, e, apps):
         self.e, self.apps = e, apps
-        self.fin_reseau = time.time() + ATTENTE_RESEAU
+        self.reste_reseau = ATTENTE_RESEAU  # compté à partir de la première coupure, pas du début du travail
 
     def ecrire(self):
         ecrire_etat(self.e)
@@ -279,10 +279,11 @@ class Travail:
     def reseau(self, faire, hote="?"):
         """faire() -> (code, sortie). Après une coupure, attend le retour du réseau puis recommence."""
         code, out = faire()
-        while code and expliquer(out, hote)["code"] == "reseau" and time.time() < self.fin_reseau:
+        while code and expliquer(out, hote)["code"] == "reseau" and self.reste_reseau > 0:
             self.attendre("reseau", heure=time.strftime("%H:%M"))
-            while not reseau_ok() and time.time() < self.fin_reseau:
+            while not reseau_ok() and self.reste_reseau > 0:
                 time.sleep(5)
+                self.reste_reseau -= 5
             self.attendre(None)
             if not reseau_ok():
                 break
@@ -536,6 +537,11 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
 
 # --- La fenêtre ----------------------------------------------------------------------------------------------
 
+def nombre(n, fr, en):
+    """« 1 logiciel », « 2 logiciels » : fr et en au singulier, pluriel en -s."""
+    return f"{n} " + t(fr, en) + ("s" if n > 1 else "")
+
+
 def plat(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
 
@@ -557,6 +563,7 @@ def fenetre(packs, accueil, nom):
     index = {i: plat(" ".join([tous(a["nom"]), tous(a["usage"]), " ".join(a.get("windows", [])), tous(pack_de[i]["nom"]),
                                besoin_de.get((pack_de[i]["id"], a.get("besoin")), "")])) for i, a in apps.items()}
     choix = {}      # id -> "installer" | "retirer"
+    par_question = {}  # id -> réponse qui l'a coché
     widgets = {}    # id -> cases et boutons qui le montrent
     etat = {"deb": set(), "fl": set(), "calme": False, "page": None, "vu_actif": 0, "actif": True}
     reseau = Gio.NetworkMonitor.get_default()
@@ -671,12 +678,16 @@ def fenetre(packs, accueil, nom):
             win.destroy()
         elif depart_reco is not None and depart_reco.get_active():
             choix.clear()
+            par_question.clear()
             choix.update({i: "installer" for i in a_recommander})
             aller_recap()
-        elif question:
-            montrer("question", continuer_q)
-        else:
-            aller_themes()
+        else:  # « Je choisis » : rien de coché d'avance
+            choix.clear()
+            par_question.clear()
+            if question:
+                montrer("question", continuer_q)
+            else:
+                aller_themes(rebatir=True)
 
     continuer_a = bouton(t("_Continuer", "_Continue"), continuer_accueil, True)
     ecran("accueil", t(f"Compléter {nom}", f"Complete {nom}"), corps,
@@ -689,6 +700,7 @@ def fenetre(packs, accueil, nom):
         if d.run() == Gtk.ResponseType.ACCEPT:
             ids = lire_liste(d.get_filename())
             choix.clear()
+            par_question.clear()
             choix.update({i: "installer" for i in ids if i in apps and not est(apps[i])})
             ignores = [i for i in ids if i not in apps]
             d.destroy()
@@ -724,9 +736,15 @@ def fenetre(packs, accueil, nom):
 
         def continuer_question():
             ouverts = []
+            for i in par_question:  # réponse changée après un retour : ses cases partent avec elle
+                choix.pop(i, None)
+            par_question.clear()
             for c, r, coche in reponses:
                 if c.get_active():
-                    choix.update({i: "installer" for i in coche if not est(apps[i])})
+                    for i in coche:
+                        if not est(apps[i]):
+                            choix[i] = "installer"
+                            par_question.setdefault(i, texte(r["nom"]))
                     ouverts += [o for o in r.get("ouvre", []) if o not in ouverts]
             types[:] = [p for o in ouverts for p in types if p["id"] == o] + [p for p in types if p["id"] not in ouverts]
             aller_themes(rebatir=True)
@@ -752,6 +770,8 @@ def fenetre(packs, accueil, nom):
     defile_page = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
     defile_page.add(pages)
     milieu.pack2(defile_page, True, False)
+    coches_q = etiquette("")
+    corps.pack_start(coches_q, False, False, 0)
     corps.pack_start(milieu, True, True, 0)
     panier = etiquette("", gras=True)
     voir_panier = Gtk.MenuButton(label=t("Voir le panier", "View basket"), use_underline=True)
@@ -802,6 +822,9 @@ def fenetre(packs, accueil, nom):
             texte_app.pack_start(etiquette(l, attenue=not l.startswith(texte(a["usage"])), taille=0.9), False, False, 0)
         if ou:
             texte_app.pack_start(etiquette(ou, attenue=True, taille=0.85), False, False, 0)
+        if i in par_question:
+            texte_app.pack_start(etiquette(t(f"coché par ta réponse « {par_question[i]} »",
+                                             f"ticked by your answer \"{par_question[i]}\""), gras=True, taille=0.85), False, False, 0)
         nom_lu = f"{texte(a['nom'])}. {meta(a)}. " + ". ".join(fiche(a))
         if est(a):
             ligne.pack_start(etiquette("✓", gras=True), False, False, 4)
@@ -902,7 +925,7 @@ def fenetre(packs, accueil, nom):
         mots = q.split()
         trouves = [i for i in apps if all(m in index[i] for m in mots)][:60]
         page = boite(espace=6, marge=12)
-        page.pack_start(etiquette(t(f"{len(trouves)} résultat(s) dans tous les types", f"{len(trouves)} result(s) in all types"),
+        page.pack_start(etiquette(nombre(len(trouves), "résultat", "result") + t(" dans tous les types", " in all types"),
                                   gras=True, taille=1.1), False, False, 0)
         for i in trouves:
             p = pack_de[i]
@@ -917,7 +940,7 @@ def fenetre(packs, accueil, nom):
     def compter():
         inst = [i for i, op in choix.items() if op == "installer"]
         ret = [i for i, op in choix.items() if op == "retirer"]
-        txt = t(f"{len(inst)} logiciel(s) · {taille(inst)} Mo", f"{len(inst)} application(s) · {taille(inst)} MB")
+        txt = nombre(len(inst), "logiciel", "application") + f" · {taille(inst)} {t('Mo', 'MB')}"
         if ret:
             txt += t(f" · {len(ret)} à retirer", f" · {len(ret)} to remove")
         panier.set_text(txt)
@@ -960,6 +983,9 @@ def fenetre(packs, accueil, nom):
             batir_types()
         liste_types.select_row(liste_types.get_row_at_index(0))
         compter()
+        coches_q.set_text(t("Ta réponse a coché : ", "Your answer ticked: ") + noms(par_question) + t(
+            ". Rien d'autre n'est coché ; décoche ce que tu ne veux pas.", ". Nothing else is ticked; untick what you do not want.")
+                          if par_question else t("Rien n'est coché d'avance.", "Nothing is ticked in advance."))
         montrer("themes", vers_recap)
         recherche.grab_focus()
 
@@ -1005,7 +1031,7 @@ def fenetre(packs, accueil, nom):
         inst = [i for i, op in choix.items() if op == "installer"]
         ret = [i for i, op in choix.items() if op == "retirer"]
         fl = [i for i in inst if apps[i]["source"] == "flathub"]
-        recap_titre.set_text(t(f"{len(inst)} logiciel(s) à installer", f"{len(inst)} application(s) to install")
+        recap_titre.set_text(nombre(len(inst), "logiciel", "application") + t(" à installer", " to install")
                              + (t(f", {len(ret)} à retirer", f", {len(ret)} to remove") if ret else "")
                              + t(" · mesure des tailles…", " · measuring sizes…"))
         recap_liste.set_text("\n".join([f"+ {texte(apps[i]['nom'])}" for i in inst] + [f"− {texte(apps[i]['nom'])}" for i in ret]))
@@ -1054,9 +1080,10 @@ def fenetre(packs, accueil, nom):
                                               f" · {taille(inst)} MB to download according to the catalogue; disk space not measured"))
             else:
                 dl, disque = m[0] + taille(fl), m[1]
-                recap_titre.set_text(base + t(f" · {dl} Mo à télécharger · Debian : {disque:+} Mo sur le disque",
-                                              f" · {dl} MB to download · Debian: {disque:+} MB on disk")
-                                     + (t(" ; Flathub : place non mesurée", "; Flathub: space not measured") if fl else ""))
+                recap_titre.set_text(base + t(f" · {dl} Mo à télécharger", f" · {dl} MB to download")
+                                     + (t(f" · Debian : {disque:+} Mo sur le disque", f" · Debian: {disque:+} MB on disk")
+                                        if inst_deb or ret_deb else "")
+                                     + (t(" · Flathub : place sur le disque non mesurée", " · Flathub: disk space not measured") if fl else ""))
 
         threading.Thread(target=lambda: GLib.idle_add(fini, mesurer(inst_deb, ret_deb)), daemon=True).start()
 
@@ -1067,6 +1094,7 @@ def fenetre(packs, accueil, nom):
         def fait(code):
             if code == 0:
                 choix.clear()
+                par_question.clear()
                 aller_installation()
             else:
                 installer_b.set_sensitive(True)
@@ -1211,6 +1239,7 @@ def fenetre(packs, accueil, nom):
 
     def reessayer_echecs():
         choix.clear()
+        par_question.clear()
         choix.update({i: op for op, i in echecs})
         aller_recap()
 
