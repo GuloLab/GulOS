@@ -236,7 +236,26 @@ trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disq
 }
 
 echo GHOST-DEBUT
+mtu() { # essai ciblé (piste MTU du point rouge) : web d'alice derrière OpenVPN UDP, lien de la box rétréci, sans puis avec clamp du MSS
+  mkdir -p $V; tar -xf /dev/disk/by-id/virtio-VPN -C $V; carte=$(lan); echo "INFO carte de la box : $carte"
+  vpn_passer $SU $V/nord-udp.ovpn $V/identifiants; vpn_pret "OpenVPN UDP connecté"
+  gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > /dev/null; reweb "MTU d'origine : web"
+  cas() { # nom : connexions TCP closes (chaque cas repart de zéro), web d'alice relevé sans conclure, état TCP de passt
+    local r; ss -K -4 -t -n state established '( ! src 127.0.0.0/8 )' > /dev/null 2>&1
+    r=$(va poste-alice "for i in \$(seq 40); do curl -s -m 30 https://check.torproject.org/api/ip 2> /dev/null && break; sleep 3; done" 400)
+    echo "INFO mtu $1 : $([[ $r == *'"IsTor":true'* ]] && echo vert || echo rouge) à $(date +%s)"; diag alice; }
+  clamp() { nft -e -a insert rule inet filter mode oifname "$tunnel" tcp flags syn tcp option maxseg size set rt mtu | sed -n 's/.*# handle //p'; }
+  local h tunnel=ghost-vpn
+  routeur "ip link set lan mtu 1280"; cas "lien de la box à 1280, sans clamp"
+  h=$(clamp); cas "lien de la box à 1280, clamp rt mtu"; nft delete rule inet filter mode handle "$h"
+  routeur "ip link set lan mtu 1500; nft add table ip bh; nft add chain ip bh p '{ type filter hook prerouting priority -450; }'; nft add rule ip bh p iifname lan meta length gt 1280 drop; nft add chain ip bh o '{ type filter hook postrouting priority 0; }'; nft add rule ip bh o oifname lan meta length gt 1280 drop"
+  cas "trou noir au-delà de 1280 octets, sans clamp"
+  h=$(clamp); cas "trou noir au-delà de 1280 octets, clamp rt mtu"; nft delete rule inet filter mode handle "$h"
+  routeur "nft delete table ip bh"; cas "trou noir retiré"
+  passer hors-ligne; echo GHOST-FIN
+}
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
+if [[ ${SUITE:-} == mtu ]]; then mtu; exit; fi
 if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
 if [[ ${SUITE:-} == vpn ]]; then vpn; exit; fi
 phase vers-tor; gulo-ghost reseau tor; phase tor

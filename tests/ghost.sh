@@ -6,6 +6,7 @@
 #   ONIONSHARE=1 tests/ghost.sh <disque>                  les mêmes essais, la case OnionShare cochée pour alice seule
 #   tests/ghost.sh capture <fichier.pcap> [phases]        contrôle une capture seule
 #   SUITE=vpn tests/ghost.sh <disque>                     VPN puis Tor, derrière tests/ghost-routeur.sh (box et serveurs VPN de test)
+#   SUITE=mtu tests/ghost.sh <disque>                     essai ciblé : lien de la box rétréci, web d'alice sans puis avec clamp du MSS
 #   TEMOIN=1 tests/ghost.sh <disque>          passerelle sabotée : réussit si la capture voit la fuite
 # Hôte Ghost dans une VM, passerelles et postes de Whonix dans la sienne. La preuve vient de l'extérieur de l'hôte :
 # capture réseau de l'allumage à l'arrêt, et recherche de traces dans son disque éteint.
@@ -56,7 +57,7 @@ printf %s "$public" > "$d/public"; truncate -s 1M "$d/public"
 cat "${PONTS:-/dev/null}" | tr -d '\r' > "$T/$v.ponts"; cp "$T/$v.ponts" "$d/ponts"; truncate -s 1M "$d/ponts"
 cred() { echo "value=io.systemd.credential.binary:$1=$(printf %s "$2" | base64 -w0)"; }
 lan='' hors=''
-if [[ ${SUITE:-} == vpn ]]; then # la carte habituelle reste débranchée ; une seconde mène à la box simulée, capturée à part
+if [[ ${SUITE:-} == vpn || ${SUITE:-} == mtu ]]; then # la carte habituelle reste débranchée ; une seconde mène à la box simulée, capturée à part
   bash tests/ghost-routeur.sh demarrer "$d" || exit 1
   tar -C "$W/routeur/clients" -cf "$d/vpn" .; truncate -s 4M "$d/vpn"; hors=hors
   lan="-drive if=none,id=v,format=raw,readonly=on,file=$d/vpn -device virtio-blk-pci,drive=v,serial=VPN -global ICH9-LPC.disable_s3=0
