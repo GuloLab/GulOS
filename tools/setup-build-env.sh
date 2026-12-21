@@ -5,4 +5,4 @@ set -euo pipefail
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   live-build debootstrap squashfs-tools xorriso mtools dosfstools librsvg2-bin \
-  qemu-system-x86 qemu-utils ovmf swtpm socat ca-certificates shellcheck
+  qemu-system-x86 qemu-utils ovmf swtpm socat ca-certificates shellcheck squashfuse
