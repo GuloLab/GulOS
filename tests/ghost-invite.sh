@@ -28,7 +28,7 @@ debranche() { # carte délai : NetworkManager a vu le câble débranché (appare
 refus_hote() { # « nom|commande » par ligne : chaque commande doit échouer ; toutes à la fois, rendues dans l'ordre
   local i=0 j n c p=(); while IFS='|' read -r n c; do { bash -c "$c" > /dev/null 2>&1 < /dev/null; T "$n" refus $?; } > $E/m$i & p+=($!); i=$((i + 1)); done
   wait "${p[@]}"; for ((j = 0; j < i; j++)); do cat $E/m$j; done; }
-WEB='for i in 1 2 3; do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; done'
+WEB='for i in $(seq 40); do curl -s -m 40 https://check.torproject.org/api/ip 2> /dev/null && break; sleep 3; done' # nouvel essai 3 s après un échec ; va le coupe à son délai (130 s)
 tor_pret() { va "passerelle-$1" 'for i in $(seq 180); do [ "$(cat /run/tor/log 2>/dev/null | grep -c "Bootstrapped 100")" -ge '"${2:-1}"' ] && break; sleep 1; done; grep Bootstrapped /run/tor/log | tail -n 1' 190; }
 
 phase() { echo "GHOST-PHASE $1 $(date +%s)"; [[ $1 == pont || $1 == tor || $1 == hors-ligne ]] || sleep 2; } # l'extérieur juge chaque paquet selon la phase ; ses dates avancent d'1 s au plus
