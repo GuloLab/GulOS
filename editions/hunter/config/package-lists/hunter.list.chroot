@@ -1,2 +1,4 @@
 # Charge la couche 4 du bloqueur d'écriture (BPF LSM)
 bpftool
+# gulo-case : dossier chiffré, images E01 et brutes, HPA et DCO, rapport PDF
+ewf-tools dc3dd hdparm nvme-cli cryptsetup weasyprint

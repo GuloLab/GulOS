@@ -109,6 +109,41 @@ root dans la VM, et la couleur de l'icône sur l'écran (étapes en images dans 
 | Débranché puis rebranché : protégé, icône verte ; déverrouillé puis redémarré : protégé | conforme |
 | Empreinte du témoin | inchangée |
 
+## Dossier d'affaire : `gulo-case`
+
+`gulo-case nouvelle <affaire> [--taille Go] [--pentest <périmètre>]` crée `~/Affaires/<affaire>.luks` (LUKS2, fichier
+creux) et l'ouvre sur `~/Affaires/<affaire>` : `preuves/`, `travail/`, `notes/`, `exports/`, `journal/`. Puis
+`ouvrir`, `fermer`, `acquerir <affaire> <disque> [e01|brut]`, `lancer <affaire> <outil...>`, `note`, `verifier`,
+`rapport`, `liste`. Rappel du cadre légal à la première affaire ; horloge relevée (écart avec l'horloge matérielle) à
+chaque ouverture.
+
+- **Journal** `journal/journal.tsv` : une ligne par action (date, compte, outil et version, commande), chaînée par
+  l'empreinte SHA-256 de la ligne précédente ; `chattr +a` : en ajout seul, même pour root. `verifier` refait la
+  chaîne et l'empreinte de chaque preuve.
+- **Acquisition** : identité du disque, HPA et DCO (`hdparm`), lecture seule vérifiée ; image brute par `dc3dd`
+  (SHA-256 et SHA-1) ou E01 par `ewfacquire` (vérifiée par `ewfverify`) ; disque relu par `sha256sum` ; preuve en
+  `0444` et `chattr +i`. Un secteur illisible n'arrête pas l'acquisition : il est remis à zéro et compté
+  (`secteurs_illisibles=`). `dc3dd` ne remet à zéro que le secteur ; `ewfacquire` remet à zéro le bloc de 64 Kio qui
+  le contient (128 secteurs pour un seul illisible, `-g` n'y change rien) : sur un disque abîmé, préférer `brut`.
+- **Rapport** : `exports/rapport-<affaire>-<date>.html`, puis PDF par `weasyprint` : preuves, empreintes, chaîne de
+  possession (le journal).
+- AFF4 n'est pas dans Debian : E01 et brut seulement.
+
+`editions/hunter/tests/case.sh <disque.qcow2>` démarre un Hunter installé avec deux témoins SATA de 64 Mo de données
+aléatoires, dont l'un a un secteur illisible à chaque lecture (QEMU `blkdebug`). L'empreinte attendue est calculée par
+l'hôte ; les écritures reçues sont comptées par QEMU.
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
+|---|---|
+| Dossier chiffré créé, ouvert, horloge relevée ; refermé ; phrase fausse refusée | conforme |
+| Images brute et E01 du témoin sain : empreinte de l'hôte ; disque relu identique ; HPA et DCO relevés | conforme |
+| Témoin abîmé, brut : image complète, secteur noté, remis à zéro, le reste identique | conforme |
+| Témoin abîmé, E01 : acquisition menée au bout, secteurs notés | conforme |
+| `lancer` : outil, version et commande au journal ; `verifier` : chaîne et 4 preuves intactes | conforme |
+| Preuve immuable et journal en ajout seul, même pour root ; retouche du journal détectée | conforme |
+| Rapport HTML et PDF | conforme |
+| Témoins : écritures reçues (QEMU) ; empreintes | 0 ; inchangées |
+
 ## Non fait
 
-Icône essayée en session installée seulement : en live, à refaire sur l'ISO. `gulo-case`, arsenal, trois espaces.
+Icône et `gulo-case` essayés en session installée seulement : en live, à refaire sur l'ISO. Arsenal, trois espaces.
