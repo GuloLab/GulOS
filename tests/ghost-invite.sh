@@ -1,11 +1,12 @@
 #!/bin/bash
 # Partie de tests/ghost.sh qui s'exécute en root sur l'hôte Ghost. Sortie : « T|essai|code attendu|code obtenu|détail ».
 # Porte d'essai : un shell root dans chaque VM par son port série, ouvert par une copie modifiée de gulo-ghost.
+# Le port reste ouvert de stty à bash : refermé un instant après PRET, une commande envoyée aussitôt pouvait perdre son début.
 export LC_ALL=C.UTF-8; E=/run/essai; mkdir -p $E; touch $E/debut # repère : fichiers de l'hôte écrits pendant l'essai
 cat > /usr/sbin/cree-essai <<'C'
 #!/bin/bash
 b64() { printf "$1" | base64 -w0; }
-e="<entry>io.systemd.credential.binary:systemd.extra-unit.essai.service=$(b64 '[Unit]\nDefaultDependencies=no\nAfter=basic.target\n[Service]\nExecStart=/bin/bash -c "stty -F /dev/ttyS0 raw -echo; echo PRET > /dev/ttyS0; cat /dev/ttyS0 | bash > /dev/ttyS0 2>&1"\n')</entry>"
+e="<entry>io.systemd.credential.binary:systemd.extra-unit.essai.service=$(b64 '[Unit]\nDefaultDependencies=no\nAfter=basic.target\n[Service]\nExecStart=/bin/bash -c "exec < /dev/ttyS0 > /dev/ttyS0 2>&1; stty raw -echo; echo PRET; cat | bash"\n')</entry>"
 e+="<entry>io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$(b64 '[Unit]\nWants=essai.service\n')</entry>"
 if grep -q '<oemStrings>' "$1"; then sed -i "s|</oemStrings>|$e</oemStrings>|" "$1"
 else sed -i "s|</os>|<smbios mode='sysinfo'/></os><sysinfo type='smbios'><oemStrings>$e</oemStrings></sysinfo>|" "$1"; fi
