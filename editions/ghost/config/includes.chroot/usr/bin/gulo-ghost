@@ -22,6 +22,10 @@ reseaux=/var/lib/gulos/ghost/reseaux        # profils de NetworkManager, identif
 tunnel=ghost-vpn                            # nom de l'interface du VPN
 profil="VPN de Ghost"                       # nom de sa connexion dans NetworkManager et les Réglages
 marque=0x4757                               # wireguard.fwmark : seuls les paquets chiffrés de WireGuard la portent
+armee=/var/lib/gulos/ghost/destruction-armee  # présent : Détruire est armé (gulo-ghost armer)
+nuke=/etc/cryptsetup-nuke-password/password_hash  # empreinte de la phrase de destruction, lue par l'initramfs
+cleusb=/run/gulos-ghost-cle-usb              # série de la clé USB dont le retrait éteint, pour cette session
+coupe=/run/gulos-ghost-coupe                 # présent : Couper est en cours, jusqu'à « gulo-ghost reprendre »
 
 usage() { cat >&2 <<'A'; exit 64; }
 gulo-ghost reseau                        dit ce que le pare-feu, le VPN et Tor font réellement
@@ -37,6 +41,13 @@ gulo-ghost ouvrir <identité> [jetable|persistant|coffre|suspect]   phrase de pa
 gulo-ghost onionshare <identité> oui|non   partage de fichiers par OnionShare ; non par défaut, identité fermée
 gulo-ghost fermer <identité>
 gulo-ghost liste
+gulo-ghost couper                        urgence, réversible : pare-feu fermé, réseau coupé, écran verrouillé
+gulo-ghost reprendre                     rétablit le mode réseau d'avant Couper
+gulo-ghost eteindre [--tenu]             urgence : postes tués, clés perdues, arrêt forcé ; --tenu : touches tenues 2 s
+gulo-ghost cle-usb [<série>|aucune]      la clé USB branchée dont le retrait éteint (cette session) ; sans argument, la liste
+gulo-ghost armer | desarmer              arme Détruire : phrase du disque, mot « détruire », phrase de destruction
+gulo-ghost detruire                      armé : touches tenues 3 s, clés LUKS du disque effacées, arrêt forcé
+gulo-ghost detruire <identité>           efface les clés de cette identité seule
 A
 fin() { echo "gulo-ghost : $*" >&2; exit 1; }
 non() { echo "gulo-ghost : $*" >&2; return 1; } # dans ouvrir : l'échec passe par son piège ERR, qui referme tout
@@ -491,7 +502,8 @@ ouvrir() { # identité [persistant|coffre|suspect]
   # écrit dans le profil AppArmor de la VM (/etc/apparmor.d/libvirt), ne porte pas le nom de l'identité
   trap 'fermer "$id"' ERR
   if [[ $e == persistant || $e == coffre ]]; then
-    phrase "$g"; mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$e" > "$g/espace"
+    # sans copie sur écriture (btrfs) : « detruire <identité> » réécrit l'en-tête de chiffrement sur place
+    phrase "$g"; install -d -m 711 "$garde"; chattr +C "$garde" 2> /dev/null || true; mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$e" > "$g/espace"
     u=$(cat /proc/sys/kernel/random/uuid)
     printf "<secret ephemeral='yes' private='yes'><uuid>%s</uuid><usage type='volume'><volume>%s</volume></usage></secret>" "$u" "$d" > "$d/secret.xml"
   fi
@@ -533,6 +545,113 @@ fermer() {
   rm -rf "${vif:?}/$id"
 }
 
+# Urgence (prompt 31, § 4). Couper est réversible ; Éteindre perd les données jetables ; Détruire est définitif.
+branchee() { grep -qxF "$1" /sys/bus/usb/devices/*/serial 2> /dev/null; } # série : une clé USB ainsi numérotée est branchée
+
+couper() { # le pare-feu d'abord : la chaîne vide ne laisse rien sortir, connexions établies comprises
+  nft flush chain inet filter mode; touch "$coupe"; nmcli networking off 2> /dev/null || true
+  loginctl lock-sessions 2> /dev/null || true; echo "Coupé : rien ne sort. Pour reprendre : gulo-ghost reprendre"; }
+
+tenu() { # secondes touches… : CES touches, sur un même clavier, tenues tout ce temps, lues au noyau (evdev) ; 10 s pour
+  # commencer. Exiger les touches du raccourci : une touche restée enfoncée ailleurs ne suffit jamais.
+  python3 - "$@" <<'P'
+import fcntl, glob, os, sys, time
+n = float(sys.argv[1]); K = {"ctrl": {29, 97}, "alt": {56, 100}, "maj": {42, 54}, "fin": {107}}
+voulu = [K[k] for k in sys.argv[2:]]
+L = 96; q = (2 << 30) | (L << 16) | (ord("E") << 8) | 0x18  # EVIOCGKEY(96) : touches enfoncées (KEY_MAX 0x2ff + 1 bits)
+fd = []
+for p in glob.glob("/dev/input/event*"):
+    try: fd.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
+    except OSError: pass
+def bon(f):  # ce clavier tient-il toutes les touches voulues ?
+    b = bytearray(L)
+    try: fcntl.ioctl(f, q, b)
+    except OSError: return False
+    t = {i for i in range(L * 8) if b[i // 8] >> (i % 8) & 1}
+    return all(t & g for g in voulu)
+h = time.monotonic() + 10
+while not (c := [f for f in fd if bon(f)]):
+    if time.monotonic() > h: sys.exit(2)
+    time.sleep(.05)
+h = time.monotonic() + n
+while time.monotonic() < h:
+    time.sleep(.05)
+    if not any(bon(f) for f in c): sys.exit(1)
+P
+}
+
+arret() { # postes tués, puis arrêt immédiat, sans rien écrire : les clés ne vivaient qu'en mémoire
+  pkill -9 -f '^/usr/bin/qemu-system-x86_64 ' || true; echo o > /proc/sysrq-trigger; sleep 10; }
+
+eteindre() {
+  if [[ ${1:-} == --tenu ]]; then echo "Éteindre : garder les touches enfoncées 2 s"; tenu 2 ctrl alt fin || fin "touches relâchées trop tôt : rien n'est fait"; fi
+  arret; }
+
+volumes() { # disques LUKS ouverts (le système en dépend), désignés par le noyau, jamais par un chemin composé
+  local d; lsblk -nrpo NAME,FSTYPE | awk '$2 == "crypto_LUKS" {print $1}' | while read -r d; do
+    [[ -b $d ]] && lsblk -nrpo TYPE "$d" | grep -qx crypt && echo "$d"; done | grep . ; }
+
+emplacements() { # disque : nombre d'emplacements de clé LUKS encore présents
+  cryptsetup luksDump "$1" 2> /dev/null | awk '/^Keyslots:/ {k = 1; next} /^[A-Za-z]/ {k = 0} k && /^ +[0-9]+: / {n++} /^Key Slot [0-7]: ENABLED/ {n++} END {print n + 0}'; }
+
+limites() { cat <<'A'
+Avant d'armer Détruire :
+- un SSD peut garder une ancienne copie de la zone des clés ; « cryptsetup erase » ne le contrôle pas ;
+- toute sauvegarde de l'en-tête LUKS, ou copie du disque faite avant, avec la phrase de passe, annule la destruction ;
+- l'empreinte de la phrase de destruction est dans /boot, en clair : un examen montre que la fonction est armée et
+  peut tenter de deviner la phrase. Elle doit être forte et différente de toutes les autres ;
+- détruire des données visées par une enquête, ou devant quelqu'un qui contraint, peut aggraver la situation et
+  constituer une infraction selon le pays. Ceci n'est pas un conseil juridique.
+A
+}
+
+lire() { # invite : une ligne, masquée au clavier
+  local r; if [[ -t 0 ]]; then read -rsp "$1 " r; echo >&2; else IFS= read -r r || true; fi; printf %s "$r"; }
+
+armer() {
+  local v d p m q r; limites; v=$(volumes) || fin "aucun disque chiffré : rien à détruire"
+  p=$(lire "Phrase de passe du disque :")
+  for d in $v; do printf %s "$p" | cryptsetup open --test-passphrase --key-file=- "$d" 2> /dev/null || fin "phrase du disque refusée"; done
+  m=$(lire "Pour armer, tapez le mot « détruire » :"); [[ $m == détruire ]] || fin "mot différent : rien n'est armé"
+  q=$(lire "Phrase de destruction (12 caractères au moins, différente de toute autre) :"); r=$q; [[ ! -t 0 ]] || r=$(lire "La même, encore :")
+  [[ $q == "$r" ]] || fin "les deux phrases diffèrent"; [[ $q != "$p" ]] || fin "la phrase de destruction doit différer de celle du disque"
+  [[ ${#q} -ge 12 ]] || fin "phrase de destruction : 12 caractères au moins"
+  install -d -m 700 "${nuke%/*}"; (umask 077; printf %s "$q" | /usr/lib/cryptsetup-nuke-password/crypt --generate > "$nuke")
+  update-initramfs -u -k all > /dev/null; (umask 077; date +%s > "$armee")
+  echo "Détruire est armé : raccourci dédié puis touches tenues 3 s, ou phrase de destruction au démarrage."; }
+
+desarmer() { rm -f "$nuke" "$armee"; update-initramfs -u -k all > /dev/null; echo "Détruire est désarmé."; }
+
+detruire() { # tout le disque : clés effacées, contrôle, arrêt forcé ; jamais par le réseau, une clé USB ou une minuterie
+  local v d; [[ -e $armee ]] || fin "Détruire n'est pas armé : rien n'est fait (gulo-ghost armer)"
+  v=$(volumes) || fin "aucun disque chiffré : rien à détruire"
+  echo "Détruire : garder les touches enfoncées 3 s ; les relâcher annule"; tenu 3 ctrl alt maj fin || fin "touches relâchées trop tôt : rien n'est détruit"
+  pkill -9 -f '^/usr/bin/qemu-system-x86_64 ' || true
+  for d in $v; do echo "gulo-ghost : effacement des clés de $d"; cryptsetup --batch-mode erase "$d" || true
+    echo "gulo-ghost : $d, emplacements de clé restants : $(emplacements "$d")"; done
+  arret; }
+
+detruire_identite() { # identité : l'en-tête LUKS de ses disques réécrit sur place, puis son dossier retiré
+  local id=$1 g f; g=$(dossier "$id")
+  [[ ! -e $vif/$id ]] || fermer "$id"
+  [[ -d $g && -n $id ]] || fin "$id : aucune identité gardée à ce nom"
+  for f in "$g"/passerelle.qcow2 "$g"/poste.qcow2; do [[ -f $f ]] || continue
+    python3 - "$f" <<'P' || fin "$f : en-tête de chiffrement introuvable, rien n'est retiré"
+import os, struct, sys
+# qcow2 : l'extension d'en-tête 0x0537be77 donne la place de l'en-tête LUKS (décalage, longueur) dans le fichier
+with open(sys.argv[1], "r+b") as f:
+    h = f.read(104); v = struct.unpack(">I", h[4:8])[0]; o = struct.unpack(">I", h[100:104])[0] if v >= 3 else 72
+    f.seek(o)
+    while True:
+        t, n = struct.unpack(">II", f.read(8))
+        if t == 0: sys.exit(1)
+        d = f.read((n + 7) & ~7)
+        if t == 0x0537be77: a, l = struct.unpack(">QQ", d[:16]); break
+    f.seek(a); f.write(os.urandom(l)); f.flush(); os.fsync(f.fileno())
+P
+  done
+  rm -rf "${g:?}"; echo "$id détruite : ses clés sont effacées, son dossier retiré"; }
+
 [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
 case ${1:-} in
   reseau) case ${2:-} in
@@ -551,6 +670,22 @@ case ${1:-} in
     g=$(dossier "$2"); if [[ $3 == oui || -e $g/onionshare ]]; then mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$3" > "$g/onionshare"; fi
     echo "$2 : OnionShare $3" ;;
   fermer) nom "${2:-}"; [[ -e $vif/$2 ]] || fin "$2 n'est pas ouverte"; fermer "$2" ;;
+  couper) couper ;;
+  reprendre) rm -f "$coupe"; changer "$(lire_mode)" ;;
+  eteindre) [[ -z ${2:-} || $2 == --tenu ]] || usage; eteindre "${2:-}" ;;
+  cle-usb) case ${2:-} in
+      '') for d in /sys/bus/usb/devices/*/serial; do echo "$(cat "$d") $(cat "${d%/serial}/product" 2> /dev/null)"; done
+        [[ ! -s $cleusb ]] || echo "choisie : $(cat "$cleusb")" ;;
+      aucune) rm -f "$cleusb"; echo "aucune clé USB n'éteint" ;;
+      *) [[ $2 =~ ^[A-Za-z0-9._-]{1,64}$ ]] || usage; branchee "$2" || fin "$2 : aucune clé USB branchée avec ce numéro de série"
+        (umask 077; echo "$2" > "$cleusb"); echo "retirer la clé $2 éteindra Ghost (jusqu'au prochain démarrage)" ;;
+    esac ;;
+  cle-retiree) # appelé par udev au retrait d'un périphérique USB ; au retrait, udev ne donne plus son numéro de série :
+    # on regarde si la clé choisie est encore là
+    [[ -s $cleusb ]] && ! branchee "$(cat "$cleusb")" && { logger -t gulo-ghost "clé USB choisie retirée : arrêt"; arret; } || true ;;
+  armer) armer ;;
+  desarmer) desarmer ;;
+  detruire) if [[ -z ${2:-} ]]; then detruire; else nom "$2"; detruire_identite "$2"; fi ;;
   liste) for d in "$vif"/*/; do [[ -e $d/numero ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] && echo "$i ouverte"; done
     echo "gardées, noms non écrits sur le disque : $(ls "$garde"/*/espace 2> /dev/null | wc -l)" ;;
   *) usage ;;

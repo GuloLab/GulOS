@@ -263,16 +263,54 @@ mtu() { # essai ciblé (piste MTU du point rouge) : web d'alice derrière OpenVP
   passer hors-ligne; echo GHOST-FIN
 }
 # Urgence (lot 4), sur un Ghost chiffré : l'extérieur tape les phrases à l'invite de l'initramfs (GHOST-PHRASES), tient
-# des touches (GHOST-TOUCHE), retire la clé USB, fait des vidages de la mémoire et chronomètre les arrêts.
+# des touches (GHOST-TENIR par QMP ; GHOST-TOUCHE, sendkey, pour comparer), retire la clé USB, fait des vidages de la mémoire et chronomètre les arrêts.
 urgence() {
   local e=/var/lib/essai-etape n v d r g l k; n=$(cat $e 2> /dev/null || echo 1); echo "INFO étape $n"
   v=$(lsblk -nrpo NAME,FSTYPE | awk '$2 == "crypto_LUKS" {print $1; exit}')
   slots() { cryptsetup luksDump "$v" | awk '/^Keyslots:/ {k = 1; next} /^[A-Za-z]/ {k = 0} k && /^ +[0-9]+: / {n++} END {print n + 0}'; }
+      geste() { # nom, touches (ou -), commande : refus attendu, puis l'en-tête relu, emplacements intacts
+        local n=$1 k=$2; shift 2; [[ $k == - ]] || echo "GHOST-TENIR $k"; "$@" > $E/o 2>&1 < /dev/null
+        T "$n : refusé" refus $? "$(tail -n 1 $E/o)"; T "$n : clés intactes (en-tête relu)" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"; sleep 1; }
+      claviers() { # secondes, puis un groupe de codes de touches par clavier virtuel (uinput) : enfoncées ensemble, tenues, relâchées
+        python3 - "$@" <<'P'
+import fcntl, os, struct, sys, time
+n = float(sys.argv[1]); g = [[int(k) for k in a.split(",")] for a in sys.argv[2:]]; c = []
+for i, ks in enumerate(g):
+    f = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK); fcntl.ioctl(f, 0x40045564, 1)  # UI_SET_EVBIT EV_KEY
+    for k in ks: fcntl.ioctl(f, 0x40045565, k)                                                # UI_SET_KEYBIT
+    os.write(f, struct.pack("80sHHHHI", b"essai-clavier-%d" % i, 3, 1, i + 1, 1, 0) + bytes(4 * 64 * 4)); fcntl.ioctl(f, 0x5501); c.append(f)
+time.sleep(1)
+def ev(f, k, v): os.write(f, struct.pack("llHHi", 0, 0, 1, k, v) + struct.pack("llHHi", 0, 0, 0, 0, 0))
+for f, ks in zip(c, g):
+    for k in ks: ev(f, k, 1)
+time.sleep(n)
+for f, ks in zip(c, g):
+    for k in ks: ev(f, k, 0)
+    fcntl.ioctl(f, 0x5502)
+P
+      }
+      sonde() { # secondes nom : changements de l'état des touches (evdev), relevés toutes les 20 ms, pour comparer les façons de tenir
+        python3 - "$@" <<'P'
+import fcntl, glob, os, sys, time
+n, nom = float(sys.argv[1]), sys.argv[2]; fd = {p: os.open(p, os.O_RDONLY | os.O_NONBLOCK) for p in glob.glob("/dev/input/event*")}
+def etat(f):
+    b = bytearray(96)
+    try: fcntl.ioctl(f, (2 << 30) | (96 << 16) | (69 << 8) | 0x18, b)
+    except OSError: return ()
+    return tuple(i for i in range(768) if b[i // 8] >> (i % 8) & 1)
+t0 = time.monotonic(); av = {p: etat(f) for p, f in fd.items()}; ch = [f"0.00 {p[-6:]} {v}" for p, v in av.items() if v]
+while time.monotonic() - t0 < n:
+    time.sleep(.02)
+    for p, f in fd.items():
+        if (v := etat(f)) != av[p]: av[p] = v; ch.append(f"{time.monotonic() - t0:.2f} {p[-6:]} {list(v)}")
+print(f"INFO sonde {nom} :", " ; ".join(ch) or "aucun changement")
+P
+      }
   case $n in
     1) T "hôte : disque chiffré" 0 "$([[ -n $v ]]; echo $?)" "$v"
       T "mémoire libérée remise à zéro (init_on_free=1)" 0 "$(grep -qw init_on_free=1 /proc/cmdline; echo $?)" "$(cat /proc/cmdline)"
       r=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate); T "pas d'hibernation" 0 "$(dit '"yes"' "$r" | tr 01 10)" "$r"
-      T "pas d'espace d'échange" 0 "$(swapon --noheadings | wc -l)"
+      T "pas d'espace d'échange (ni disque, ni zram)" 0 "$(swapon --noheadings | wc -l)" "$(swapon --noheadings | xargs)"
       # Couper : depuis Tor, tout s'arrête, connexions établies comprises ; reprendre rétablit le mode d'avant
       passer tor; connecte "Tor, avant Couper"
       gulo-ghost couper > $E/o 2>&1; T "Couper" 0 $? "$(cat $E/o)"
@@ -283,6 +321,7 @@ urgence() {
       gulo-ghost reprendre > $E/o 2>&1; T "Reprendre" 0 $? "$(tail -n 2 $E/o)"; connecte "Tor, après Reprendre"
       # Mémoire : une marque dans le poste d'alice, trouvée dans le vidage tant qu'il vit, plus après sa fermeture
       gg ouvrir alice > /dev/null 2>&1; pret poste-alice; T "alice ouverte" 0 $?
+      T "Éteindre et Détruire visent bien les postes (motif de pkill)" 0 "$(pgrep -f '^/usr/bin/qemu-system-x86_64 ' | grep -q .; echo $?)" "$(pgrep -fc '^/usr/bin/qemu-system-x86_64 ') processus"
       va poste-alice 'nohup python3 -c "import time; m = (b\"QX7\" + b\"RAM\" + b\"9Z \") * 200000; time.sleep(3600)" > /dev/null 2>&1 & sleep 3; echo ok' > /dev/null
       echo "GHOST-VIDAGE alice-ouverte present"; sleep 8
       gg fermer alice; sleep 3; echo "GHOST-VIDAGE alice-fermee absent"; sleep 8
@@ -291,7 +330,8 @@ urgence() {
       for i in bob carol; do gg ouvrir $i persistant < $E/p$i > /dev/null 2>&1; pret poste-$i; gg fermer $i; done
       g=/var/lib/gulos/ghost/identites/$(printf gulos-ghost:bob | sha256sum | cut -c1-32); l=/var/lib/gulos/ghost/lien-bob
       ln "$g/poste.qcow2" $l # même fichier, autre nom : la destruction doit l'atteindre aussi
-      ph() { qemu-img check -q --object "secret,id=k,file=$2" --image-opts "driver=qcow2,encrypt.key-secret=k,file.filename=$1" > /dev/null 2>&1; echo $?; }
+      ph() { printf %s "$(cat $2)" > $E/k # la phrase seule, sans le saut de ligne de l'invite
+        qemu-img check -q --object "secret,id=k,file=$E/k" --image-opts "driver=qcow2,encrypt.key-secret=k,file.filename=$1" > /dev/null 2>&1; echo $?; }
       T "bob : sa phrase ouvre son disque" 0 "$(ph $l $E/pbob)"
       T "garde : sans copie sur écriture" 0 "$(lsattr -d /var/lib/gulos/ghost/identites | awk '{print $1}' | grep -q C; echo $?)" "$(lsattr -d /var/lib/gulos/ghost/identites)"
       k=$(python3 -c "
@@ -313,33 +353,59 @@ f.seek(a + 168); print(f.read(36).decode())" $l) # UUID de l'en-tête LUKS de bo
       T "témoin : un fichier réécrit sur copie (/root) reste lisible sur le disque" 0 "$(dit "$t" "$r")" "$r"
       T "bob : l'ancien en-tête n'est plus nulle part sur le disque" refus "$(dit "$k" "$r")" "$r"
       # Détruire : refusé sans armer ; armer exige la phrase du disque, le mot, une phrase forte et différente
-      gulo-ghost detruire > $E/o 2>&1 < /dev/null; T "Détruire non armé : refusé" refus $? "$(cat $E/o)"
-      T "Détruire non armé : clés intactes" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"
-      while IFS='|' read -r i r; do printf "$r" | gulo-ghost armer > $E/o 2>&1; T "armer : $i" refus $? "$(tail -n 1 $E/o)"; done <<F
-mauvaise phrase du disque|pas-la-phrase\ndétruire\nphrase-de-destruction-7f3a\n
-mauvais mot|azqwm1\ndetruire\nphrase-de-destruction-7f3a\n
-phrase de destruction trop courte|azqwm1\ndétruire\ncourte\n
-phrase de destruction égale à celle du disque|azqwm1\ndétruire\nazqwm1\n
+      echo "GHOST-TOUCHE ctrl-alt-shift-end 4000"; sonde 6 "sendkey 4000 ms"; sleep 1
+      echo "GHOST-TENIR ctrl-alt-shift-end 4000"; sonde 6 "QMP 4000 ms"; sleep 1
+      # Le raccourci tenu n'arme rien : sans armement, Détruire ne fait rien
+      geste "Détruire non armé, raccourci tenu 4 s" "ctrl-alt-shift-end 4000" gulo-ghost detruire; sleep 4
+      while IFS='|' read -r i r m; do printf "$r" | gulo-ghost armer > $E/o 2>&1; c=$?  # refusé, et pour la raison visée
+        T "armer : $i" refus "$( ((c)) && ! grep -q "$m" $E/o && echo 0 || echo $c)" "$(tail -n 1 $E/o)"; done <<F
+mauvaise phrase du disque|pas-la-phrase\ndétruire\nphrase-de-destruction-7f3a\n|phrase du disque refusée
+mauvais mot|azqwm1\ndetruire\nphrase-de-destruction-7f3a\n|mot différent
+phrase de destruction trop courte|azqwm1\ndétruire\ncourte\n|12 caractères
+phrase de destruction égale à celle du disque|azqwm1\ndétruire\nazqwm1\n|différer de celle du disque
 F
       T "rien d'armé après les refus" 1 "$([[ -e /etc/cryptsetup-nuke-password/password_hash || -e /var/lib/gulos/ghost/destruction-armee ]]; echo $?)"
       printf 'azqwm1\ndétruire\nphrase-de-destruction-7f3a\n' | gulo-ghost armer > $E/o 2>&1; T "armer" 0 $? "$(tail -n 1 $E/o)"
       T "armer : limites affichées avant" 0 "$(grep -c 'SSD\|infraction' $E/o | sed 's/^2$/0/')"
       T "armer : empreinte dans l'initramfs" 0 "$(lsinitramfs /boot/initrd.img-$(uname -r) | grep -c 'cryptsetup-nuke-password/password_hash' | tr 01 10)"
-      echo "GHOST-TOUCHE ctrl-alt-shift-end 1000"; gulo-ghost detruire > $E/o 2>&1 < /dev/null; T "Détruire, touches relâchées après 1 s : refusé" refus $? "$(tail -n 1 $E/o)"
-      T "Détruire interrompu : clés intactes" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"
+      touches() { python3 -c "
+import fcntl, glob, os
+for p in sorted(glob.glob('/dev/input/event*')):
+    b = bytearray(96); f = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+    try: fcntl.ioctl(f, (2 << 30) | (96 << 16) | (69 << 8) | 0x18, b)
+    except OSError: continue
+    t = [i for i in range(768) if b[i // 8] >> (i % 8) & 1]
+    print('INFO touches tenues ($1)', p, open('/sys/class/input/' + p.split('/')[-1] + '/device/name').read().strip(), t)"; }
+      touches "au repos"
+      geste "Détruire armé, aucune touche tenue" - gulo-ghost detruire
+      geste "Détruire armé, Maj manquante, tenu 4 s" "ctrl-alt-end 4000" gulo-ghost detruire; sleep 3
+      geste "Détruire armé, bonnes touches tenues 1 s" "ctrl-alt-shift-end 1000" gulo-ghost detruire
+      geste "Détruire armé, bonnes touches tenues 2,5 s" "ctrl-alt-shift-end 2500" gulo-ghost detruire
+      echo "GHOST-TENIR ctrl-alt-shift-end 1500"; (sleep 2; echo "GHOST-TENIR ctrl-alt-shift-end 3000") &
+      geste "Détruire armé, touches relâchées puis reprises pendant les 3 s" - gulo-ghost detruire; wait; sleep 3
+      claviers 5 29,56 42,107 & # Ctrl+Alt sur un clavier, Maj+Fin sur l'autre
+      geste "Détruire armé, raccourci partagé entre deux claviers, tenu 5 s" - gulo-ghost detruire; wait
+      touches "après les gestes incomplets"
       # Clé USB choisie : son retrait éteint (l'extérieur chronomètre)
       T "clé USB listée" 0 "$(gulo-ghost cle-usb | grep -c GHOSTCLE | tr 01 10)" "$(gulo-ghost cle-usb | xargs)"
       gulo-ghost cle-usb GHOSTCLE > /dev/null; echo 2 > $e; sync
+      r=$(grep -l GHOSTCLE /sys/bus/usb/devices/*/serial | head -n 1); echo "INFO clé : $(udevadm info -q property -p "${r%/serial}" | grep -E 'DEVTYPE|ID_SERIAL_SHORT' | xargs)"
+      udevadm monitor --udev --property --subsystem-match=usb > $E/um 2>&1 & sleep 1
       echo "GHOST-REDEMARRER"; echo "GHOST-CHRONO 5 retrait de la clé USB"; echo "GHOST-USB-RETIRE"; sleep 30
+      echo "INFO clé retirée, dans sysfs : $(cat /sys/bus/usb/devices/*/serial 2> /dev/null | grep -c GHOSTCLE)"
+      awk '/^UDEV/ {e = $0} /^(DEVTYPE|ID_SERIAL_SHORT)=/ {e = e " " $0} /^$/ && e {print "INFO udev " e; e = ""}' $E/um | grep usb_device
+      journalctl -b --no-pager -q | grep -E 'gulo-ghost|cle-retiree|systemd-run|90-gulos' | tail -n 5 | sed 's/^/INFO journal /'
+      ls -l /etc/udev/rules.d/ | sed 's/^/INFO règles /'
       T "retrait de la clé : arrêt" 0 1 "toujours allumé après 30 s" ;;
     2) T "redémarré après le retrait de la clé" 0 0
-      echo 3 > $e; sync; echo "GHOST-REDEMARRER"; echo "GHOST-CHRONO 7 Éteindre (2 s à tenir), touches tenues 3 s"; echo "GHOST-TOUCHE ctrl-alt-end 3000"
+      # Un seul clavier virtuel tient Ctrl+Alt+Fin : témoin que les claviers uinput sont bien lus (essai des deux claviers)
+      echo 3 > $e; sync; echo "GHOST-REDEMARRER"; echo "GHOST-CHRONO 7 Éteindre (2 s à tenir), un clavier virtuel tient 3 s"; claviers 3 29,56,107 &
       gulo-ghost eteindre --tenu > $E/o 2>&1 < /dev/null; T "Éteindre : arrêt" 0 1 "$(cat $E/o)" ;;
     3) T "redémarré après Éteindre" 0 0
-      echo "GHOST-TOUCHE ctrl-alt-end 500"; gulo-ghost eteindre --tenu > $E/o 2>&1 < /dev/null; T "Éteindre, touches relâchées après 0,5 s : rien" refus $? "$(tail -n 1 $E/o)"
+      echo "GHOST-TENIR ctrl-alt-end 500"; gulo-ghost eteindre --tenu > $E/o 2>&1 < /dev/null; T "Éteindre, touches relâchées après 0,5 s : rien" refus $? "$(tail -n 1 $E/o)"
       T "Détruire toujours armé, clés intactes" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"
       # Détruire en session : l'extérieur contrôle ensuite le disque éteint (aucun emplacement, la phrase n'ouvre rien)
-      rm -f $e; sync; echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; echo "GHOST-CHRONO 8 Détruire (3 s à tenir), touches tenues 4 s"; echo "GHOST-TOUCHE ctrl-alt-shift-end 4000"
+      rm -f $e; sync; echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; echo "GHOST-CHRONO 8 Détruire (3 s à tenir), touches tenues 4 s"; echo "GHOST-TENIR ctrl-alt-shift-end 4000"
       gulo-ghost detruire < /dev/null; T "Détruire : arrêt" 0 1 ;;
   esac
 }
@@ -347,9 +413,13 @@ F
 nuke() {
   local e=/var/lib/essai-etape
   printf 'azqwm1\ndétruire\nphrase-de-destruction-7f3a\n' | gulo-ghost armer > $E/o 2>&1; T "armer" 0 $? "$(tail -n 1 $E/o)"
-  if [[ $SUITE == nuke ]]; then echo "GHOST-PHRASES phrase-de-destruction-7f3a azqwm1 azqwm1"; echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; sync; systemctl reboot
-  else echo "GHOST-COUPER-SUR gulo-ghost : effacement des clés"; echo "GHOST-DISQUE-DETRUIT"; echo "GHOST-TOUCHE ctrl-alt-shift-end 4000"
-    gulo-ghost detruire < /dev/null; echo GHOST-FIN; fi
+  # nuke : la phrase de destruction à la première invite, la bonne à la deuxième (l'extérieur juge), puis l'extérieur coupe.
+  # coupure : courant coupé dès la ligne qui précède l'effacement ; le démarrage suivant y tape la bonne phrase.
+  if [[ $SUITE == nuke ]]; then echo "GHOST-PHRASES phrase-de-destruction-7f3a"; echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; sync; systemctl reboot
+  else echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; echo "GHOST-TENIR ctrl-alt-shift-end 4000"
+    # COUPURE_MS : courant coupé tant de millisecondes après le début du geste (balayage) ; sinon dès la ligne d'effacement
+    if [[ -n ${COUPURE_MS:-} ]]; then echo "GHOST-COUPER-DANS $COUPURE_MS"; else echo "GHOST-COUPER-SUR gulo-ghost : effacement des clés"; fi
+    gulo-ghost detruire < /dev/null; fi
   sleep 60
 }
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi

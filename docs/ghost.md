@@ -97,7 +97,8 @@ abandonne KVM.
 
 ## Prototype
 
-`gulo-ghost`, en ligne de commande et sans interface : `reseau`, `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`.
+`gulo-ghost`, en ligne de commande et sans interface : `reseau`, `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`,
+`couper`, `reprendre`, `eteindre`, `cle-usb`, `armer`, `desarmer`, `detruire`.
 
 - **Images intactes.** Signature OpenPGP exigée, avec la clé de Whonix livrée dans l'ISO et le nom du fichier signé : une
   archive modifiée, ou une ancienne version renommée, est refusée. De leurs définitions de VM ne changent que le disque,
@@ -174,6 +175,10 @@ Le VPN de l'hôte porte tout Tor : celui de l'hôte et ceux des passerelles. Le 
   quand le réseau revient ou que le VPN tombe. Le pare-feu ne dépend pas de cette relance. Quand le tunnel revient avec
   une autre adresse (autre serveur, autre VPN), les connexions restées sur l'ancienne sont closes (`ss -K`) : sans cela,
   Tor, dans les passerelles ouvertes, les attendait un quart d'heure (constaté en passant d'OpenVPN à WireGuard).
+- **MSS fixé à 1176 dans le tunnel**, dans les deux sens (`nftables.conf`). Un chemin qui jette les paquets de plus de
+  1280 octets sans prévenir (trou noir de MTU) bloquait le web derrière OpenVPN, même avec `maxseg size set rt mtu`, qui
+  voit 1500. Surcoût mesuré : 100 octets ; 1176 laisse au pire 1276 octets dehors. Essai `SUITE=mtu` : vert avec le clamp,
+  rouge en témoin sans. Ce n'est pas l'explication du rouge WireGuard des passes vpn (aucun lien sous 1500 n'y est simulé).
 
 **Refusés :**
 
@@ -229,6 +234,53 @@ machine) :
   plus est refusée, avec la raison, plutôt que de mettre l'hôte à l'étroit (il n'a pas d'espace d'échange). Une
   identité compte 3 Go, un coffre ou un document suspect 2 Go. Calculé sur la mémoire que voit le système (un peu moins
   que la barrette) : 2 identités dans 8 Go, 4 dans 16 Go, 10 dans 32 Go ; vérifié en VM de 8 Go seulement.
+
+### Urgence : Couper, Éteindre, Détruire
+
+| Geste | Commande | Raccourci (GNOME) | Effet | Réversible |
+|---|---|---|---|---|
+| **Couper** | `gulo-ghost couper`, puis `reprendre` | Ctrl+Alt+X | chaîne du pare-feu vidée (connexions établies comprises), réseau éteint, sessions verrouillées | oui |
+| **Éteindre** | `gulo-ghost eteindre [--tenu]` | Ctrl+Alt+Fin, tenu 2 s ; ou retrait de la clé USB choisie pour la session (`gulo-ghost cle-usb <série>`, clé branchée) | postes tués, arrêt immédiat par le noyau (sysrq), sans rien écrire | données jetables perdues |
+| **Détruire** | `gulo-ghost armer`, puis `detruire` | Ctrl+Alt+Maj+Fin, tenu 3 s | clés LUKS du disque effacées (`cryptsetup erase`), emplacements recomptés, arrêt immédiat | **non** |
+| Une identité | `gulo-ghost detruire <identité>` | — | en-tête de chiffrement de ses disques réécrit sur place, dossier retiré | non |
+
+- **Touches tenues, lues au noyau.** Les durées se mesurent sur l'état du clavier que donne le noyau (evdev), pas sur le
+  bureau : il faut les touches exactes du raccourci, sur un même clavier, sans relâcher ; relâcher trop tôt annule, et un
+  programme de la session ne peut pas simuler l'appui (`/dev/uinput` est à root). Un premier essai acceptait n'importe
+  quelle touche vue enfoncée : un geste de 1 s a détruit le disque de la VM d'essai. D'où les essais de gestes incomplets.
+  Les raccourcis passent par `pkexec` et une action polkit qui ne lance que `/usr/lib/gulos/ghost-urgence` et ses trois
+  gestes.
+- **Détruire est désarmé par défaut.** Armer demande la phrase du disque, le mot « détruire » et une phrase de destruction
+  de 12 caractères au moins, différente de celle du disque ; les limites ci-dessous s'affichent avant. Jamais par le
+  réseau, une clé USB ou une minuterie.
+- **Au démarrage**, la phrase de destruction tapée à la place de celle du disque efface ses clés
+  (`cryptsetup-nuke-password` 8, Debian 13, vérifié dans son paquet : l'invite compare l'empreinte et lance
+  `cryptsetup --batch-mode erase`).
+- **Une identité seule** : ses disques vivent dans un dossier sans copie sur écriture (btrfs `+C`), pour que la réécriture
+  de l'en-tête ne laisse pas l'ancien dans l'espace libre. Identités créées avant ce réglage : non couvertes.
+- **Mémoire** : `init_on_free=1`, ni espace d'échange ni hibernation ; le zram du socle est retiré
+  (`/etc/systemd/zram-generator.conf` sans section), selon le prompt 31 (« pas de swap »).
+- **Clé USB** : au retrait, udev ne donne plus le numéro de série (constaté) ; à chaque retrait d'un périphérique USB,
+  `gulo-ghost` regarde si la clé choisie est encore branchée. Le choix vaut jusqu'au prochain démarrage (`/run`) : une
+  clé absente au démarrage ne peut pas éteindre la machine au premier retrait d'une souris.
+- **Essais** (`SUITE=urgence`, `nuke`, `coupure` de `tests/ghost.sh`, sur un Ghost chiffré installé en VM ; passes urg6
+  et nuke3) :
+  - testé : Couper puis Reprendre ; vidage de la mémoire de l'hôte (la marque d'alice trouvée 199 706 fois tant qu'elle
+    vit, 0 fois après sa fermeture) ; armer refusé pour chacun des quatre motifs ; gestes incomplets refusés, en-tête
+    relu intact après chacun (aucune touche, Maj manquante, 1 s, 2,5 s, relâchées puis reprises, raccourci partagé entre
+    deux claviers) ; non armé, raccourci tenu 4 s : rien ; Détruire tenu 3 s : plus aucun emplacement de clé, arrêt
+    3,3 s après le début du geste, la bonne phrase refusée au démarrage suivant ; phrase de destruction au démarrage :
+    même résultat ; retrait de la clé USB : arrêt en 1,2 s ; Éteindre tenu 2 s : arrêt en 3,3 s ; une identité détruite,
+    l'autre intacte, l'ancien en-tête introuvable sur le disque ;
+  - coupure de courant pendant Détruire, à six instants (3,0 à 3,75 s après le début du geste) : jamais d'état
+    intermédiaire (coupé avant l'effacement, le disque s'ouvre ; après, plus rien). L'effacement lui-même dure quelques
+    millisecondes : aucune coupure n'est tombée dedans ;
+  - construit, non testé : les raccourcis de GNOME et leur chaîne `pkexec` / polkit (aucune session ouverte pendant les
+    essais : les gestes y passent par `gulo-ghost`) ; un vrai SSD.
+- **Limites affichées avant d'armer** : un SSD peut garder une ancienne copie de la zone des clés ; une sauvegarde de
+  l'en-tête ou une copie du disque faite avant annule la destruction ; l'empreinte de la phrase de destruction est dans
+  `/boot`, en clair ; détruire des données visées par une enquête, ou sous la contrainte, peut aggraver la situation et
+  constituer une infraction selon le pays (pas de conseil juridique).
 
 ### Test bloquant
 

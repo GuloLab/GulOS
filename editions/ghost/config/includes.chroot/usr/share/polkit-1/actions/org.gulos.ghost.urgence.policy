@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <!-- Urgence de Ghost : sans mot de passe pour la session active, car le geste doit être immédiat. -->
+  <action id="org.gulos.ghost.urgence">
+    <description>Emergency gestures of GulOS Ghost</description>
+    <description xml:lang="fr">Gestes d'urgence de GulOS Ghost</description>
+    <message>Cut, power off or destroy</message>
+    <message xml:lang="fr">Couper, éteindre ou détruire</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/gulos/ghost-urgence</annotate>
+  </action>
+</policyconfig>
