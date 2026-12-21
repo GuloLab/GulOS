@@ -365,7 +365,7 @@ def iso(w, isos, orig):
                      for f in fs]
     lignes += [f'{empreinte(p)}  {r}' for p, r in nouveaux]
     open(f'{w}/sha256sum.txt', 'w').write('\n'.join(sorted(lignes, key=lambda l: l.split(None, 1)[1])) + '\n')
-    out = f'{w}/gulos-master-{version}-debian-amd64.iso'
+    out = f'{w}/gulos-master-cle-{version}-debian-amd64.iso'
     if os.path.exists(out):
         os.unlink(out)
     cmd = ['xorriso', '-indev', base, '-outdev', out, '-boot_image', 'any', 'replay', '-volid', 'GULOS_MASTER',

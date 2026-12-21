@@ -70,9 +70,17 @@ if [[ $DESKTOP != none ]]; then
   layers+=("$root/desktops/commun/config" "$root/desktops/$DESKTOP/config")
 fi
 # Socle, noyau, bureau puis édition. Sous Windows les droits Unix sont faux : on les rétablit d'après le contenu.
-for src in "${layers[@]}" "$root/editions/$edition/config"; do
+for src in "${layers[@]}"; do
   [[ -d $src ]] && cp -r "$src/." config/
 done
+# EDITIONS (Master installé) : configurations d'autres éditions, avant la sienne ; editions/<édition>/exclure-<autre>
+# liste ce qu'elle n'en reprend pas, une ligne par chemin, sous la forme ./hooks/normal/x.hook.chroot.
+for e in ${EDITIONS:-}; do
+  [[ $e =~ ^[a-z]+$ && -d $root/editions/$e/config ]] || { echo "Édition inconnue dans EDITIONS : $e" >&2; exit 2; }
+  excl=$root/editions/$edition/exclure-$e; [[ -f $excl ]] || excl=/dev/null
+  tar -C "$root/editions/$e/config" --exclude-from="$excl" -cf - . | tar -C config --no-same-owner -xf -
+done
+[[ -d $root/editions/$edition/config ]] && cp -r "$root/editions/$edition/config/." config/
 
 ed_brand="$root/branding"
 [[ -d $root/branding/editions/$edition ]] && ed_brand="$root/branding/editions/$edition"

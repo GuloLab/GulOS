@@ -55,6 +55,7 @@ dossier sans `ORDER` tue init. L'archive ajoutée porte donc les deux fichiers.
 # root, dans WSL ; les ISO des éditions existent déjà
 flock /srv/gulos-work/construction.lock env GULOS_ESSAI=1 tools/master-assemble /srv/gulos-work/master/assemble \
   kit=<iso> den=<iso> frenzy=<iso> hunter=<iso> ghost=<iso>
+# ISO écrite : <dossier>/gulos-master-cle-<version>-debian-amd64.iso (l'ISO d'installation de ./build.sh master garde gulos-master-…)
 flock /srv/gulos-work/lourd.lock tests/master-boot.sh <iso master>     # tests/boot.sh sur chaque entrée
 tests/master-bloqueur.sh <iso master>                                  # bloqueur actif dans Hunter seulement
 tests/master-garde.sh <iso master>                                     # démarrages refusés
@@ -92,3 +93,38 @@ s'arrête sous 60 Go libres.
 | `tests/master-installation.sh` (UEFI, Secure Boot) | Kit installé depuis ses couches : `os=GulOS Kit`, `live=non`, aucun service en échec |
 
 **Pas encore essayé :** l'installation de Den, Frenzy, Hunter et Ghost depuis la clé (même mécanisme que Kit) ; `toram`.
+
+## Master installé
+
+`./build.sh master` construit une ISO d'installation ordinaire : bureau Plasma, puis les configurations de Den, Frenzy et
+Hunter (`EDITIONS` dans `editions/master/edition.conf`), puis celle de Master. Les listes de paquets sont donc l'union
+de celles des trois éditions, sans liste propre.
+
+- **Sans bloqueur automatique.** `editions/master/exclure-hunter` écarte du Hunter repris : la compilation et le service
+  eBPF, les règles udev qui verrouillent, le crochet d'initramfs, la règle qui remplace celle de LVM, l'icône du bloqueur
+  et son action polkit, et le lanceur d'installation du live de Hunter, qui demande le numéro de série. `gulo-blocker` reste,
+  pour ses vues et copies en lecture seule, sans rien verrouiller seul. Le bloqueur reste entier dans l'entrée Hunter de
+  la clé.
+- **Un compte par profil : `den`, `frenzy`, `hunter`.** Ils sont créés à l'installation par `/usr/lib/gulos/profils`, que
+  Calamares lance avant `install-cleanup`, à la place du `shellprocess-cleanup.conf` du socle. Chaque dossier personnel
+  est en 0700. Le mot de passe de départ est celui du compte créé à l'installation (`passwd` le change). Aucun profil
+  n'est dans `sudo` : le compte de l'installation reste le seul administrateur.
+- **polkit (`/etc/polkit-1/rules.d/50-gulos-profils.rules`).** Pour un profil, udisks refuse tout volume monté, déverrouillé
+  ou attaché par un autre compte. Les disques internes ne s'ouvrent qu'avec le mot de passe administrateur, redemandé à
+  chaque fois. Les clés USB se montent comme ailleurs, dans `/media/<profil>`, que les autres comptes ne lisent pas.
+- **Modification de `build.sh` sans effet sur les autres éditions.** Pour Kit, Den, Frenzy, Hunter, Ghost et Burrow, la
+  configuration générée avant `lb build` est identique avant et après, octet pour octet : listes de paquets et
+  `config/` entier, comparés par SHA-256.
+
+| Essai (2026-12-21, ISO d'essai zstd 3, 3,9 Gio) | Résultat |
+|---|---|
+| Configuration de Kit, Den, Frenzy, Hunter, Ghost, Burrow, avant et après la modification de `build.sh` | identique à l'octet (listes et `config/` entier) |
+| `tests/master-profils.sh` : installation, puis sonde au démarrage | vert, 44 vérifications : comptes et dossiers en 0700, 12 lectures croisées refusées, profils hors de `sudo`, 9 refus polkit et le compte de l'installation non visé, témoin inscriptible, aucun bloqueur, logiciels des trois éditions |
+
+Pas encore fait : les applications de Hunter sont visibles et lançables dans Den et Frenzy (prompt 61, § 3), la vitrine par
+profil, `gulo profile remove`, les données de Hunter chiffrées par affaire.
+
+```sh
+flock /srv/gulos-work/construction.lock env GULOS_ESSAI=1 ./build.sh master
+flock /srv/gulos-work/lourd.lock tests/master-profils.sh out/gulos-master-<version>-debian-amd64.iso
+```

@@ -1,0 +1,10 @@
+./hooks/normal/0560-bloqueur.hook.chroot
+./includes.chroot/etc/udev/rules.d/69-lvm.rules
+./includes.chroot/usr/lib/gulos/start-installer
+./includes.chroot/usr/lib/systemd/system/gulos-bloqueur.service
+./includes.chroot/usr/lib/udev/rules.d/01-gulos-blocker.rules
+./includes.chroot/usr/lib/udev/rules.d/61-gulos-blocker.rules
+./includes.chroot/usr/share/initramfs-tools/hooks/gulos-blocker
+./includes.chroot/usr/share/plasma/plasmoids/org.gulos.bloqueur
+./includes.chroot/usr/share/polkit-1/actions/org.gulos.bloqueur.policy
+./includes.chroot/usr/src/gulos
