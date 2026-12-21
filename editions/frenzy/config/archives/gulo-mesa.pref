@@ -1,0 +1,4 @@
+Explanation: Mesa récent pour le jeu (ADR 0003) ; « :any » pour que les paquets i386 suivent aussi
+Package: src:mesa:any
+Pin: release n=trixie-backports
+Pin-Priority: 500

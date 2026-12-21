@@ -5,3 +5,5 @@ mangohud mangohud:i386 vkmark vulkan-tools
 steam-installer steam-devices mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386
 # Limite d'images par jeu, et plus tard la session Salon (backports)
 gamescope
+# GameMode : rien ne tourne au repos, le démon ne démarre qu'à la demande d'un jeu (gamemoderun) ; 32 bits pour les jeux 32 bits
+gamemode libgamemode0:i386 libgamemodeauto0:i386
