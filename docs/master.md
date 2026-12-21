@@ -55,6 +55,7 @@ dossier sans `ORDER` tue init. L'archive ajoutée porte donc les deux fichiers.
 # root, dans WSL ; les ISO des éditions existent déjà
 flock /srv/gulos-work/construction.lock env GULOS_ESSAI=1 tools/master-assemble /srv/gulos-work/master/assemble \
   kit=<iso> den=<iso> frenzy=<iso> hunter=<iso> ghost=<iso>
+# ISO écrite : <dossier>/gulos-master-cle-<version>-debian-amd64.iso (l'ISO d'installation de ./build.sh master garde gulos-master-…)
 flock /srv/gulos-work/lourd.lock tests/master-boot.sh <iso master>     # tests/boot.sh sur chaque entrée
 tests/master-bloqueur.sh <iso master>                                  # bloqueur actif dans Hunter seulement
 tests/master-garde.sh <iso master>                                     # démarrages refusés
