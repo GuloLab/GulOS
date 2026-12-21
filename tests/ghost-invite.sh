@@ -175,6 +175,7 @@ F
       h=$(nft -e -a insert rule inet filter mode ip daddr 192.168.88.1 udp dport 1194 accept | sed -n 's/.*# handle //p') # témoin : l'ancienne règle, sans oifname
       python3 -c "$PT" 2> /dev/null; T "témoin : règle sans interface, l'envoi par le tunnel passe" 0 $?; nft delete rule inet filter mode handle "$h"
       l=$(hote_tor); T "hôte, VPN : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"
+      [[ $l == *'"IsTor":true'* ]] || { journalctl -u tor@default --no-pager -n 12 -o cat | sed 's/^/INFO diag tor-hôte /'; ss -4 -tnp state established | grep -c '"tor"' | sed 's/^/INFO diag tor-hôte connexions /'; }
       gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte derrière le VPN" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"
       a=$(va poste-alice "$WEB" 130); T "alice, OpenVPN UDP : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"; T "alice : adresse publique jamais vue" refus "$(dit "$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC)" "$a")"
       coupures "OpenVPN UDP" $SU openvpn
