@@ -1,0 +1,23 @@
+#!/bin/bash
+# Ce que la fenêtre « Ghost » change par gulo-ghost, avec pkexec (action org.gulos.ghost.fenetre). Liste fermée ; la
+# lecture passe par ghost-etat ; Couper, Éteindre et Détruire par ghost-urgence. Un fichier de ponts ou de VPN arrive sur l'entrée
+# standard, jamais par un chemin : root n'ouvre aucun fichier désigné par l'utilisateur. Phrases et identifiants aussi.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+g=/usr/bin/gulo-ghost
+nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || exit 64; }
+recu() { r=$(mktemp -d); trap 'rm -rf "$r"' EXIT; head -c 1048576 > "$r/$1"; } # 1 Mio au plus
+case "${1:-}" in
+  reseau) case ${2:-} in
+      tor|hors-ligne) exec $g reseau "$2" ;;
+      pont) recu ponts; $g reseau pont "$r/ponts" ;;
+      # deux lignes d'abord, identifiant et mot de passe (vides si le fichier n'en demande pas), puis le fichier
+      vpn) IFS= read -r u || true; IFS= read -r p || true; recu vpn; printf '%s\n%s\n' "$u" "$p" | $g reseau vpn "$r/vpn" ;;
+      *) exit 64 ;;
+    esac ;;
+  ouvrir) nom "${2:-}"; exec $g ouvrir "$2" jetable ;;
+  fermer) nom "${2:-}"; exec $g fermer "$2" ;;
+  telecharger) [[ ${2:-} =~ ^(CLI|LXQt)$ ]] || exit 64; exec $g telecharger "$2" ;;
+  reprendre|armer|desarmer) exec $g "$1" ;;
+  *) exit 64 ;;
+esac

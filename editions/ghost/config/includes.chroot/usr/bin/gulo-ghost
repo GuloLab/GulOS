@@ -1,7 +1,7 @@
 #!/bin/bash
 # gulo-ghost : identités de GulOS Ghost. Chacune a sa passerelle et son poste, les images officielles de Whonix,
 # non modifiées et reliées par un câble virtuel à deux bouts : aucun réseau n'est commun à deux identités.
-# La passerelle garde son état (un relais d'entrée Tor se garde longtemps) ; le poste vit en mémoire, sauf « persistant ».
+# Jetable : tout en mémoire. Persistant et coffre : chiffrés, une phrase par identité (voir ouvrir).
 # GulOS n'est pas affilié à Whonix.
 set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
@@ -14,27 +14,46 @@ images=/var/lib/gulos/ghost/images
 garde=/var/lib/gulos/ghost/identites
 vif=/run/gulos-ghost
 trousse=/usr/share/gulos/ghost/trousse      # liste des logiciels des postes
-reseau=/var/lib/gulos/ghost/reseau          # tor, pont ou hors-ligne ; absent ou illisible : hors-ligne
+reseau=/var/lib/gulos/ghost/reseau          # tor, pont, vpn ou hors-ligne ; absent ou illisible : hors-ligne
 ponts=/var/lib/gulos/ghost/ponts
 torhote=/var/lib/tor/gulos/mode.conf
+vpn=/var/lib/gulos/ghost/vpn                # VPN importé : fichier nettoyé, certificats, serveurs ; root seul
+reseaux=/var/lib/gulos/ghost/reseaux        # profils de NetworkManager, identifiants compris (90-gulos-ghost.conf)
+tunnel=ghost-vpn                            # nom de l'interface du VPN
+profil="VPN de Ghost"                       # nom de sa connexion dans NetworkManager et les Réglages
+marque=0x4757                               # wireguard.fwmark : seuls les paquets chiffrés de WireGuard la portent
+armee=/var/lib/gulos/ghost/destruction-armee  # présent : Détruire est armé (gulo-ghost armer)
+nuke=/etc/cryptsetup-nuke-password/password_hash  # empreinte de la phrase de destruction, lue par l'initramfs
+cleusb=/run/gulos-ghost-cle-usb              # série de la clé USB dont le retrait éteint, pour cette session
+coupe=/run/gulos-ghost-coupe                 # présent : Couper est en cours, jusqu'à « gulo-ghost reprendre »
 
 usage() { cat >&2 <<'A'; exit 64; }
-gulo-ghost reseau                        dit ce que le pare-feu et Tor font réellement
+gulo-ghost reseau                        dit ce que le pare-feu, le VPN et Tor font réellement
 gulo-ghost reseau tor                    Tor en direct : le fournisseur d'accès voit que vous utilisez Tor
 gulo-ghost reseau pont [fichier]         Tor par un pont obfs4 : il voit une connexion difficile à classer
+gulo-ghost reseau vpn [fichier]          VPN puis Tor (.ovpn ou .conf de WireGuard) : il voit le VPN, qui voit votre
+                                         adresse et votre usage de Tor ; identifiants lus sur l'entrée standard
 gulo-ghost reseau hors-ligne             coupe tout
 gulo-ghost telecharger [CLI|LXQt]        télécharge par Tor, vérifie et installe les images de Whonix, puis la trousse (LXQt)
 gulo-ghost importer <archive>            la même chose avec une archive déjà là, et sa signature .asc à côté
 gulo-ghost trousse                       installe ou met à jour par Tor les logiciels des postes, sans toucher aux postes gardés
-gulo-ghost ouvrir <identité> [persistant]
+gulo-ghost ouvrir <identité> [jetable|persistant|coffre|suspect]   phrase de passe sur l'entrée standard pour persistant et coffre
 gulo-ghost onionshare <identité> oui|non   partage de fichiers par OnionShare ; non par défaut, identité fermée
 gulo-ghost fermer <identité>
 gulo-ghost liste
+gulo-ghost couper                        urgence, réversible : pare-feu fermé, réseau coupé, écran verrouillé
+gulo-ghost reprendre                     rétablit le mode réseau d'avant Couper
+gulo-ghost eteindre [--tenu]             urgence : postes tués, clés perdues, arrêt forcé ; --tenu : touches tenues 2 s
+gulo-ghost cle-usb [<série>|aucune]      la clé USB branchée dont le retrait éteint (cette session) ; sans argument, la liste
+gulo-ghost armer | desarmer              arme Détruire : phrase du disque, mot « détruire », phrase de destruction
+gulo-ghost detruire                      armé : touches tenues 3 s, clés LUKS du disque effacées, arrêt forcé
+gulo-ghost detruire <identité>           efface les clés de cette identité seule
 A
 fin() { echo "gulo-ghost : $*" >&2; exit 1; }
+non() { echo "gulo-ghost : $*" >&2; return 1; } # dans ouvrir : l'échec passe par son piège ERR, qui referme tout
 nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus"; [[ $1 != trousse ]] || fin "trousse : nom réservé"; }
 
-lire_mode() { local m; m=$(cat "$reseau" 2> /dev/null) || true; [[ $m =~ ^(tor|pont)$ ]] && echo "$m" || echo hors-ligne; }
+lire_mode() { local m; m=$(cat "$reseau" 2> /dev/null) || true; [[ $m =~ ^(tor|pont|vpn)$ ]] && echo "$m" || echo hors-ligne; }
 
 lire_ponts() { # N'accepte que des lignes entièrement reconnues : elles finissent dans la configuration de Tor et du pare-feu.
   local l n=0 o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
@@ -55,19 +74,46 @@ torrc() { # configuration de Tor pour le mode $1, la même sur l'hôte et dans l
   printf 'UseBridges 1\nClientTransportPlugin obfs4 exec /usr/bin/obfs4proxy\n'; sed 's/^/Bridge /' "$ponts"
 }
 
+lire_serveurs() { # « adresse proto port » par ligne, écrit par l'import ; chaque champ finit dans le pare-feu
+  local a p n o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' k=0
+  while read -r a p n; do
+    [[ $a =~ ^$o\.$o\.$o\.$o$ && $p =~ ^(udp|tcp)$ && $n =~ ^[1-9][0-9]{0,4}$ ]] && ((n < 65536)) || fin "liste des serveurs VPN illisible"
+    echo "$a . $p . $n"; k=$((k + 1))
+  done < "$vpn/serveurs"
+  ((k)) || fin "aucun serveur VPN"
+}
+
 # Remplace d'un coup les règles de sortie. Hors ligne, la chaîne reste vide et la politique de sortie jette tout.
+# VPN : sur la carte, DHCP et le serveur choisi, rien d'autre ; Tor seulement par le tunnel. S'il disparaît, les paquets
+# de Tor prennent la route ordinaire et sont jetés ici : jamais de repli sur Tor sans VPN, même après un nouveau bail DHCP.
 regles() {
-  local qui='meta skuid { ghost-passerelle, debian-tor }'
+  local qui='meta skuid { ghost-passerelle, debian-tor }' s m=''
   echo 'flush chain inet filter mode'; [[ $1 != hors-ligne ]] || return 0
   echo 'add rule inet filter mode udp sport 68 udp dport 67 accept comment "DHCP"'
+  if [[ $1 == vpn ]]; then # OpenVPN peut ouvrir sa connexion en root puis changer de compte : le filtre porte sur le serveur
+    s=$(lire_serveurs | paste -sd,) || return; [[ $(cat "$vpn/type") != wireguard ]] || m="meta mark $marque "
+    # jamais par le tunnel lui-même : sans route vers la box (veille, câble), OpenVPN s'emboîtait dans son propre tunnel
+    echo "add rule inet filter mode oifname != \"$tunnel\" ${m}ip daddr . meta l4proto . th dport { $s } accept comment \"serveur VPN\""
+  fi
   echo 'add rule inet filter mode ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop'
-  if [[ $1 == tor ]]; then echo "add rule inet filter mode $qui meta l4proto tcp accept"
-  else echo "add rule inet filter mode $qui ip daddr . tcp dport { $(cut -d' ' -f2 "$ponts" | sort -u | sed 's/:/ . /' | paste -sd,) } accept"; fi
+  case $1 in
+    tor) echo "add rule inet filter mode $qui meta l4proto tcp accept" ;;
+    vpn) echo "add rule inet filter mode oifname \"$tunnel\" $qui meta l4proto tcp accept" ;;
+    *) echo "add rule inet filter mode $qui ip daddr . tcp dport { $(cut -d' ' -f2 "$ponts" | sort -u | sed 's/:/ . /' | paste -sd,) } accept" ;;
+  esac
 }
 
 appliquer() { # mode ; les règles passent toujours avant la connexion
-  regles "$1" | nft -f - && install -d -m 755 "${torhote%/*}" || return
+  local r; r=$(regles "$1") && nft -f - <<< "$r" && install -d -m 755 "${torhote%/*}" || return
   if [[ $1 == hors-ligne ]]; then echo 'DisableNetwork 1' > "$torhote"; else torrc "$1" | install -m 640 -g debian-tor /dev/stdin "$torhote"; fi
+}
+
+# libvirt nomme chaque VM, donc chaque identité, dans ses journaux, son état et les profils AppArmor des VM : ces dossiers
+# vivent en mémoire, avec les droits et les fichiers qu'ils avaient (prompt 31, § 3 : l'hôte ne retient rien).
+memoire=(/var/log/libvirt /var/lib/libvirt/qemu /etc/apparmor.d/libvirt)
+en_memoire() { # dossier
+  local t; mountpoint -q "$1" && return; t=$(mktemp -d); cp -a "$1/." "$t/"
+  mount -t tmpfs -o "mode=$(stat -c %a "$1"),uid=$(stat -c %u "$1"),gid=$(stat -c %g "$1"),nosuid,nodev,size=64m" ghost "$1"; cp -a "$t/." "$1/"; rm -rf "$t"
 }
 
 demarrage() { # appelé avant le réseau ; toute erreur laisse le pare-feu fermé et NetworkManager éteint
@@ -75,41 +121,238 @@ demarrage() { # appelé avant le réseau ; toute erreur laisse le pare-feu ferm�
   if [[ $m == pont ]] && ! (lire_ponts "$ponts") > /dev/null; then m=hors-ligne; fi
   appliquer "$m" || { nft flush chain inet filter mode; m=hors-ligne; }
   [[ $m == hors-ligne ]] || ok=true
-  mkdir -p /var/lib/NetworkManager
+  mkdir -p /var/lib/NetworkManager; install -d -m 700 "$reseaux"
   printf '[main]\nNetworkingEnabled=%s\nWirelessEnabled=true\nWWANEnabled=true\n' $ok > /var/lib/NetworkManager/NetworkManager.state
+  for i in "${memoire[@]}"; do en_memoire "$i" || echo "gulo-ghost : $i reste sur le disque ; aucune identité ne s'ouvrira" >&2; done
 }
 
-changer() { # mode [fichier de ponts]
+changer() { # mode [fichier de ponts ou de VPN]
   local m=$1 i t
   if [[ $m == pont ]]; then
     [[ -n ${2:-} || -s $ponts ]] || fin "donner un fichier de ponts : https://bridges.torproject.org, depuis un autre appareil ou un autre réseau"
     t=$(lire_ponts "${2:-$ponts}"); (umask 077; echo "$t" > "$ponts")
   fi
+  if [[ $m == vpn ]]; then
+    [[ -z ${2:-} ]] || vpn_importer "$2"
+    [[ -s $vpn/serveurs ]] || fin "aucun VPN : gulo-ghost reseau vpn <fichier .ovpn ou .conf de WireGuard>"
+    echo "Un VPN sert à contourner un blocage de Tor, ou à confier à un autre que votre fournisseur d'accès la vue de cet usage. Il n'ajoute pas d'anonymat : Whonix juge ce masquage « very weak » et recommande plutôt un pont."
+    echo "Un abonnement payé par carte ou lié à une adresse électronique identifie son titulaire auprès du fournisseur de VPN."
+  fi
   trap 'nft flush chain inet filter mode; echo hors-ligne > "$reseau"; nmcli networking off; echo "gulo-ghost : échec, réseau coupé" >&2' ERR
   systemctl start nftables NetworkManager # arrêter le pare-feu arrête aussi le réseau
   appliquer "$m"; echo "$m" > "$reseau"
+  # Le VPN ne se connecte de lui-même qu'en mode VPN ; ailleurs, le pare-feu le bloquerait de toute façon.
+  if nmcli -t -f NAME connection show | grep -qxF "$profil"; then
+    if [[ $m == vpn ]]; then nmcli connection modify "$profil" connection.autoconnect yes
+    else systemctl stop gulos-ghost-vpn.service 2> /dev/null || true; nmcli connection modify "$profil" connection.autoconnect no
+      nmcli connection down "$profil" > /dev/null 2>&1 || true; fi
+  fi
   if [[ $m == hors-ligne ]]; then nmcli networking off; systemctl reload-or-restart tor@default.service
   else nmcli networking on; systemctl reload-or-restart tor@default.service; fi
   trap - ERR
+  if [[ $m == vpn ]]; then relancer; for i in $(seq 60); do [[ -e /sys/class/net/$tunnel ]] && break; sleep 1; done
+    [[ -e /sys/class/net/$tunnel ]] || echo "Le VPN ne répond pas encore ; Ghost réessaie seul, et rien ne sort sans lui."; fi
   for i in "$vif"/*/; do # une passerelle ouverte garde ses réglages ; le pare-feu, lui, a déjà changé
     [[ $m == pont && -e $i/torrc ]] && ! cmp -s <(torrc pont) "$i/torrc" && echo "$(basename "$i") reste sans réseau : la fermer puis la rouvrir"
   done
   etat
 }
 
+# NetworkManager ne reconnecte pas seul un VPN OpenVPN : son « dispatcher » appelle « gulo-ghost relance » quand le réseau
+# revient ou que le VPN tombe. Une seule boucle à la fois. Le pare-feu, lui, ne dépend pas de cette relance.
+relancer() {
+  purger
+  [[ $(lire_mode) == vpn && $(nmcli -g connection.autoconnect connection show "$profil" 2> /dev/null) == yes ]] || return 0
+  systemd-run -q --unit=gulos-ghost-vpn --collect /usr/bin/gulo-ghost relance-boucle > /dev/null 2>&1 || true
+}
+# Une connexion TCP partie par un tunnel disparu garde son ancienne adresse : rien ne la coupe, et Tor, dans une passerelle,
+# l'attend un quart d'heure (tcp_retries2). Celles qui ne partent ni du tunnel ouvert ni vers le serveur VPN sont closes.
+purger() {
+  local a f s
+  [[ $(lire_mode) == vpn ]] && a=$(ip -4 -o addr show dev "$tunnel" 2> /dev/null | awk '{print $4; exit}') && [[ -n $a ]] || return 0
+  f="! src ${a%/*} and ! src 127.0.0.0/8"; while read -r s _; do f+=" and ! dst $s"; done < "$vpn/serveurs"
+  ss -K -4 -t -n state established "( $f )" > /dev/null 2>&1 || true
+}
+relance_boucle() {
+  while [[ $(lire_mode) == vpn && ! -e /sys/class/net/$tunnel && $(nmcli -g connection.autoconnect connection show "$profil" 2> /dev/null) == yes ]]; do
+    nm-online -q -t 30 && nmcli -w 120 connection up "$profil" > /dev/null 2>&1 && break; sleep 5
+  done
+}
+
 etat() { # mesuré, jamais supposé : règles chargées dans le noyau, et circuit établi selon Tor
   local n t; n=$(nft list chain inet filter mode 2> /dev/null) || fin "pare-feu absent"
   case $n in
+    *'serveur VPN'*) [[ -e /sys/class/net/$tunnel ]] && n="VPN puis Tor, tunnel ouvert" || n="VPN puis Tor, tunnel fermé : rien ne sort" ;;
     *'ip daddr . tcp dport'*) n="Tor par un pont" ;; *'l4proto tcp accept'*) n="Tor en direct" ;;
     *accept*) n="règles inconnues" ;; *) echo "Réseau : hors ligne, rien ne sort"; return ;;
   esac
   t=$(python3 - 2> /dev/null <<'P'
 import socket
 s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/run/tor/control"); f=s.makefile("rw",newline="\r\n")
-f.write("AUTHENTICATE %s\nGETINFO status/circuit-established\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); f.readline(); print(f.readline().strip()[-1])
+f.write("AUTHENTICATE %s\nGETINFO status/circuit-established orconn-status\nQUIT\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); r=f.read()
+# le drapeau de Tor reste levé un moment après la perte de ses connexions (tunnel changé, connexions closes) : il faut aussi
+# au moins une connexion à un relais
+print(int("circuit-established=1" in r and " CONNECTED" in r))
 P
   ) || true
-  [[ $t == 1 ]] && echo "Réseau : $n, connecté" || echo "Réseau : $n, pas encore connecté"
+  [[ $t == 1 ]] && { echo "Réseau : $n, connecté"; return; }; echo "Réseau : $n, pas encore connecté"
+  # NTP est bloqué : l'heure vient de l'horloge matérielle. Trop fausse, Tor ne se connecte pas ; il le dit, on le répète.
+  ! journalctl -u tor@default --since -10min -o cat 2> /dev/null | grep -iE 'our clock is|skewed time' > /dev/null ||
+    echo "Horloge : Tor la juge fausse (il est $(date '+%H:%M le %d/%m/%Y') ici). La corriger : Paramètres, Système, Date et heure."
+}
+
+# VPN de l'utilisateur. Le fichier est réécrit d'après une liste d'options connues, avant que NetworkManager ne le lise :
+# une commande (up, plugin, PostUp…), un proxy ou une option inconnue sont retirés et nommés. Ni openvpn --config ni
+# wg-quick ne le lisent jamais. Les noms de serveur sont résolus par Tor : l'hôte ne fait aucune requête DNS.
+nettoyer() { # fichier dossier-de-sortie dossier-final
+  python3 - "$@" <<'P'
+import sys, os, re, shlex, subprocess, base64
+src, out, final = sys.argv[1:4]
+o = r'(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)'; ip4 = re.compile(rf'^{o}(\.{o}){{3}}$')
+retirees, serveurs, lignes = [], [], []
+def retire(n):
+    if n not in retirees: retirees.append(n)
+def refuse(m): print("gulo-ghost : " + m, file=sys.stderr); sys.exit(2)
+def resoudre(h):
+    if ip4.match(h):
+        if h.startswith(("0.", "127.")) or int(h.split(".")[0]) >= 224: refuse(f"serveur {h} impossible")
+        return h
+    if not re.fullmatch(r'[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?', h): refuse(f"serveur « {h[:40]} » : adresse IPv4 ou nom attendu (Ghost n'a pas d'IPv6)")
+    try: r = subprocess.run(["tor-resolve", h], capture_output=True, text=True, timeout=90).stdout.strip()
+    except Exception: r = ""
+    if not ip4.match(r): refuse(f"le nom {h} n'a pas pu être résolu par Tor. Choisir d'abord gulo-ghost reseau tor ou pont, ou écrire l'adresse IP du serveur dans le fichier : une requête DNS en clair apprendrait le nom de ce serveur VPN à votre fournisseur d'accès.")
+    print(f"{h} résolu par Tor : {r}"); return r
+def port(p):
+    if not re.fullmatch(r'[1-9]\d{0,4}', p) or int(p) > 65535: refuse(f"port impossible : {p[:10]}")
+    return p
+def ecrire(nom, donnees, mode="w"):
+    with open(os.path.join(out, nom), mode, opener=lambda p, f: os.open(p, f, 0o600)) as f: f.write(donnees)
+    return os.path.join(final, nom)
+try: texte = open(src, encoding="utf-8").read()
+except Exception as e: refuse(f"fichier illisible : {e}")
+if len(texte) > 200000: refuse("fichier trop grand pour une configuration de VPN")
+
+if re.search(r'^\s*\[Interface\]', texte, re.M | re.I):  # WireGuard
+    typ, sec, cle = "wireguard", None, re.compile(r'[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=')
+    garde = lambda v, ok: [x for x in (y.strip() for y in v.split(",")) if x and (ok(x) or retire(f"{k} {x}"))]
+    v4 = lambda x: re.fullmatch(rf'{o}(\.{o}){{3}}/(3[0-2]|[12]?\d)', x)
+    for l in texte.splitlines():
+        s = l.strip()
+        if not s or s[0] in "#;": continue
+        if s.startswith("["):
+            sec = s.lower()
+            if sec not in ("[interface]", "[peer]"): refuse(f"section inconnue : {s[:30]}")
+            lignes.append(s); continue
+        k, eg, v = (x.strip() for x in s.partition("="))
+        kl = k.lower()
+        if not eg or sec is None: refuse(f"ligne non reconnue : {s[:40]}")
+        if (sec, kl) in (("[interface]", "privatekey"), ("[peer]", "publickey"), ("[peer]", "presharedkey")):
+            if not cle.fullmatch(v): refuse(f"clé {k} illisible")
+            lignes.append(f"{k} = {v}")
+        elif (sec, kl) in (("[interface]", "address"), ("[peer]", "allowedips")):
+            g = garde(v, v4)
+            if g: lignes.append(f"{k} = {', '.join(g)}")
+        elif (sec, kl) == ("[interface]", "mtu") and re.fullmatch(r'\d{3,4}', v): lignes.append(f"MTU = {v}")
+        elif (sec, kl) == ("[peer]", "persistentkeepalive") and re.fullmatch(r'\d{1,5}', v): lignes.append(f"PersistentKeepalive = {v}")
+        elif (sec, kl) == ("[peer]", "endpoint"):
+            h, _, p = v.rpartition(":")
+            if not h or h.startswith("["): refuse("Endpoint : hôte:port en IPv4 attendu")
+            a = resoudre(h); serveurs.append((a, "udp", port(p))); lignes.append(f"Endpoint = {a}:{p}")
+        else: retire(k)
+    if not any(l.lower().startswith("privatekey") for l in lignes): refuse("PrivateKey absente")
+    ext = "conf"
+else:  # OpenVPN
+    typ, ext = "openvpn", "ovpn"
+    base = os.path.dirname(os.path.abspath(src))
+    simples = {"client", "nobind", "persist-key", "persist-tun", "resolv-retry", "remote-random", "remote-cert-tls", "verify-x509-name",
+               "tls-client", "tls-version-min", "tls-version-max", "tls-cipher", "cipher", "data-ciphers", "data-ciphers-fallback", "ncp-ciphers",
+               "auth", "auth-nocache", "reneg-sec", "key-direction", "comp-lzo", "compress", "allow-compression", "mssfix", "tun-mtu",
+               "fragment", "ping", "ping-restart", "float", "pull", "verb", "mute", "mute-replay-warnings", "remote-cert-eku", "ns-cert-type"}
+    fichiers = {"ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "pkcs12"}
+    proto, prt, remotes, bloc = "udp", "1194", [], None
+    for l in texte.splitlines():
+        s = l.strip()
+        if bloc:
+            if s == f"</{bloc[0]}>":
+                if bloc[0] in fichiers:
+                    d = "\n".join(bloc[1]) + "\n"
+                    p = ecrire(bloc[0] + ".p12", base64.b64decode(d), "wb") if bloc[0] == "pkcs12" else ecrire(bloc[0] + ".pem", d)
+                    lignes.append(f"{bloc[0]} {p}")
+                else: retire(f"<{bloc[0]}>")
+                bloc = None
+            else: bloc[1].append(s)
+            continue
+        if not s or s[0] in "#;": continue
+        m = re.fullmatch(r'<([a-z0-9-]{1,30})>', s)
+        if m: bloc = (m[1], []); continue
+        try: t = shlex.split(s)
+        except ValueError: refuse(f"ligne illisible : {s[:40]}")
+        n = t[0].removeprefix("--")
+        if n == "remote" and 2 <= len(t) <= 4: remotes.append(t[1:])
+        elif n == "proto" and len(t) == 2: proto = t[1]
+        elif n in ("port", "rport") and len(t) == 2: prt = port(t[1])
+        elif n == "dev" and len(t) == 2:
+            if not t[1].startswith("tun"): refuse("seul un tunnel « dev tun » est accepté")
+            lignes.append("dev tun")
+        elif n == "dev-type" and t[1:] != ["tun"]: refuse("seul un tunnel « dev tun » est accepté")
+        elif n == "auth-user-pass":
+            lignes.append("auth-user-pass")
+            if len(t) > 1: retire("auth-user-pass <fichier>")
+        elif n in fichiers and len(t) in (2, 3):
+            f = os.path.join(base, os.path.basename(t[1]))
+            try: d = open(f, "rb").read(65536)
+            except OSError: refuse(f"{n} : fichier {os.path.basename(t[1])} absent à côté du .ovpn")
+            ext2 = ".p12" if n == "pkcs12" else ".pem"
+            lignes.append(" ".join([n, ecrire(n + ext2, d, "wb")] + t[2:]))
+        elif n in simples: lignes.append(s)
+        else: retire(n)
+    if bloc: refuse(f"bloc <{bloc[0]}> non fermé")
+    if not remotes: refuse("aucun serveur (remote)")
+    if len(remotes) > 32: refuse("32 serveurs au plus")
+    norme = {"udp": "udp", "udp4": "udp", "tcp": "tcp", "tcp4": "tcp", "tcp-client": "tcp"}
+    for r in remotes:
+        p = norme.get(r[2] if len(r) > 2 else proto) or refuse("protocole accepté : udp ou tcp, en IPv4")
+        a, n = resoudre(r[0]), port(r[1]) if len(r) > 1 else prt
+        serveurs.append((a, p, n)); lignes.append(f"remote {a} {n} {p}")
+ecrire(f"ghost-vpn.{ext}", "\n".join(lignes) + "\n")
+ecrire("serveurs", "".join(f"{a} {p} {n}\n" for a, p, n in dict.fromkeys(serveurs)))
+ecrire("type", typ + "\n")
+if retirees: print("Options retirées, sans effet dans Ghost : " + ", ".join(retirees))
+P
+}
+
+identifiants() { # profil : lus sur l'entrée standard, jamais sur une ligne de commande ni dans un journal
+  local u p f=$1
+  [[ ! -t 0 ]] || echo "Ce VPN demande un identifiant et un mot de passe : ceux « de service » que donne le fournisseur." >&2
+  IFS= read -r -p "Identifiant : " u || true; IFS= read -rs -p "Mot de passe : " p || true; [[ ! -t 0 ]] || echo >&2
+  [[ -n $u && -n $p ]] || fin "identifiant ou mot de passe vide"
+  [[ $u$p != *[[:cntrl:]]* ]] || fin "caractère de contrôle refusé"
+  kf() { local s=${1//\\/\\\\}; [[ $s != ' '* ]] || s="\\s${s:1}"; printf %s "$s"; } # valeur de fichier « keyfile »
+  U=$(kf "$u") P=$(kf "$p") awk '
+    /^\[/ { if (s == "vpn") print "username=" ENVIRON["U"] "\npassword-flags=0"; s = substr($0, 2, length($0) - 2); if (s == "vpn-secrets") { skip = 1; next } skip = 0 }
+    skip || (s == "vpn" && /^(username|password-flags)=/) { next }
+    { print }
+    END { if (s == "vpn") print "username=" ENVIRON["U"] "\npassword-flags=0"; print "[vpn-secrets]\npassword=" ENVIRON["P"] }' "$f" > "$f.neuf"
+  chmod 600 "$f.neuf"; mv "$f.neuf" "$f"; nmcli connection load "$f"
+}
+
+vpn_importer() { # fichier
+  local n f u; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale, comme dans importer
+  nettoyer "$1" "$t" "$vpn" || exit
+  n=$(cat "$t/type")
+  # l'ancien profil, et la connexion que NetworkManager génère pour l'interface du tunnel encore ouvert
+  for f in "$profil" "$tunnel"; do nmcli connection delete "$f" > /dev/null 2>&1 || true; done
+  rm -rf "$vpn"; mv "$t" "$vpn"; chmod 700 "$vpn"; trap - EXIT
+  u=$(nmcli connection import type "$n" file "$vpn/$tunnel.$([[ $n == wireguard ]] && echo conf || echo ovpn)" | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}') || fin "NetworkManager refuse ce fichier"
+  # Ni DNS ni routes ni IPv6 du serveur ; l'interface porte un nom fixe, que le pare-feu connaît. OpenVPN : tout passe dans
+  # le tunnel par deux routes /1 posées ici, plutôt que par celles qu'enverrait le serveur (« redirect-gateway def1 »).
+  if [[ $n == wireguard ]]; then nmcli connection modify "$u" wireguard.fwmark $marque wireguard.ip4-auto-default-route yes
+  else nmcli connection modify "$u" +vpn.data dev=$tunnel +vpn.data dev-type=tun ipv4.ignore-auto-routes yes ipv4.never-default yes ipv4.routes '0.0.0.0/1, 128.0.0.0/1'; fi
+  nmcli connection modify "$u" connection.id "$profil" ipv4.ignore-auto-dns yes ipv4.dns '' ipv6.method disabled connection.autoconnect no connection.autoconnect-retries 0
+  nmcli connection down "$u" > /dev/null 2>&1 || true # WireGuard s'active dès l'import : il repartira avec ces réglages
+  f=$(grep -lx "uuid=$u" "$reseaux"/*.nmconnection) || fin "profil du VPN introuvable"; chmod 600 "$f"
+  ! grep -qx auth-user-pass "$vpn/$tunnel.ovpn" 2> /dev/null || identifiants "$f"
+  echo "VPN importé, serveur : $(paste -sd, "$vpn/serveurs")"
 }
 
 importer() { # La signature porte le nom du fichier : une vieille version renommée est refusée.
@@ -179,7 +422,7 @@ trousse() {
 }
 
 menage() { # garde les deux derniers gabarits, et ceux dont dépend un poste ; au moindre doute, ne retire rien
-  local f servis; servis=$(for f in "$garde"/*/poste.qcow2 "$vif"/*/poste.qcow2; do [[ ! -e $f ]] || qemu-img info -U -f qcow2 "$f" || exit; done) || return 0
+  local f servis; servis=$(for f in "$garde"/*/poste.qcow2 "$vif"/disques/*/poste.qcow2; do [[ ! -e $f ]] || qemu-img info -U -f qcow2 "$f" || exit; done) || return 0
   gabarits | head -n -2 | while read -r f; do grep -qF "$f" <<< "$servis" || rm -f "$f"; done
 }
 
@@ -193,8 +436,9 @@ onionshare() { # Gateway|Workstation : lignes tmpfiles.d
 }
 
 # Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte et la RAM changent.
-definir() { # Gateway|Workstation nom disque compte cœur
-  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque=''
+definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement] [sans-reseau] [socket de l'écran]
+  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque='' src="<source file='$3'/>"
+  [[ -z ${6:-} ]] || src="<source file='$3'><encryption format='luks'><secret type='passphrase' uuid='$6'/></encryption></source>"
   local nul; nul=$(printf '[Unit]\nConditionPathExists=/nulle-part\n' | base64 -w0)
   uid=$(id -u "$4") gid=$(id -g "$4")
   regle=$(onionshare "$role")
@@ -214,38 +458,91 @@ definir() { # Gateway|Workstation nom disque compte cœur
   [[ -z $plus ]] || plus="<sysinfo type='smbios'><oemStrings>$plus</oemStrings></sysinfo>" os="<smbios mode='sysinfo'/>"
   sed -E "s|<name>.*</name>|<name>$2</name>|
     s|type=\"volume\" device=\"disk\"|type='file' device='disk'|
-    s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|<source file='$3'/>|
+    s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|$src|
+    ${7:+/<interface type=/,/<\/interface>/d}
     s|(['\"])5577\1|'$((20000 + 2 * n))'|; s|(['\"])6688\1|'$((20001 + 2 * n))'|
     s|cpuset='[01]'|cpuset='$5'|; s|unit='GB'>2<|unit='GB'>$go<|
     ${disque:+s|(<driver name=\"qemu\" type=\"qcow2\")/>|\1 $disque/>|; s|(<on_reboot>)restart|\1destroy|; s|<vcpu (.*) cpuset=.*>1<|<vcpu \1>2<|}
     s|</os>|$os</os>$plus|
+    ${8:+s|<listen type='none'/>|<listen type='socket' socket='$8'/>|}
     s|</domain>|<seclabel type='static' model='dac' relabel='yes'><label>+$uid:+$gid</label></seclabel></domain>|" "$xml"
 }
 
-ouvrir() {
-  local id=$1 d=$vif/$1 g=$garde/$1 n=0 poste c
+# Cinq espaces (prompt 31, § 3). Jetable : passerelle et poste en mémoire, rien n'en reste. Persistant : passerelle et
+# poste gardés, chiffrés (LUKS de QEMU) avec la phrase propre à l'identité. Coffre : un poste chiffré, sans réseau.
+# Suspect : un poste en mémoire, sans réseau. Le nom d'une identité n'est écrit nulle part sur le disque : son dossier
+# porte une empreinte du nom, et les journaux de libvirt sont en mémoire.
+dossier() { echo "$garde/$(printf 'gulos-ghost:%s' "$1" | sha256sum | cut -c1-32)"; }
+
+phrase() { # dossier : phrase de l'identité, lue sur l'entrée standard, posée dans $d/phrase (mémoire, root seul)
+  local p q; if [[ -t 0 ]]; then read -rsp "Phrase de passe de l'identité : " p; echo >&2
+    if [[ ! -e $1/poste.qcow2 ]]; then read -rsp "La même, encore : " q; echo >&2; [[ $p == "$q" ]] || non "les deux phrases diffèrent"; fi
+  else IFS= read -r p || true; fi
+  [[ ${#p} -ge 8 ]] || non "phrase de passe : 8 caractères au moins"
+  (umask 077; printf %s "$p" > "$d/phrase")
+}
+
+chiffre() { # base disque : crée une couche chiffrée, ou vérifie la phrase d'une couche existante
+  local o=(--object "secret,id=k,file=$d/phrase")
+  if [[ -e $2 ]]; then qemu-img check -q "${o[@]}" --image-opts "driver=qcow2,encrypt.key-secret=k,file.filename=$2" > /dev/null 2>&1 || non "phrase de passe refusée"
+  else qemu-img create -q -f qcow2 "${o[@]}" -o encrypt.format=luks,encrypt.key-secret=k -F qcow2 -b "$1" "$2"; fi
+}
+
+place() { # Mo demandés : refuse plutôt que de faire échanger l'hôte, qui n'a pas d'espace d'échange
+  local t pris=0 v; t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  for v in $(virsh -q list --name); do pris=$((pris + $(virsh dominfo "$v" | awk '/^Max memory/ {print int($3 / 1024)}'))); done
+  ((t - 1024 - pris >= $1)) || non "mémoire insuffisante : $1 Mo demandés, $((t - 1024 - pris)) Mo libres ; fermer d'abord une identité"
+}
+
+ouvrir() { # identité [persistant|coffre|suspect]
+  local id=$1 e=${2:-jetable} d=$vif/$1 g n=0 poste c u='' x='' m=0 k
+  g=$(dossier "$id")
   [[ -e $images/Whonix-Gateway.xml ]] || fin "images absentes : gulo-ghost telecharger"
   [[ ! -e $d ]] || fin "$id est déjà ouverte"
+  for x in "${memoire[@]}"; do mountpoint -q "$x" || fin "$x n'est pas en mémoire : l'hôte garderait le nom de l'identité"; done; x=''
+  [[ ! -e $g/espace || $(cat "$g/espace") == "$e" ]] || fin "$id existe déjà, d'un autre espace : $(cat "$g/espace")"
   mountpoint -q "$vif" || { mkdir -p "$vif"; mount -t tmpfs -o mode=0711,nosuid,nodev,noexec,size=60% ghost "$vif"; }
   while grep -qsx "$n" "$vif"/*/numero; do n=$((n + 1)); done; ((n < 100)) || fin "trop d'identités ouvertes"
   systemctl start libvirtd.service
-  mkdir -p "$g"; chmod 711 "$garde" "$g"; mkdir -m 711 "$d"; echo "$n" > "$d/numero"
+  mkdir -m 711 "$d"; echo "$n" > "$d/numero"
+  k=$vif/disques/$n; mkdir -p -m 711 "$vif/disques"; rm -rf "$k"; mkdir -m 711 "$k" # disques jetables : leur chemin, que libvirt
+  # écrit dans le profil AppArmor de la VM (/etc/apparmor.d/libvirt), ne porte pas le nom de l'identité
   trap 'fermer "$id"' ERR
+  if [[ $e == persistant || $e == coffre ]]; then
+    # sans copie sur écriture (btrfs) : « detruire <identité> » réécrit l'en-tête de chiffrement sur place
+    phrase "$g"; install -d -m 711 "$garde"; chattr +C "$garde" 2> /dev/null || true; mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$e" > "$g/espace"
+    u=$(cat /proc/sys/kernel/random/uuid)
+    printf "<secret ephemeral='yes' private='yes'><uuid>%s</uuid><usage type='volume'><volume>%s</volume></usage></secret>" "$u" "$d" > "$d/secret.xml"
+  fi
   neuf() { [[ -e $2 ]] || qemu-img create -q -f qcow2 -F qcow2 -b "$1" "$2"; }
-  neuf "$images/Gateway-$version.qcow2" "$g/passerelle.qcow2"
-  poste=$d/poste.qcow2; [[ ${2:-} != persistant ]] || poste=$g/poste.qcow2
-  if [[ $id == trousse ]]; then # AppArmor : libvirt ne suit la base d'une couche que si elle finit par .qcow2
-    poste=$images/gabarit.neuf.qcow2; rm -f "$poste"; neuf "$images/Workstation-$version.qcow2" "$poste"
-  else neuf "$(base)" "$poste"; fi
+  case $e in
+    persistant) chiffre "$images/Gateway-$version.qcow2" "$g/passerelle.qcow2"; poste=$g/poste.qcow2; chiffre "$(base)" "$poste" ;;
+    coffre) poste=$g/poste.qcow2; chiffre "$(base)" "$poste" ;;
+    *) poste=$k/poste.qcow2
+      if [[ $id == trousse ]]; then # AppArmor : libvirt ne suit la base d'une couche que si elle finit par .qcow2
+        poste=$images/gabarit.neuf.qcow2; rm -f "$poste"; neuf "$images/Workstation-$version.qcow2" "$poste"
+      else neuf "$(base)" "$poste"; fi
+      [[ $e == suspect ]] || neuf "$images/Gateway-$version.qcow2" "$k/passerelle.qcow2" ;;
+  esac
   c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
-  definir Gateway "passerelle-$id" "$g/passerelle.qcow2" ghost-passerelle $((2 * n % c)) > "$d/passerelle.xml"
-  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) > "$d/poste.xml"
+  if [[ $e == coffre || $e == suspect ]]; then x=sans-reseau
+  else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$k")/passerelle.qcow2" ghost-passerelle $((2 * n % c)) "$u" > "$d/passerelle.xml"; fi
+  # écran du poste : socket SPICE par numéro, remise à l'utilisateur qui a ouvert (remote-viewer, sans droit sur libvirt)
+  install -d -m 711 "$vif/ecrans"; rm -rf "$vif/ecrans/$n"; install -d -m 711 -o ghost-poste -g ghost-poste "$vif/ecrans/$n"
+  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) "$u" "$x" "$vif/ecrans/$n/poste.sock" > "$d/poste.xml"
   # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
-  grep -qE '5577|6688|pool=' "$d"/*.xml && { fermer "$id"; fin "définitions de Whonix inattendues"; }
+  ! grep -qE '5577|6688|pool=' "$d"/*.xml || non "définitions de Whonix inattendues"
+  ! grep -qE "copypaste='yes'|filetransfer enable='yes'" "$d"/*.xml || non "presse-papiers ou transfert de fichiers SPICE activé par Whonix : refusé"
+  for x in "$d"/{passerelle,poste}.xml; do [[ -e $x ]] || continue; c=$(sed -nE "s|.*<memory[^>]*unit='GB'>([0-9]+)<.*|\1|p" "$x")
+    [[ $c =~ ^[0-9]+$ ]] || non "mémoire des VM illisible"; m=$((m + c * 1024)); done; place $m
+  if [[ -n $u ]]; then virsh -q secret-define "$d/secret.xml" > /dev/null; virsh -q secret-set-value "$u" --file "$d/phrase" --plain > /dev/null; fi
+  [[ ! -e $d/passerelle.xml ]] || \
   virsh -q create "$d/passerelle.xml"
   virsh -q create "$d/poste.xml"
+  if [[ -n $u ]]; then virsh -q secret-undefine "$u" > /dev/null; rm -f "$d/phrase"; fi # QEMU a la clé ; libvirt l'oublie
+  x=${PKEXEC_UID:-${SUDO_UID:-}}; [[ ! $x =~ ^[1-9][0-9]*$ ]] || chown "$x" "$vif/ecrans/$n/poste.sock"
   trap - ERR
-  echo "$id ouverte, poste ${2:-jetable}"
+  echo "$id ouverte, poste $e"
 }
 
 fermer() {
@@ -253,25 +550,145 @@ fermer() {
   for v in poste passerelle; do virsh -q shutdown "$v-$id" 2> /dev/null || true; done
   for ((i = 0; i < 60; i++)); do virsh -q list --name | grep -qxE "(poste|passerelle)-$id" || break; sleep 1; done
   for v in poste passerelle; do virsh -q destroy "$v-$id" 2> /dev/null || true; done
+  [[ ! -e $vif/$id/secret.xml ]] || virsh -q secret-undefine "$(sed -n 's|.*<uuid>\(.*\)</uuid>.*|\1|p' "$vif/$id/secret.xml")" > /dev/null 2>&1 || true
+  [[ ! -e $vif/$id/numero ]] || rm -rf "${vif:?}/disques/$(cat "$vif/$id/numero")" "${vif:?}/ecrans/$(cat "$vif/$id/numero")"
   rm -rf "${vif:?}/$id"
 }
+
+# Urgence (prompt 31, § 4). Couper est réversible ; Éteindre perd les données jetables ; Détruire est définitif.
+branchee() { grep -qxF "$1" /sys/bus/usb/devices/*/serial 2> /dev/null; } # série : une clé USB ainsi numérotée est branchée
+
+couper() { # le pare-feu d'abord : la chaîne vide ne laisse rien sortir, connexions établies comprises
+  nft flush chain inet filter mode; touch "$coupe"; nmcli networking off 2> /dev/null || true
+  loginctl lock-sessions 2> /dev/null || true; echo "Coupé : rien ne sort. Pour reprendre : gulo-ghost reprendre"; }
+
+tenu() { # secondes touches… : CES touches, sur un même clavier, tenues tout ce temps, lues au noyau (evdev) ; 10 s pour
+  # commencer. Exiger les touches du raccourci : une touche restée enfoncée ailleurs ne suffit jamais.
+  python3 - "$@" <<'P'
+import fcntl, glob, os, sys, time
+n = float(sys.argv[1]); K = {"ctrl": {29, 97}, "alt": {56, 100}, "maj": {42, 54}, "fin": {107}}
+voulu = [K[k] for k in sys.argv[2:]]
+L = 96; q = (2 << 30) | (L << 16) | (ord("E") << 8) | 0x18  # EVIOCGKEY(96) : touches enfoncées (KEY_MAX 0x2ff + 1 bits)
+fd = []
+for p in glob.glob("/dev/input/event*"):
+    try: fd.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
+    except OSError: pass
+def bon(f):  # ce clavier tient-il toutes les touches voulues ?
+    b = bytearray(L)
+    try: fcntl.ioctl(f, q, b)
+    except OSError: return False
+    t = {i for i in range(L * 8) if b[i // 8] >> (i % 8) & 1}
+    return all(t & g for g in voulu)
+h = time.monotonic() + 10
+while not (c := [f for f in fd if bon(f)]):
+    if time.monotonic() > h: sys.exit(2)
+    time.sleep(.05)
+h = time.monotonic() + n
+while time.monotonic() < h:
+    time.sleep(.05)
+    if not any(bon(f) for f in c): sys.exit(1)
+P
+}
+
+arret() { # postes tués, puis arrêt immédiat, sans rien écrire : les clés ne vivaient qu'en mémoire
+  pkill -9 -f '^/usr/bin/qemu-system-x86_64 ' || true; echo o > /proc/sysrq-trigger; sleep 10; }
+
+eteindre() {
+  if [[ ${1:-} == --tenu ]]; then echo "Éteindre : garder les touches enfoncées 2 s"; tenu 2 ctrl alt fin || fin "touches relâchées trop tôt : rien n'est fait"; fi
+  arret; }
+
+volumes() { # disques LUKS ouverts (le système en dépend), désignés par le noyau, jamais par un chemin composé
+  local d; lsblk -nrpo NAME,FSTYPE | awk '$2 == "crypto_LUKS" {print $1}' | while read -r d; do
+    [[ -b $d ]] && lsblk -nrpo TYPE "$d" | grep -qx crypt && echo "$d"; done | grep . ; }
+
+emplacements() { # disque : nombre d'emplacements de clé LUKS encore présents
+  cryptsetup luksDump "$1" 2> /dev/null | awk '/^Keyslots:/ {k = 1; next} /^[A-Za-z]/ {k = 0} k && /^ +[0-9]+: / {n++} /^Key Slot [0-7]: ENABLED/ {n++} END {print n + 0}'; }
+
+limites() { cat /usr/share/gulos/ghost/limites.txt; } # lu aussi par la fenêtre « Ghost »
+
+lire() { # invite : une ligne, masquée au clavier
+  local r; if [[ -t 0 ]]; then read -rsp "$1 " r; echo >&2; else IFS= read -r r || true; fi; printf %s "$r"; }
+
+armer() {
+  local v d p m q r; limites; v=$(volumes) || fin "aucun disque chiffré : rien à détruire"
+  p=$(lire "Phrase de passe du disque :")
+  for d in $v; do printf %s "$p" | cryptsetup open --test-passphrase --key-file=- "$d" 2> /dev/null || fin "phrase du disque refusée"; done
+  m=$(lire "Pour armer, tapez le mot « détruire » :"); [[ $m == détruire ]] || fin "mot différent : rien n'est armé"
+  q=$(lire "Phrase de destruction (12 caractères au moins, différente de toute autre) :"); r=$q; [[ ! -t 0 ]] || r=$(lire "La même, encore :")
+  [[ $q == "$r" ]] || fin "les deux phrases diffèrent"; [[ $q != "$p" ]] || fin "la phrase de destruction doit différer de celle du disque"
+  [[ ${#q} -ge 12 ]] || fin "phrase de destruction : 12 caractères au moins"
+  install -d -m 700 "${nuke%/*}"; (umask 077; printf %s "$q" | /usr/lib/cryptsetup-nuke-password/crypt --generate > "$nuke")
+  update-initramfs -u -k all > /dev/null; (umask 077; date +%s > "$armee")
+  echo "Détruire est armé : raccourci dédié puis touches tenues 3 s, ou phrase de destruction au démarrage."; }
+
+desarmer() { rm -f "$nuke" "$armee"; update-initramfs -u -k all > /dev/null; echo "Détruire est désarmé."; }
+
+detruire() { # tout le disque : clés effacées, contrôle, arrêt forcé ; jamais par le réseau, une clé USB ou une minuterie
+  local v d; [[ -e $armee ]] || fin "Détruire n'est pas armé : rien n'est fait (gulo-ghost armer)"
+  v=$(volumes) || fin "aucun disque chiffré : rien à détruire"
+  echo "Détruire : garder les touches enfoncées 3 s ; les relâcher annule"; tenu 3 ctrl alt maj fin || fin "touches relâchées trop tôt : rien n'est détruit"
+  pkill -9 -f '^/usr/bin/qemu-system-x86_64 ' || true
+  for d in $v; do echo "gulo-ghost : effacement des clés de $d"; cryptsetup --batch-mode erase "$d" || true
+    echo "gulo-ghost : $d, emplacements de clé restants : $(emplacements "$d")"; done
+  arret; }
+
+detruire_identite() { # identité : l'en-tête LUKS de ses disques réécrit sur place, puis son dossier retiré
+  local id=$1 g f; g=$(dossier "$id")
+  [[ ! -e $vif/$id ]] || fermer "$id"
+  [[ -d $g && -n $id ]] || fin "$id : aucune identité gardée à ce nom"
+  for f in "$g"/passerelle.qcow2 "$g"/poste.qcow2; do [[ -f $f ]] || continue
+    python3 - "$f" <<'P' || fin "$f : en-tête de chiffrement introuvable, rien n'est retiré"
+import os, struct, sys
+# qcow2 : l'extension d'en-tête 0x0537be77 donne la place de l'en-tête LUKS (décalage, longueur) dans le fichier
+with open(sys.argv[1], "r+b") as f:
+    h = f.read(104); v = struct.unpack(">I", h[4:8])[0]; o = struct.unpack(">I", h[100:104])[0] if v >= 3 else 72
+    f.seek(o)
+    while True:
+        t, n = struct.unpack(">II", f.read(8))
+        if t == 0: sys.exit(1)
+        d = f.read((n + 7) & ~7)
+        if t == 0x0537be77: a, l = struct.unpack(">QQ", d[:16]); break
+    f.seek(a); f.write(os.urandom(l)); f.flush(); os.fsync(f.fileno())
+P
+  done
+  rm -rf "${g:?}"; echo "$id détruite : ses clés sont effacées, son dossier retiré"; }
 
 [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
 case ${1:-} in
   reseau) case ${2:-} in
       '') etat ;; tor|hors-ligne) changer "$2" ;;
-      pont) [[ -z ${3:-} || -f $3 ]] || usage; changer pont "${3:-}" ;;
+      pont|vpn) [[ -z ${3:-} || -f $3 ]] || usage; changer "$2" "${3:-}" ;;
       *) usage ;;
     esac ;;
   demarrage) demarrage ;;
+  relance) relancer ;;
+  relance-boucle) relance_boucle ;;
   telecharger) [[ ${2:-LXQt} =~ ^(CLI|LXQt)$ ]] || usage; telecharger "${2:-LXQt}"; [[ ${2:-LXQt} == CLI ]] || exec "$0" trousse ;;
   importer) [[ -f ${2:-} ]] || usage; importer "$(readlink -f "$2")" ;;
   trousse) trousse ;;
-  ouvrir) nom "${2:-}"; [[ ${3:-persistant} == persistant ]] || usage; ouvrir "$2" "${3:-}" ;;
+  ouvrir) nom "${2:-}"; [[ ${3:-jetable} =~ ^(jetable|persistant|coffre|suspect)$ ]] || usage; ouvrir "$2" "${3:-}" ;;
   onionshare) nom "${2:-}"; [[ ${3:-} =~ ^(oui|non)$ ]] || usage; [[ ! -e $vif/$2 ]] || fin "fermer d'abord $2"
-    if [[ $3 == oui || -e $garde/$2/onionshare ]]; then mkdir -p "$garde/$2"; chmod 711 "$garde" "$garde/$2"; echo "$3" > "$garde/$2/onionshare"; fi
+    g=$(dossier "$2"); if [[ $3 == oui || -e $g/onionshare ]]; then mkdir -p "$g"; chmod 711 "$garde" "$g"; echo "$3" > "$g/onionshare"; fi
     echo "$2 : OnionShare $3" ;;
   fermer) nom "${2:-}"; [[ -e $vif/$2 ]] || fin "$2 n'est pas ouverte"; fermer "$2" ;;
-  liste) for d in "$garde"/*/; do [[ -d $d ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] || continue; [[ -e $vif/$i ]] && echo "$i ouverte" || echo "$i fermée"; done ;;
+  couper) couper ;;
+  reprendre) rm -f "$coupe"; changer "$(lire_mode)" ;;
+  eteindre) [[ -z ${2:-} || $2 == --tenu ]] || usage; eteindre "${2:-}" ;;
+  cle-usb) case ${2:-} in
+      '') for d in /sys/bus/usb/devices/*/serial; do echo "$(cat "$d") $(cat "${d%/serial}/product" 2> /dev/null)"; done
+        [[ ! -s $cleusb ]] || echo "choisie : $(cat "$cleusb")" ;;
+      aucune) rm -f "$cleusb"; echo "aucune clé USB n'éteint" ;;
+      *) [[ $2 =~ ^[A-Za-z0-9._-]{1,64}$ ]] || usage; branchee "$2" || fin "$2 : aucune clé USB branchée avec ce numéro de série"
+        (umask 077; echo "$2" > "$cleusb"); echo "retirer la clé $2 éteindra Ghost (jusqu'au prochain démarrage)" ;;
+    esac ;;
+  cle-retiree) # appelé par udev au retrait d'un périphérique USB ; au retrait, udev ne donne plus son numéro de série :
+    # on regarde si la clé choisie est encore là
+    [[ -s $cleusb ]] && ! branchee "$(cat "$cleusb")" && { logger -t gulo-ghost "clé USB choisie retirée : arrêt"; arret; } || true ;;
+  armer) armer ;;
+  desarmer) desarmer ;;
+  detruire) if [[ -z ${2:-} ]]; then detruire; else nom "$2"; detruire_identite "$2"; fi ;;
+  liste) for d in "$vif"/*/; do [[ -e $d/numero ]] || continue; i=$(basename "$d"); [[ $i != trousse ]] && echo "$i ouverte (écran $(cat "$d/numero"))"; done
+    echo "Détruire : $([[ -e $armee ]] && echo armé || echo désarmé)"
+    echo "gardées, noms non écrits sur le disque : $(ls "$garde"/*/espace 2> /dev/null | wc -l)" ;;
   *) usage ;;
 esac

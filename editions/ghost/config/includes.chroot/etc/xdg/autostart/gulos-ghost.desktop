@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ghost
+Comment=Network state, identities, emergency
+Comment[fr]=État du réseau, identités, urgence
+Keywords=tor;vpn;whonix;identity;emergency;
+Keywords[fr]=tor;vpn;whonix;identité;urgence;
+Exec=/usr/lib/gulos/ghost-fenetre
+Icon=/usr/share/gulos/icone.png
+Categories=System;Network;

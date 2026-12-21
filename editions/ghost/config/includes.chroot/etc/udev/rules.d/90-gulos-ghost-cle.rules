@@ -1,0 +1,4 @@
+# Retrait d'un périphérique USB : gulo-ghost éteint si la clé choisie (gulo-ghost cle-usb <série>) n'est plus branchée.
+# Au retrait, udev ne donne plus le numéro de série (constaté) : gulo-ghost regarde ce qui reste. systemd-run : hors du
+# bac à sable et du délai de udev.
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/gulo-ghost cle-retiree"

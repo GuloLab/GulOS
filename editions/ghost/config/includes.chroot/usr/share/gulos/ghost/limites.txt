@@ -1,0 +1,7 @@
+Avant d'armer Détruire :
+- un SSD peut garder une ancienne copie de la zone des clés ; « cryptsetup erase » ne le contrôle pas ;
+- toute sauvegarde de l'en-tête LUKS, ou copie du disque faite avant, avec la phrase de passe, annule la destruction ;
+- l'empreinte de la phrase de destruction est dans /boot, en clair : un examen montre que la fonction est armée et
+  peut tenter de deviner la phrase. Elle doit être forte et différente de toutes les autres ;
+- détruire des données visées par une enquête, ou devant quelqu'un qui contraint, peut aggraver la situation et
+  constituer une infraction selon le pays. Ceci n'est pas un conseil juridique.

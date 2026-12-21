@@ -1,0 +1,9 @@
+#!/bin/sh
+# Gestes d'urgence de Ghost, lancés par les raccourcis du bureau (pkexec, action org.gulos.ghost.urgence). Rien d'autre :
+# Éteindre et Détruire exigent des touches tenues (2 et 3 s), lues au noyau ; Détruire doit en plus avoir été armé.
+case "$1" in
+  couper) exec /usr/bin/gulo-ghost couper ;;
+  eteindre) exec /usr/bin/gulo-ghost eteindre --tenu ;;
+  detruire) exec /usr/bin/gulo-ghost detruire ;;
+  *) exit 64 ;;
+esac

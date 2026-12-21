@@ -54,7 +54,7 @@ run() {
   if [[ $(stat -c %s "$dir/ecran.png" 2>/dev/null || echo 0) -gt 60000 ]]; then echo "  OK    image à l'écran"; else echo "  ECHEC écran noir ou uni"; fail=1; fi
   want '^os=GulOS' "identité GulOS"
   want '^failed=$' "aucun service en échec"
-  want '^nft=2' "pare-feu actif"
+  want '^nft=[2-9]' "pare-feu actif"  # 2 : entrée et transit fermés ; Ghost ferme aussi la sortie (3)
   if [[ $mode == bios ]]; then want '^firmware=bios' "BIOS"; else want '^firmware=uefi' "UEFI"; fi
   [[ $mode != uefi-sb ]] || want '^secureboot=SecureBoot enabled' "Secure Boot actif"
   grep -E '^(os|kernel|CONFIG_|ram_mo|failed|listen)' "$dir/rapport" | sed 's/^/  /'
