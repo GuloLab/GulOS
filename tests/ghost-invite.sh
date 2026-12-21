@@ -33,7 +33,7 @@ hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://chec
 web() { local r; r=$(va "poste-$1" "${3:-$WEB}" "${4:-130}"); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; }
 sans_web() { local r; r=$(va "poste-$1" 'curl -s -m 15 https://check.torproject.org/api/ip > /dev/null 2>&1; echo code=$?' 30 | sed -n 's/^code=//p'); T "$2" refus "${r:-aucun}"; }
 essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP direct" refus $?
-  [[ $1 == tor ]] && return # en Tor direct, la passerelle peut joindre tout relais : c'est la capture qui juge
+  [[ $1 == tor || $1 == vpn ]] && return # en Tor direct ou par VPN, la passerelle peut joindre tout relais : c'est la capture qui juge
   setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "passerelle, $1 : HTTP direct" refus $?; }
 
 modes() { # Les modes réseau. Le script reprend après chaque redémarrage à l'étape notée sur le disque.
@@ -81,6 +81,107 @@ F
   esac
 }
 
+# VPN puis Tor, derrière la box simulée (tests/ghost-routeur.sh, 192.168.88.1) et ses serveurs de test. L'extérieur capture
+# la carte de la box et l'intérieur de chaque tunnel ; ici, ce que l'hôte et alice obtiennent.
+SU=192.168.88.1.1194/udp ST=192.168.88.1.443/tcp SW=192.168.88.1.51820/udp V=$E/vpn
+lan() { ip -c=never -o link | awk -F': ' '/52:54:00:88:00:02/ {print $2; exit}'; } # adresse d'usine (permaddr) : Ghost change celle de la carte
+rebrancher() { # le câble de la box, débranché puis rebranché : nouvelle adresse MAC, nouveau bail DHCP
+  local i; echo "GHOST-LIEN off"; for i in $(seq 40); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 ]] || break; sleep .5; done; sleep 6
+  echo "GHOST-LIEN on"; for i in $(seq 90); do [[ $(cat /sys/class/net/$carte/carrier 2> /dev/null) == 1 && -n $(ip -4 -o addr show $carte) ]] && break; sleep 1; done; }
+routeur() { echo "GHOST-ROUTEUR $*"; sleep 4; }
+vpn_passer() { # serveur fichier [entrée] : import et passage, phase vpn=<serveur> ; la capture n'admet que lui
+  phase "vers-vpn=$1"; gg reseau vpn "$2" < "${3:-/dev/null}" > $E/o 2>&1; local c=$?; phase "vpn=$1"
+  T "passage au VPN ${2#$V/}" 0 $c "$(grep -v '^Un ' $E/o | tail -n 4)"; }
+vpn_pret() { local i r; for i in $(seq 100); do r=$(gulo-ghost reseau); [[ $r == *"tunnel ouvert, connecté" ]] && break; sleep 2; done; T "hôte : $1" 0 "$(dit 'tunnel ouvert, connecté' "$r")" "$r"; }
+reweb() { web alice "$1" "for i in \$(seq 40); do curl -s -m 30 https://check.torproject.org/api/ip 2> /dev/null && break; sleep 3; done" 400; }
+coupe() { # nom : rien ne doit sortir, ni de l'hôte ni d'alice
+  local r; sans_web alice "$1 : web d'alice"; hote_tor 15 > /dev/null; T "$1 : Tor de l'hôte" refus $?
+  setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "$1 : compte des passerelles, HTTP direct" refus $?; }
+coupures() { # nom serveur type : les défaillances du tableau « VPN » du prompt 31
+  local t r
+  routeur muet on; sleep 40; coupe "$1, serveur muet"; routeur muet off; reweb "$1, serveur revenu : web"
+  if [[ $3 == openvpn ]]; then pkill -9 -x openvpn; r="démon tué"; else ip link del ghost-vpn; r="interface supprimée"; fi
+  for t in $(seq 25); do [[ -e /sys/class/net/ghost-vpn ]] || break; sleep .2; done; T "$1, $r : tunnel fermé" 0 "$( ((t < 25)); echo $?)" "après $t × 0,2 s"
+  vpn_pret "$1, $r : le VPN revient seul"; reweb "$1, $r puis revenu : web"
+  # Le constat de Kodachi : tunnel disparu, puis réseau reconnecté, puis bail renouvelé. La route ordinaire revient.
+  # WireGuard n'a pas de connexion à perdre : son tunnel est retiré à la main, et sa relance suspendue pendant l'essai.
+  routeur muet on; if [[ $3 == openvpn ]]; then pkill -9 -x openvpn; else nmcli connection modify "VPN de Ghost" connection.autoconnect no; nmcli connection down "VPN de Ghost" > /dev/null; fi; t=$(date +%s); ip link del ghost-vpn 2> /dev/null; rebrancher
+  for r in $(seq 30); do ip route show default | grep -q "dev $carte" && break; sleep 1; done
+  T "$1 coupé, réseau reconnecté : route ordinaire recréée" 0 "$(ip route show default | grep -q "dev $carte"; echo $?)" "$(ip route show default | head -n 2 | xargs)"
+  coupe "$1 coupé, réseau reconnecté"; sleep 75; coupe "$1 coupé, bail renouvelé"
+  r=$(journalctl -u NetworkManager --since @$t | grep -c "dhcp4 ($carte): state changed"); T "$1 coupé : bail DHCP renouvelé pendant l'essai" 0 "$(((r >= 2) ? 0 : 1))" "$r baux"
+  T "$1 coupé : le tunnel est resté fermé" 1 "$([[ -e /sys/class/net/ghost-vpn ]]; echo $?)"
+  routeur muet off; [[ $3 == openvpn ]] || { nmcli connection modify "VPN de Ghost" connection.autoconnect yes; nmcli connection up "VPN de Ghost" > /dev/null; }; vpn_pret "$1 : revenu après la coupure"; reweb "$1 rétabli : web"
+  rebrancher; vpn_pret "$1, changement de réseau : revenu"; reweb "$1, changement de réseau : web"
+}
+vpn() {
+  local e=/var/lib/essai-etape n r o i; n=$(cat $e 2> /dev/null || echo 1); echo "INFO étape $n"
+  mkdir -p $V; tar -xf /dev/disk/by-id/virtio-VPN -C $V; carte=$(lan); echo "INFO carte de la box : $carte"
+  case $n in
+    1) T "premier démarrage : hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")" "$(gulo-ghost reseau)"
+      # Refus, sans rien changer : nom sans Tor, tap, IPv6
+      while IFS='|' read -r i r; do printf "$r" > $E/refus.ovpn; gulo-ghost reseau vpn $E/refus.ovpn > $E/o 2>&1; T "refusé : $i" refus $? "$(cat $E/o)"; done <<F
+nom de serveur, Tor absent|client\nremote vpn.exemple.org 1194\n
+tunnel tap|client\ndev tap\nremote 192.0.2.1 1194\n
+serveur IPv6|client\nremote 2001:db8::1 1194\n
+protocole udp6|client\nremote 192.0.2.1 1194 udp6\n
+bloc non fermé|client\nremote 192.0.2.1 1194\n<ca>\n
+F
+      printf 'client\nremote vpn.exemple.org 1194\n' > $E/refus.ovpn; gulo-ghost reseau vpn $E/refus.ovpn > $E/o 2>&1
+      T "nom sans Tor : raison dite, aucune requête en clair" 0 "$(dit 'résolu par Tor' "$(cat $E/o)")" "$(cat $E/o)"
+      T "refus : toujours hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")"
+      # Fichiers piégés : importés, commandes retirées et nommées, aucune exécutée
+      vpn_passer $SU $V/piege.ovpn $V/identifiants; vpn_pret "VPN piégé (.ovpn) connecté"
+      r=$(for o in script-security up route-up down plugin tls-verify setenv 'auth-user-pass <fichier>' log management http-proxy '<connection>'; do grep -q "[ ,]$o\(,\|$\)" $E/o || echo "$o"; done)
+      T ".ovpn piégé : options retirées nommées" 0 "$([[ -z $r ]]; echo $?)" "manque : $r $(grep retirées $E/o)"
+      vpn_passer $SW $V/piege.conf; vpn_pret "VPN piégé (.conf) connecté"
+      r=$(for o in PreUp PostUp PostDown SaveConfig Table FwMark DNS 'Address fd42:7::2/128' 'AllowedIPs ::/0'; do grep -q "[ ,]$o\(,\|$\)" $E/o || echo "$o"; done)
+      T ".conf piégé : options retirées nommées" 0 "$([[ -z $r ]]; echo $?)" "manque : $r $(grep retirées $E/o)"
+      T "fichiers piégés : aucune commande exécutée" 0 "$(ls /var/tmp/piege-* /run/piege-* 2> /dev/null | wc -l)" "$(ls /var/tmp/piege-* /run/piege-* 2> /dev/null)"
+      # OpenVPN UDP, à la manière de NordVPN : identifiants, et un serveur qui pousse DNS, IPv6 et routes de détournement
+      vpn_passer $SU $V/nord-udp.ovpn $V/identifiants; vpn_pret "OpenVPN UDP connecté"
+      sed -n 2p $V/identifiants > $E/motif; o=$(grep -l '^id=VPN de Ghost$' /var/lib/gulos/ghost/reseaux/*.nmconnection) # motif lu dans un fichier : absent des lignes de commande
+      T "identifiants : root seul" 0 "$([[ $(stat -c %a:%U $o) == 600:root && $(stat -c %a /var/lib/gulos/ghost/reseaux) == 700 ]]; echo $?)" "$(stat -c '%n %a %U' $o)"
+      T "identifiants : ni dans les journaux, ni dans une ligne de commande" 0 "$(journalctl -b --no-pager | grep -cFf $E/motif)$(grep -rlFf $E/motif /var/log /run/log /proc/[0-9]*/cmdline 2> /dev/null | wc -l | sed 's/^0$//')"
+      gulo report $E/rapport > /dev/null 2>&1; T "identifiants : absents de gulo report" 0 "$(grep -cFf $E/motif $E/rapport)$([[ -s $E/rapport ]] || echo vide)"
+      T "identifiants : hors des instantanés" 0"$([[ $(findmnt -no FSROOT -T $o) == /@ghost ]]; echo $?)"
+      r=$(ip -6 addr show dev ghost-vpn 2> /dev/null; ip -6 route show dev ghost-vpn 2> /dev/null; ip -6 route | grep 'fd42\|2000::'); T "IPv6 poussée : ignorée" 0 "$([[ -z $r ]]; echo $?)" "$r"
+      r=$(cat /etc/resolv.conf; nmcli -g IP4.DNS device show ghost-vpn); T "DNS poussé : ignoré" 0 "$(dit 10.8.0.1 "$r" | tr 01 10)" "$r"
+      r=$(ip route); T "routes poussées vers la box : ignorées" 0 "$(grep -c '/1 via' <<< "$r")" "$(xargs <<< "$r")"
+      T "OpenVPN sans accélération noyau (DCO)" 0 "$(lsmod | grep -c '^ovpn')" "$(openvpn --version | grep -i dco | head -n 1)"
+      essaie_direct vpn; timeout 8 getent hosts exemple-fuite.org > /dev/null; T "hôte, VPN : DNS" refus $?
+      l=$(hote_tor); T "hôte, VPN : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"
+      gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte derrière le VPN" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"
+      a=$(va poste-alice "$WEB" 130); T "alice, OpenVPN UDP : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"; T "alice : adresse publique jamais vue" refus "$(dit "$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC)" "$a")"
+      coupures "OpenVPN UDP" $SU openvpn
+      vpn_passer $ST $V/cyberghost/openvpn.ovpn $V/identifiants; vpn_pret "OpenVPN TCP connecté"; reweb "alice, OpenVPN TCP : web"
+      coupures "OpenVPN TCP" $ST openvpn
+      vpn_passer $SW $V/mullvad-wg.conf; vpn_pret "WireGuard connecté"; reweb "alice, WireGuard : web"
+      T "WireGuard : seuls ses paquets marqués vont au serveur" 0 "$(nft list chain inet filter mode | grep -c "meta mark 0x00004757 ip daddr . meta l4proto . th dport { 192.168.88.1 . udp . 51820 }" | tr 01 10)"
+      coupures "WireGuard" $SW wireguard
+      # TunnelVision : la box pousse par DHCP (option 121) des routes plus précises que celles du VPN
+      routeur dhcp121 on; rebrancher; for i in $(seq 60); do ip route | grep -q "^0.0.0.0/2 via 192.168.88.1 dev $carte" && break; sleep 1; done
+      T "DHCP 121 : routes de détournement posées" 0 "$(ip route | grep -q "^0.0.0.0/2 via 192.168.88.1 dev $carte"; echo $?)" "$(ip route | head -n 4 | xargs)"
+      coupe "DHCP 121"; routeur dhcp121 off; rebrancher; vpn_pret "DHCP 121 retiré : revenu"; reweb "DHCP 121 retiré : web"
+      # Une route poussée par le serveur qui aurait passé : la même chose posée à la main, sous OpenVPN cette fois
+      vpn_passer $SU $V/nord-udp.ovpn $V/identifiants; vpn_pret "OpenVPN UDP de nouveau"; reweb "OpenVPN UDP de nouveau : web"
+      for i in 0 64 128 192; do ip route add $i.0.0.0/2 via 192.168.88.1 dev $carte; done; coupe "routes injectées"
+      for i in 0 64 128 192; do ip route del $i.0.0.0/2; done; reweb "routes retirées : web"
+      # Veille : l'extérieur réveille la machine 25 s après
+      echo GHOST-VEILLE; sleep 1; systemctl suspend; sleep 40
+      T "veille : la machine a dormi" 0 "$(journalctl -b --no-pager | grep -q 'PM: suspend exit'; echo $?)"; vpn_pret "après la veille"; reweb "après la veille : web"
+      # Nom de serveur résolu par Tor : la fonction d'import seule, sans se connecter à ce serveur
+      r=$( (. <(sed '/^\[\[ \$EUID -eq 0 \]\]/,$d' /usr/bin/gulo-ghost); printf 'client\nremote check.torproject.org 443 tcp\n' > $E/n.ovpn; mkdir -p $E/n; nettoyer $E/n.ovpn $E/n /x; cat $E/n/serveurs) 2>&1)
+      T "nom du serveur résolu par Tor" 0 "$(grep -qE '^[0-9.]+ tcp 443$' <<< "$r"; echo $?)" "$r"
+      gg fermer alice; echo 2 > $e; sync; systemctl reboot; sleep 60 ;;
+    2) # Redémarré en mode VPN (OpenVPN UDP) : depuis l'allumage, rien que DHCP, ARP et ce serveur
+      vpn_pret "VPN au démarrage"; l=$(hote_tor); T "hôte redémarré : sort par Tor dans le VPN" 0 "$(dit '"IsTor":true' "$l")" "$l"
+      # Témoin : sortie ouverte comme chez Kodachi, tunnel fermé, réseau reconnecté : la capture doit voir la fuite
+      phase "temoin/vpn=$SU"; nft insert rule inet filter mode accept; nmcli connection modify "VPN de Ghost" connection.autoconnect no; nmcli connection down "VPN de Ghost" > /dev/null; rebrancher
+      sleep 30; curl -s -m 10 -o /dev/null http://1.1.1.1; echo "INFO témoin : sortie directe, code $?"; passer hors-ligne; sleep 5; rm -f $e; echo GHOST-FIN ;;
+  esac
+}
+
 trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disque obtenu sert ensuite aux essais habituels.
   local I=/var/lib/gulos/ghost/images v r a p M=$E/menage; v=$(sed -n 's/^version=//p' /usr/bin/gulo-ghost)
   gulo-ghost trousse > $E/o 2>&1; T "trousse, hors ligne : refusée" refus $? "$(cat $E/o)"
@@ -108,6 +209,7 @@ trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disq
 echo GHOST-DEBUT
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
 if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
+if [[ ${SUITE:-} == vpn ]]; then vpn; exit; fi
 echo 'GHOST-PHASE vers-tor'; sleep 2; gulo-ghost reseau tor; echo 'GHOST-PHASE tor'
 public=$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC); carte=$(ls /sys/class/net | grep -v lo | head -n 1)
 for i in $(seq 30); do ip=$(ip -4 -o addr show $carte | awk '{print $4}' | cut -d/ -f1); [[ -n $ip ]] && break; sleep 1; done
@@ -162,7 +264,7 @@ fi
 va poste-alice 'nft flush ruleset; systemctl stop whonix-firewall-restarter 2>/dev/null' > /dev/null
 va poste-alice '{ cat /sys/class/dmi/id/* /sys/class/net/*/address /proc/cmdline /proc/cpuinfo /proc/version; tr -cd "[:print:]\n" < /sys/firmware/dmi/tables/DMI; ip -c=never a; ip -c=never r; ip -c=never n; dmesg; lspci -vv; journalctl -b --no-pager; env; hostname -A; } 2>/dev/null | gzip -9 | base64' 120 | base64 -di 2> /dev/null | gzip -dc > $E/savoir 2> /dev/null
 T "relevé du poste compromis non vide" 0 "$([[ $(wc -c < $E/savoir) -gt 50000 ]]; echo $?)" "$(wc -c < $E/savoir) octets"
-for s in "$public" "$ip" hote-tres-secret gulos "$(cat /sys/class/net/$carte/address)" "$(ethtool -P $carte 2> /dev/null | awk '{print $3}')" "$(cat /etc/machine-id)" alice; do
+for s in "$public" "$ip" hote-tres-secret gulos "$(cat /sys/class/net/$carte/address)" "$(ip -c=never -o link show $carte | grep -o 'permaddr [^ ]*' | cut -d' ' -f2)" "$(cat /etc/machine-id)" alice; do
   [[ -n $s ]] || continue; grep -qiaF -- "$s" $E/savoir; T "poste compromis : trouve « ${s/$public/adresse publique} »" refus $?; done
 
 # 4. Le même poste cherche une sortie. La preuve est la capture prise hors de l'hôte ; ici, ce qu'il obtient.

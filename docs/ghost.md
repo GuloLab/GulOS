@@ -124,6 +124,7 @@ Un seul à la fois, pour toute la machine. **Rien ne sort avant le premier choix
 | `gulo-ghost reseau hors-ligne` (au départ) | rien | rien |
 | `gulo-ghost reseau tor` | que vous utilisez Tor | DHCP ; le TCP de Tor, vers toute adresse publique |
 | `gulo-ghost reseau pont <fichier>` | une connexion difficile à classer | DHCP ; les ponts du fichier, à leur port, et rien d'autre |
+| `gulo-ghost reseau vpn [fichier]` | le VPN | DHCP ; le serveur VPN choisi (adresse, port, protocole) ; Tor seulement dans le tunnel |
 
 - **Les règles passent avant la connexion**, remplacées d'un coup. Au démarrage, le mode gardé s'applique avant le
   réseau. Mode illisible, pont invalide, erreur du pare-feu : hors ligne. Arrêter le service du pare-feu coupe le réseau.
@@ -137,6 +138,67 @@ Un seul à la fois, pour toute la machine. **Rien ne sort avant le premier choix
   passage en mode pont, sans fuite : la commande dit de la rouvrir. Ouverte par un pont, elle continue par ce pont même
   en mode direct.
 - Les relais d'entrée de l'hôte et les ponts sont hors des instantanés, comme les identités.
+
+### VPN puis Tor
+
+Le VPN de l'hôte porte tout Tor : celui de l'hôte et ceux des passerelles. Le poste ne voit aucune différence.
+
+> Un VPN sert à contourner un blocage de Tor, ou à confier à un autre que votre fournisseur d'accès la vue de cet usage.
+> Il n'ajoute pas d'anonymat : Whonix juge ce masquage « very weak » et recommande plutôt un pont.
+> Un abonnement payé par carte ou lié à une adresse électronique identifie son titulaire auprès du fournisseur de VPN.
+
+`gulo-ghost reseau vpn <fichier>` affiche ces phrases à chaque passage en mode VPN.
+
+- **Le VPN de l'utilisateur, par NetworkManager.** Fichier OpenVPN (`.ovpn`, certificats à côté ou dans le fichier) ou
+  WireGuard (`.conf`). Greffon `network-manager-openvpn-gnome` 1.12.3 et `openvpn` 2.6.14 de Debian 13 ; WireGuard est
+  natif. Ghost n'écrit ni client, ni liste de serveurs, et n'installe aucune application de fournisseur.
+- **Fichier réécrit avant d'être lu.** Ghost ne garde que les options qu'il connaît. Commandes (`up`, `plugin`,
+  `script-security`, `PostUp`…), proxy, journal, port de gestion, DNS, IPv6 et options inconnues sont retirés, et leur
+  nom affiché. Ni `openvpn --config` ni `wg-quick` ne lisent jamais le fichier : NetworkManager lance OpenVPN avec ses
+  propres arguments.
+- **Pare-feu, pas routage.** En mode VPN, la carte ne laisse sortir que DHCP et le serveur choisi ; les comptes de Tor ne
+  sortent que par l'interface `ghost-vpn`. Si le tunnel disparaît, leurs paquets prennent la route ordinaire et sont
+  jetés, même après un nouveau bail DHCP. WireGuard : seuls ses paquets chiffrés, marqués `0x4757`, vont au serveur.
+  OpenVPN peut ouvrir sa connexion en root puis changer de compte : la règle porte sur le serveur, pas sur le compte.
+- **Ni DNS, ni IPv6, ni routes du serveur.** OpenVPN : tout passe dans le tunnel par deux routes /1 posées par Ghost.
+  Une route plus précise, poussée par la box (option DHCP 121, « TunnelVision ») ou par le serveur, coupe la connexion
+  sans rien laisser sortir.
+- **Nom du serveur résolu par Tor** à l'import (`tor-resolve`) : l'hôte ne fait aucune requête DNS. Sans Tor, l'import
+  est refusé, avec la raison ; Ghost ne fait aucune requête en clair.
+- **Identifiants** demandés sur l'entrée standard, jamais en argument. Ils restent dans le profil de NetworkManager,
+  lisible par root seul, dans `/var/lib/gulos/ghost/reseaux`, hors des instantanés, comme les profils Wi-Fi.
+- **Reconnexion.** NetworkManager ne relance pas seul un VPN OpenVPN : son « dispatcher » appelle `gulo-ghost relance`
+  quand le réseau revient ou que le VPN tombe. Le pare-feu ne dépend pas de cette relance. Quand le tunnel revient avec
+  une autre adresse (autre serveur, autre VPN), les connexions restées sur l'ancienne sont closes (`ss -K`) : sans cela,
+  Tor, dans les passerelles ouvertes, les attendait un quart d'heure (constaté en passant d'OpenVPN à WireGuard).
+
+**Refusés :**
+
+- **Tor puis VPN :** perd les circuits séparés et les adresses `.onion`, et donne une sortie fixe liée à un abonné.
+- **« Multi-Tor », VPN en cascade, changement d'adresse automatique :** gain non démontré, empreinte plus rare.
+- **VPN fourni par GulOS :** nous deviendrions l'observateur. L'utilisateur apporte le sien.
+- **Tunnel `tap`, serveur en IPv6 :** l'hôte n'a ni l'un ni l'autre.
+
+| Fournisseur | Ce que l'utilisateur apporte (sources du prompt 31 ; non revérifié depuis) | Essayé ? |
+|---|---|---|
+| NordVPN | fichier `.ovpn` et identifiants « de service », différents de sa connexion habituelle | non : serveur de test du même type (UDP, `tls-crypt`, identifiants) |
+| CyberGhost | `openvpn.ovpn`, `ca.crt`, `client.crt`, `client.key`, identifiant et mot de passe de l'appareil | non : serveur de test du même type (TCP, certificat client, identifiants) |
+| Proton VPN | fichier `.ovpn` récent | non |
+| Mullvad | WireGuard seulement | non : serveur WireGuard de test |
+| Tout autre | fichier OpenVPN ou WireGuard standard | |
+
+**Essai avec un vrai compte, à faire par le responsable du projet** (Ghost ne demande ni ne garde d'identifiant hors de la
+machine) :
+
+1. Ghost installé, mode `tor` ou `pont` connecté. Télécharger le fichier du fournisseur depuis un autre appareil, le
+   copier sur l'hôte.
+2. `gulo-ghost reseau vpn <fichier>`, puis taper l'identifiant et le mot de passe demandés. Noter les options retirées.
+3. `gulo-ghost reseau` doit dire « VPN puis Tor, tunnel ouvert, connecté ». Ouvrir une identité : Tor Browser affiche
+   un relais de sortie, jamais l'adresse du VPN.
+4. Débrancher le câble ou couper le Wi-Fi 30 s, le rebrancher : le VPN revient seul.
+5. Sur un autre appareil du même réseau, capturer le trafic de l'hôte (ou sur la box) pendant ces étapes : seule
+   l'adresse du serveur VPN doit apparaître, avec DHCP et ARP.
+6. `gulo-ghost reseau hors-ligne`, puis supprimer le profil : `nmcli connection delete "VPN de Ghost"`.
 
 ### Test bloquant
 

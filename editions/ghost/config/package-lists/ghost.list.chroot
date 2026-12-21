@@ -12,3 +12,5 @@ obfs4proxy
 # Vérification et ouverture des images
 gnupg
 xz-utils
+# VPN de l'utilisateur (prompt 31, § 2) : greffon OpenVPN de NetworkManager et son écran dans les Réglages ; WireGuard est natif
+network-manager-openvpn-gnome

@@ -18,3 +18,5 @@ grep -q '/@tor }' $m
 printf 'DisableNetwork 1\n%%include /var/lib/tor/gulos/*.conf\n' >> /etc/tor/torrc
 install -d /var/lib/tor/gulos
 systemctl enable gulos-ghost.service
+# NetworkManager refuse un script de « dispatcher » qui n'est pas à root ou que d'autres peuvent modifier
+chown root: /etc/NetworkManager/dispatcher.d/90-gulos-ghost; chmod 755 /etc/NetworkManager/dispatcher.d/90-gulos-ghost
