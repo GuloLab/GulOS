@@ -23,7 +23,8 @@ edition=$1 kernel=${2:-debian}
 . "$root/kernels/$kernel/kernel.conf"
 
 # Essai seulement : GULOS_ESSAI=1 construit une édition prévue, GULOS_BUREAU remplace son bureau.
-if [[ ${GULOS_ESSAI:-} == 1 ]]; then STATUS=ready DESKTOP=${GULOS_BUREAU:-$DESKTOP}; fi
+zstd=19 # ISO publiée : la plus petite
+if [[ ${GULOS_ESSAI:-} == 1 ]]; then STATUS=ready DESKTOP=${GULOS_BUREAU:-$DESKTOP} zstd=3; fi # essai : compression rapide
 if [[ $STATUS != ready ]]; then
   echo "$NAME n'est pas encore implémentée (prévue en phase $PHASE)." >&2
   exit 2
@@ -58,7 +59,7 @@ lb config \
   --uefi-secure-boot enable --memtest memtest86+ \
   --debian-installer none --apt-recommends false \
   --apt-options "--yes -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0" \
-  --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 \
+  --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level "$zstd" \
   --iso-application "$NAME" --iso-publisher "GulOS" \
   --iso-volume "GULOS_${edition^^}" --image-name "gulos-$edition" \
   --bootappend-live "boot=live components quiet splash username=gulo hostname=gulos"
