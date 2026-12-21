@@ -108,6 +108,7 @@ root dans la VM, et la couleur de l'icône sur l'écran (étapes en images dans 
 | Bonne série et mot de passe : inscriptible, icône rouge, journal « déverrouillé : sda, série TEMOIN01, par test » | conforme |
 | Débranché puis rebranché : protégé, icône verte ; déverrouillé puis redémarré : protégé | conforme |
 | Empreinte du témoin | inchangée |
+| `tests/bloqueur.sh` rejoué sur la même couche (initramfs régénéré) | 423 essais conformes sur 423 |
 
 ## Dossier d'affaire : `gulo-case`
 
@@ -144,6 +145,24 @@ l'hôte ; les écritures reçues sont comptées par QEMU.
 | Rapport HTML et PDF | conforme |
 | Témoins : écritures reçues (QEMU) ; empreintes | 0 ; inchangées |
 
+## Arsenal
+
+237 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
+`editions/hunter/config/package-lists/hunter.list.chroot`. Aucun ne démarre seul : le crochet `0570-arsenal` désactive
+les services, sockets et minuteries que ces paquets activent (suricata, mises à jour de ClamAV, libvirt, podman,
+surveillance mdadm et LVM, chkrootkit, lynis…) ; chacun se lance à la demande. `gulo-arsenal doctor [outil...]` passe
+13 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
+bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl) sans carte graphique.
+
+| Passe du 2026-12-21, Hunter installé chiffré + couche + arsenal installé par apt | Résultat |
+|---|---|
+| `gulo-arsenal doctor`, compte test | 13 sur 13 |
+| Unités activées en plus après le crochet | `machines.target`, `system-xfs_scrub.slice` (ni service ni minuterie) |
+| Services en marche et ports en écoute en plus, au redémarrage | aucun |
+| Disque occupé ; mémoire au repos sans session | +4 071 Mo (3 405 → 7 476) ; ~700 Mo, inchangée |
+
+Taille de l'ISO (budget 5 Go) : à mesurer sur l'ISO finale.
+
 ## Non fait
 
-Icône et `gulo-case` essayés en session installée seulement : en live, à refaire sur l'ISO. Arsenal, trois espaces.
+Icône, `gulo-case` et arsenal essayés en session installée seulement : en live, à refaire sur l'ISO. Trois espaces.
