@@ -2,3 +2,5 @@
 # Un paquet renommé ou retiré par Debian arrête la construction, pas l'utilisateur.
 set -e
 /usr/lib/gulos/setup --verifier
+# Reprend au démarrage un travail de gulo setup coupé par un redémarrage ; sans travail, ne démarre pas.
+systemctl enable gulos-setup.service

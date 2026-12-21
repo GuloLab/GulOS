@@ -1,0 +1,14 @@
+[Unit]
+Description=Applications choisies dans gulo setup
+# Ne tourne que s'il reste du travail : fenêtre fermée, ou PC redémarré au milieu.
+ConditionPathExists=/var/lib/gulos/setup/a-faire
+ConditionKernelCommandLine=!boot=live
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/gulos/setup --travail
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
