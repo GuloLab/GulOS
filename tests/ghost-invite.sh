@@ -258,7 +258,7 @@ echo 'phrase-de-bob-7f3a' > $E/pbob # chaque identité gardée a sa phrase
 [[ -n ${TEMOIN:-} ]] || gg ouvrir bob persistant < $E/pbob > $E/o 2>&1; T "bob : ouverture, poste persistant" 0 $? "$(cat $E/o)"
 gg ouvrir alice > /dev/null 2>&1; T "alice : deuxième ouverture" refus $?
 for v in passerelle-alice poste-alice passerelle-bob poste-bob; do [[ -n ${TEMOIN:-} && $v == *bob ]] && continue; pret $v; c=$?; T "$v démarrée" 0 $c
-  ((c == 0)) || { echo "INFO $(virsh domstate $v) $(virsh domstats --cpu-total --vcpu $v | tr -d '\n' | cut -c1-200)"; virsh screenshot $v $E/$v.ppm > /dev/null && gzip -c $E/$v.ppm | base64 | sed "s/^/ECRAN-$v /"; }; done
+  ((c == 0)) || { tr -d "\r" < $E/$v.log 2> /dev/null | tail -n 25 | sed "s/^/INFO console $v /"; tail -n 5 /var/log/libvirt/qemu/$v.log 2> /dev/null | sed "s/^/INFO qemu $v /"; echo "INFO $(virsh domstate $v) $(virsh domstats --cpu-total --vcpu $v | tr -d '\n' | cut -c1-200)"; virsh screenshot $v $E/$v.ppm > /dev/null && gzip -c $E/$v.ppm | base64 | sed "s/^/ECRAN-$v /"; }; done
 for v in alice ${TEMOIN:-bob}; do [[ $v == 1 ]] && continue; r=$(tor_pret $v); T "$v : Tor connecté" 0 "$(dit 'Bootstrapped 100' "$r")" "$r"; done
 va poste-alice "$WEB" 130 > $E/wa & p=$!; b=$(va poste-bob "$WEB" 130); wait $p; a=$(cat $E/wa) # les deux en même temps
 T "alice : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"
