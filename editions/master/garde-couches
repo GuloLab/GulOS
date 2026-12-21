@@ -1,0 +1,39 @@
+#!/bin/sh
+# GulOS Master : garde-fou des couches, ajouté à l'initrd de chaque édition par tools/master-assemble.
+# live-boot le lance (scripts/live-realpremount) avant de monter chaque couche, avec $image. Sans lui, un fichier
+# .module absent ferait monter toutes les couches du support, et une couche absente ne donnerait qu'un avertissement :
+# une entrée démarrerait une fusion d'éditions, ou une édition privée d'une partie d'elle-même.
+case ${1:-} in prereqs) exit 0 ;; esac
+. /scripts/functions
+
+arreter() {
+	# live-boot envoie la sortie dans un journal : le message va aussi droit à la console.
+	msg="GulOS Master : $1 Démarrage arrêté, aucune couche n'a été montée."
+	echo "$msg" > /dev/console 2>/dev/null
+	echo "$msg" > /dev/kmsg 2>/dev/null
+	while :; do panic "$msg"; done
+}
+
+m=
+for p in $(cat /proc/cmdline); do
+	case $p in module=*) m=${p#module=} ;; esac
+done
+case $m in
+	'' ) arreter "aucune édition choisie (module= absent de la ligne de démarrage)." ;;
+	*[!a-z-]*) arreter "nom d'édition refusé : $m." ;;
+esac
+
+# Une liste qui cite ../x ferait sortir live-boot du dossier des couches.
+case $image in */../* | */./*) arreter "nom de couche refusé : $image." ;; esac
+d=${image%/*}
+liste=$d/filesystem.$m.module
+[ -s "$liste" ] || arreter "liste des couches introuvable : $liste."
+
+trouve=
+for c in $(cat "$liste"); do
+	case $c in *[!a-z.-]* | .* | *..*) arreter "nom de couche refusé dans $liste : $c." ;; esac
+	[ -f "$d/$c" ] || arreter "couche absente : $d/$c."
+	[ "$d/$c" != "$image" ] || trouve=1
+done
+[ -n "$trouve" ] || arreter "couche hors de la liste $liste : $image."
+exit 0

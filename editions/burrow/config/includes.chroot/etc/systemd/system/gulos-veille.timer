@@ -1,0 +1,9 @@
+[Unit]
+Description=Burrow : contrôle de l'état chaque heure
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

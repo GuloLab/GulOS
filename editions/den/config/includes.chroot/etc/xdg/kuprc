@@ -1,0 +1,10 @@
+# Den : réglages par défaut d'un premier plan de sauvegarde Kup (les choix de l'utilisateur, dans ~/.config/kuprc, priment).
+# Kup, réglé d'usine : sauvegarde après 25 heures d'utilisation, et seulement après confirmation. Ici : chaque jour,
+# sans question, dès que le disque de sauvegarde est branché ; une version par jour, gardées par bup.
+[Plan/1]
+Schedule type=1
+Schedule interval=1
+Schedule interval unit=2
+Ask first=false
+Backup type=0
+Generate recovery info=true

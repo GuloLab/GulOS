@@ -8,8 +8,11 @@ gulo setup --liste                le catalogue de cette édition ; * : installé
 gulo setup --exporter [fichier]   écrit les applications installées (à l'écran sans fichier)
 gulo setup --importer <fichier>   installe celles d'une liste exportée
 gulo setup --suivre               suit le travail en cours
+gulo setup --origine              remet les logiciels de l'édition retirés depuis l'installation ; documents intacts
 --bienvenue   à l'ouverture de session, si « Ouvrir au démarrage » est cochée ou si un bilan attend
 --verifier    contrôle le catalogue et l'accueil ; lancé à la construction de l'ISO
+--calamares   écrit la page « Applications » de l'installateur, d'après l'accueil ; lancé à la construction de l'ISO
+--depart <essentiel|recommande|choix> <compte>    la réponse à cette page, appliquée par l'installateur
 
 Le travail est fait par le service gulos-setup : il continue fenêtre fermée et reprend après un redémarrage.
 L'état affiché vient de dpkg et de flatpak, jamais du seul code de retour.
@@ -30,6 +33,8 @@ import yaml
 CATALOGUE = "/usr/share/gulos/catalogue.yaml"
 ACCUEIL = "/usr/share/gulos/accueil.yaml"  # propre à l'édition, facultatif
 ICONE = "/usr/share/gulos/icone.png"
+ORIGINE = "/var/lib/gulos/origine"  # paquets choisis de l'édition, notés à la fin de l'installation (install-cleanup)
+WINDOWS = "windows"  # thème de l'accueil : les équivalents des logiciels Windows, tirés du champ « windows »
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 DOSSIER = "/var/lib/gulos/setup"
 ETAT = DOSSIER + "/etat.json"     # lisible par tous : la fenêtre le suit
@@ -43,7 +48,7 @@ APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=30
 # Sorties en anglais pour les reconnaître ; l'instantané est pris une fois pour tout le travail.
 ENV = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "DISABLE_APT_SNAPSHOT": "yes", "LC_ALL": "C.UTF-8"}
 
-# Format du catalogue. Obligatoires : CHAMPS. Facultatifs : paquets_kde, paquets_gtk, besoin, conseille,
+# Format du catalogue. Obligatoires : CHAMPS. Facultatifs : paquets_kde, paquets_gtk, besoin, conseille (true, kde, gtk),
 # windows (logiciels Windows qu'il remplace, cherchés et affichés), ecoute (ce qu'il écoute sur le réseau),
 # service (service ou droits système ajoutés). Pack : id, nom, editions, besoins, applications.
 CHAMPS = {"id", "nom", "usage", "source", "taille", "licence", "donnees"}
@@ -101,20 +106,30 @@ def paquets(app, bureau=BUREAU):
     return app.get("paquets", []) + app.get("paquets_" + bureau, [])
 
 
+def conseille(app, bureau=BUREAU):
+    """« conseille: true » vaut sous les deux bureaux, « kde » ou « gtk » sous un seul."""
+    return app.get("conseille") in (True, bureau)
+
+
+def charger(chemin):
+    """YAML lu par libyaml quand elle est là (python3-yaml de Debian) : bien plus rapide que l'analyseur en Python."""
+    return yaml.load(Path(chemin).read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
 def proprietaire(app):
     return texte(app["licence"]) in ("propriétaire", "proprietary") or tous(app["licence"]).endswith("proprietary")
 
 
 def lire(edition=None, catalogue=CATALOGUE):
     """Packs de cette édition, réduits aux applications prévues pour le bureau en place."""
-    packs = yaml.safe_load(Path(catalogue).read_text(encoding="utf-8"))["packs"]
+    packs = charger(catalogue)["packs"]
     for p in packs:
         p["applications"] = [a for a in p["applications"] if edition is None or paquets(a)]
     return [p for p in packs if p["applications"] and (edition is None or edition in p["editions"])]
 
 
 def lire_accueil(chemin=ACCUEIL):
-    return yaml.safe_load(Path(chemin).read_text(encoding="utf-8")) or {} if os.path.exists(chemin) else {}
+    return charger(chemin) or {} if os.path.exists(chemin) else {}
 
 
 def ordonner(packs, accueil):
@@ -193,6 +208,90 @@ def exporter_texte(apps):
 
 def lire_liste(chemin):
     return [l.strip() for l in Path(chemin).read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")]
+
+
+NOM_ORIGINE = {"fr": "Logiciels d'origine de l'édition", "en": "The edition's original software"}
+
+
+def origine():
+    """Les paquets de l'édition absents aujourd'hui, comme une seule application « origine » ; None sans liste.
+    Seuls ceux qu'APT connaît encore sont demandés : un paquet disparu du dépôt ferait échouer tout le reste."""
+    try:
+        liste = lire_liste(ORIGINE)
+    except OSError:
+        return None
+    deb, _ = installees()
+    manquent = [p for p in liste if p.split(":")[0] not in deb]
+    connus, nom = set(), None
+    if manquent:
+        sortie_policy = subprocess.run(["apt-cache", "policy", *manquent], capture_output=True, text=True, env=ENV).stdout
+        for l in sortie_policy.splitlines():
+            if not l.startswith(" "):
+                nom = l.rstrip(":")
+            elif l.split() and l.split()[0] == "Candidate:" and "(none)" not in l:
+                connus.add(nom)
+    return {"id": "origine", "nom": NOM_ORIGINE, "source": "debian", "taille": 0,
+            "paquets": [p for p in manquent if p in connus], "absents": [p for p in manquent if p not in connus]}
+
+
+def nom_de(apps, i):
+    return texte(apps[i]["nom"]) if i in apps else texte(NOM_ORIGINE) if i == "origine" else i
+
+
+def depart(choix, compte, accueil, apps):
+    """Réponse à la page « Applications » de l'installateur, dans le système installé (chroot, en root).
+    Recommandé : le travail est écrit, le service le mène au premier démarrage ; un échec attend dans le bilan.
+    Essentiel : la fenêtre ne s'ouvre pas d'elle-même. Je choisis : elle s'ouvre à la première session.
+    Ne fait jamais échouer l'installation."""
+    import pwd
+    try:
+        if choix == "recommande":
+            deb, fl = installees()
+            ids = [i for i in accueil.get("recommandes", []) if i in apps and not present(apps[i], deb, fl)]
+            if ids:
+                demander([("installer", i) for i in ids])  # systemctl ne démarre rien dans un chroot : le service le fera
+        elif choix == "essentiel":
+            u = pwd.getpwnam(compte)
+            conf = Path(u.pw_dir) / ".config"
+            conf.mkdir(exist_ok=True)
+            (conf / "gulos-bienvenue").touch()  # le fichier de pref_fichier()
+            for d in (conf, conf / "gulos-bienvenue"):
+                os.chown(d, u.pw_uid, u.pw_gid)
+    except Exception as e:  # noqa: BLE001 : l'installation passe avant
+        print(f"gulo setup --depart {choix} : {e}", file=sys.stderr)
+    return 0
+
+
+def page_calamares(packs, accueil):
+    """La page « Applications » de Calamares (module packagechooser) : Essentiel, Recommandé s'il y en a, Je choisis."""
+    apps = {a["id"]: a for p in packs for a in p["applications"]}
+    reco = [i for i in accueil.get("recommandes", []) if i in apps]
+    en = lambda v, l: v[l] if isinstance(v, dict) else str(v)  # noqa: E731
+    noms = ", ".join(en(apps[i]["nom"], "fr") for i in reco)
+    noms_en = ", ".join(en(apps[i]["nom"], "en") for i in reco)
+    mo = sum(apps[i]["taille"] for i in reco)
+    items = [{"id": "essentiel", "name": "Essential", "name[fr]": "Essentiel",
+              "description": "Nothing more than what is on the installation disk. \"Complete GulOS\", in the menu, "
+                             "stays there for later.",
+              "description[fr]": "Rien de plus que ce que contient le disque d'installation. « Compléter GulOS », dans "
+                                 "le menu, reste là pour plus tard."}]
+    if reco:
+        items.append({"id": "recommande", "name": "Recommended", "name[fr]": "Recommandé",
+                      "description": f"{noms_en}, {mo} MB: installed at first start-up, as soon as the network is there. "
+                                     "If it fails, the summary says why and offers to retry.",
+                      "description[fr]": f"{noms}, {mo} Mo : installé{'s' if len(reco) > 1 else ''} au premier démarrage, dès que le réseau est là. "
+                                         "En cas d'échec, le bilan dit pourquoi et propose de réessayer."})
+    items.append({"id": "choix", "name": "I choose", "name[fr]": "Je choisis",
+                  "description": "The \"Complete GulOS\" window opens at the first session: choose by theme, nothing "
+                                 "is ticked in advance.",
+                  "description[fr]": "La fenêtre « Compléter GulOS » s'ouvre à la première session : on y choisit par "
+                                     "thèmes, rien n'y est coché d'avance."})
+    conf = {"mode": "required", "method": "legacy", "id": "departs",
+            "labels": {"step": "Applications", "step[fr]": "Applications"},
+            "default": "recommande" if reco else "choix", "items": items}
+    return ("# Écrit par « gulo setup --calamares » à la construction de l'ISO, d'après l'accueil de l'édition.\n"
+            "# La réponse est appliquée par shellprocess@departs : « gulo setup --depart ».\n---\n"
+            + yaml.safe_dump(conf, allow_unicode=True, sort_keys=False, width=200))
 
 
 # --- Partie administrateur : le service gulos-setup ---------------------------------------------------------
@@ -470,7 +569,10 @@ def travailler():
     e = lire_etat()
     if e and not e.get("fin"):
         journal(f"== {time.strftime('%F %T')} travail {e['id']}")
-        Travail(e, {a["id"]: a for p in lire(edition()) for a in p["applications"]}).mener()
+        apps = {a["id"]: a for p in lire(edition()) for a in p["applications"]}
+        if any(el["id"] == "origine" for el in e["elements"]):
+            apps["origine"] = origine() or {"id": "origine", "nom": NOM_ORIGINE, "source": "debian", "paquets": []}
+        Travail(e, apps).mener()
     Path(A_FAIRE).unlink(missing_ok=True)
     return 0
 
@@ -502,7 +604,7 @@ def suivre(apps):
         if not e:
             return 0
         for el in e["elements"]:
-            ligne = f"{texte(apps[el['id']]['nom']) if el['id'] in apps else el['id']} : {etat_texte(el)}"
+            ligne = f"{nom_de(apps, el['id'])} : {etat_texte(el)}"
             if vu.get(el["id"]) != ligne:
                 print(ligne, flush=True)
                 vu[el["id"]] = ligne
@@ -546,8 +648,21 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
     for pack in lire(catalogue=catalogue):
         themes.add(pack["id"])
         besoins = [b["id"] for b in pack.get("besoins", [])]
-        conseilles = [a.get("besoin") for a in pack["applications"] if a.get("conseille")]
-        fautes += [f"{pack['id']} : besoin {b} conseillé deux fois" for b in sorted(set(conseilles)) if conseilles.count(b) > 1]
+        for bureau in ("kde", "gtk"):  # un conseillé au plus par besoin et par bureau
+            conseilles = [a.get("besoin") for a in pack["applications"] if conseille(a, bureau) and paquets(a, bureau)]
+            fautes += [f"{pack['id']} : besoin {b} conseillé deux fois sous {bureau}" for b in sorted(set(conseilles))
+                       if conseilles.count(b) > 1]
+        for a in pack["applications"]:
+            c = a.get("conseille")
+            if c not in (None, False, True, "kde", "gtk"):
+                fautes.append(f"{a['id']} : conseille vaut true, kde ou gtk, pas {c}")
+            elif c and proprietaire(a):
+                fautes.append(f"{a['id']} : logiciel propriétaire conseillé")
+            elif c is True and not (paquets(a, "kde") and paquets(a, "gtk")):
+                seul = "kde" if paquets(a, "kde") else "gtk"
+                fautes.append(f"{a['id']} : conseillé sous les deux bureaux, mais proposé sous {seul} seulement ; écrire conseille: {seul}")
+            elif c in ("kde", "gtk") and not paquets(a, c):
+                fautes.append(f"{a['id']} : conseillé sous {c}, où il n'a aucun paquet")
         fautes += [f"{a['id']} : besoin {a['besoin']} inconnu de {pack['id']}" for a in pack["applications"]
                    if "besoin" in a and a["besoin"] not in besoins]
         for a in pack["applications"]:
@@ -575,7 +690,7 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
         cites = acc.get("recommandes", []) + [i for r in reponses for i in r.get("coche", [])]
         fautes += [f"accueil : application {i} inconnue" for i in cites if i not in vus]
         ouverts = acc.get("ordre", []) + [i for r in reponses for i in r.get("ouvre", [])]
-        fautes += [f"accueil : thème {i} inconnu" for i in ouverts if i not in themes]
+        fautes += [f"accueil : thème {i} inconnu" for i in ouverts if i not in themes | {WINDOWS}]
         fautes += [f"accueil : réponse sans nom" for r in reponses if "nom" not in r]
         fautes += [f"accueil : matériel de {i} sans entree ni gpu" for i, r in (acc.get("materiel") or {}).items()
                    if not (r or {}).keys() & {"entree", "gpu"}]
@@ -595,6 +710,26 @@ def nombre(n, fr, en):
 
 def plat(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
+
+
+def pack_windows(packs):
+    """Thème « Je viens de Windows » : un besoin par logiciel Windows connu, et les fiches qui le remplacent."""
+    groupes = {}
+    for p in packs:
+        for a in p["applications"]:
+            for w in a.get("windows", []):
+                groupes.setdefault(w, []).append({**a, "besoin": w})
+    noms = sorted(groupes, key=plat)
+    return {"id": WINDOWS, "nom": {"fr": "Je viens de Windows", "en": "Coming from Windows"},
+            "avis": {"fr": "Ne marchent pas sous GulOS : Adobe Creative Cloud, Microsoft 365 installé sur le poste (il reste "
+                           "utilisable dans le navigateur), une partie des logiciels professionnels (CAO, comptabilité, "
+                           "pilotage de machines) et les jeux dont l'anti-triche refuse Linux. Pour eux : garder Windows à "
+                           "côté, ou dans une machine virtuelle.",
+                     "en": "These do not work on GulOS: Adobe Creative Cloud, Microsoft 365 installed on the computer (it "
+                           "still works in the browser), some professional software (CAD, accounting, machine control) and "
+                           "games whose anti-cheat refuses Linux. For them: keep Windows alongside, or in a virtual machine."},
+            "besoins": [{"id": w, "nom": {"fr": f"À la place de {w}", "en": f"Instead of {w}"}} for w in noms],
+            "applications": [a for w in noms for a in groupes[w]]}
 
 
 def pref_fichier():
@@ -806,6 +941,9 @@ def fenetre(packs, accueil, nom):
 
     # 3. Thèmes, une page par type ----------------------------------------------------------------------
     types = list(packs)
+    cites = accueil.get("ordre", []) + [o for r in (question or {}).get("reponses", []) for o in r.get("ouvre", [])]
+    if WINDOWS in cites and any(a.get("windows") for a in apps.values()):
+        types.append(pack_windows(packs))
     corps = boite(espace=8)
     recherche = Gtk.SearchEntry(placeholder_text=t("Rechercher : nom, usage, logiciel Windows", "Search: name, use, Windows software"))
     recherche.set_width_chars(38)
@@ -830,7 +968,7 @@ def fenetre(packs, accueil, nom):
     voir_panier.set_popover(pop)
 
     def meta(a):
-        bouts = [t("conseillé", "recommended")] if a.get("conseille") else []
+        bouts = [t("conseillé", "recommended")] if conseille(a) else []
         bouts += [f"{a['taille']} {t('Mo', 'MB')}", t("propriétaire", "proprietary") if proprietaire(a) else texte(a["licence"]),
                   {"debian": "Debian", "flathub": "Flathub"}[a["source"]]]
         return " · ".join(bouts)
@@ -901,12 +1039,14 @@ def fenetre(packs, accueil, nom):
     def page_type(p):
         page = boite(espace=6, marge=12)
         page.pack_start(etiquette(texte(p["nom"]), taille=1.3, gras=True), False, False, 0)
+        if p.get("avis"):
+            page.pack_start(etiquette(texte(p["avis"]), attenue=True), False, False, 4)
         groupes = [(b["id"], texte(b["nom"])) for b in p.get("besoins", [])] + [(None, t("Autres", "Others") if p.get("besoins") else "")]
         for bid, bnom in groupes:
             les = [a for a in p["applications"] if a.get("besoin") == bid]
             if not les:
                 continue
-            les.sort(key=lambda a: not a.get("conseille"))
+            les.sort(key=lambda a: not conseille(a))
             if bnom:
                 page.pack_start(etiquette(bnom, gras=True, taille=1.1), False, False, 6)
             tete, reste = (les[:1], les[1:]) if p.get("besoins") else (les, [])
@@ -926,7 +1066,7 @@ def fenetre(packs, accueil, nom):
         return page
 
     def etiquette_type(p):
-        n = sum(1 for a in p["applications"] if choix.get(a["id"]) == "installer")
+        n = len({a["id"] for a in p["applications"] if choix.get(a["id"]) == "installer"})  # une fiche peut y être deux fois
         return texte(p["nom"]) + (f" ({n})" if n else "")
 
     def batir_types():
@@ -1198,7 +1338,7 @@ def fenetre(packs, accueil, nom):
         ligne_suivi("instantane", t("Instantané", "Snapshot")).set_text(instantane_texte(e["instantane"]))
         for el in e["elements"]:
             marque = {"installe": "✓ ", "retire": "✓ ", "echec": "✗ ", "encours": "⟳ "}.get(el["etat"], "· ")
-            ligne_suivi(el["id"], texte(apps[el["id"]]["nom"]) if el["id"] in apps else el["id"]).set_text(marque + etat_texte(el))
+            ligne_suivi(el["id"], nom_de(apps, el["id"])).set_text(marque + etat_texte(el))
         if time.time() - etat["vu_actif"] > 3:
             etat["vu_actif"] = time.time()
             etat["actif"] = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE]).returncode == 0
@@ -1261,7 +1401,7 @@ def fenetre(packs, accueil, nom):
             c.destroy()
         echecs.clear()
         for el in e["elements"]:
-            a = apps.get(el["id"])
+            a = apps.get(el["id"]) or (origine() if el["id"] == "origine" else None)
             l = boite(False, 10, 4)
             if a is None:
                 l.pack_start(etiquette(f"✗ {el['id']} : {raison({'code': 'inconnu'})}"), True, True, 0)
@@ -1274,7 +1414,8 @@ def fenetre(packs, accueil, nom):
                     if el["op"] == "installer" and peut_ouvrir(a):
                         l.pack_end(bouton(t("Ouvrir", "Open"), lambda a=a: ouvrir(a)), False, False, 0)
                 else:
-                    echecs.append((el["op"], el["id"]))
+                    if el["id"] in apps:  # « origine » se relance par gulo setup --origine
+                        echecs.append((el["op"], el["id"]))
                     r = raison(el.get("raison")) or (t("non vérifié", "not checked"))
                     l.pack_start(etiquette(f"✗ {n} : {r}", gras=True), True, True, 0)
             bilan.add(l)
@@ -1342,8 +1483,8 @@ def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__)
         return 0
-    if args == ["--verifier"]:
-        return verifier()
+    if args[:1] == ["--verifier"] and len(args) <= 3:  # fichiers en option, pour un essai hors du système
+        return verifier(*args[1:])
     if args == ["--travail"]:
         return travailler()
     accueil = lire_accueil()
@@ -1355,6 +1496,29 @@ def main(args):
         if not ops or any(len(o) != 2 or o[0] not in ("installer", "retirer") or o[1] not in apps for o in ops):
             return 64
         return demander(ops)
+    if args == ["--calamares"]:
+        if not packs:
+            return 1  # rien à proposer : pas de page
+        print(page_calamares(packs, accueil), end="")
+        return 0
+    if args[:1] == ["--depart"] and len(args) == 3:
+        return depart(args[1], args[2], accueil, apps)
+    if args == ["--origine"]:
+        o = origine()
+        if o is None:
+            print(t(f"Pas de liste d'origine ({ORIGINE}) : ce système n'a pas été installé par l'installateur de GulOS.",
+                    f"No original list ({ORIGINE}): this system was not installed by the GulOS installer."), file=sys.stderr)
+            return 1
+        if o["absents"]:
+            print(t("Plus dans le dépôt, laissés de côté : ", "No longer in the repository, left out: ") + " ".join(o["absents"]),
+                  file=sys.stderr)
+        if not o["paquets"]:
+            print(t("Rien à remettre : les logiciels de l'édition sont tous là.", "Nothing to put back: all the edition's software is there."))
+            return 0
+        print(t("À remettre : ", "To put back: ") + " ".join(o["paquets"]))
+        racine(args)
+        apps["origine"] = o
+        return demander([("installer", "origine")]) or suivre(apps)
     if args == ["--reprendre"]:
         return reprendre()
     if args == ["--suivre"]:

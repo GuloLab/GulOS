@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""Assemble la clé live de GulOS Master à partir des ISO validées des éditions (docs/master.md, ADR 0005).
+
+Usage (root, dans WSL ou sous Debian) :
+  tools/master-assemble <travail> kit=<iso> den=<iso> frenzy=<iso> hunter=<iso> ghost=<iso>
+
+Chaque entrée du menu démarre une édition et une seule : sa liste de couches (filesystem.<édition>.module) empile
+commun, kde, den-hunter (si elle les utilise), sa couche propre, puis <édition>-installation (un seul fichier, la liste
+des couches pour l'installateur). Un fichier va dans la couche la plus large dont toutes les éditions l'ont à
+l'identique (type, droits, propriétaire, date, xattrs, contenu SHA-256) ; sinon dans la couche de chaque édition, qui
+garde aussi tous ses dossiers. Aucune couche ne masque donc rien (pas de whiteout).
+Les squashfs des éditions sont lues montées, sans être extraites ; seules les couches communes sont copiées.
+Avant l'ISO, chaque empilement est monté (overlay, comme live-boot) et comparé à la squashfs de l'édition, fichier par
+fichier, empreintes comprises : seul unpackfs.conf peut différer, et il doit être celui de la couche d'installation.
+GULOS_ESSAI=1 : zstd 3 au lieu de 19, comme build.sh. Les étapes faites sont gardées dans <travail> (fichiers *.ok).
+S'arrête si le disque de <travail> a moins de 60 Go libres.
+"""
+import hashlib, multiprocessing as mp, os, pickle, shutil, stat, subprocess as sp, sys, time
+
+EDITIONS = ['kit', 'den', 'frenzy', 'hunter', 'ghost']   # ordre du menu
+COUCHES = [('commun', set(EDITIONS)), ('kde', {'den', 'frenzy', 'hunter'}), ('den-hunter', {'den', 'hunter'})]
+NOMS = {'kit': 'Kit', 'den': 'Den', 'frenzy': 'Frenzy', 'hunter': 'Hunter', 'ghost': 'Ghost'}
+TOUCHES = {'kit': 'k', 'den': 'd', 'frenzy': 'f', 'hunter': 'h', 'ghost': 'g'}  # ni e ni c : GRUB les prend
+UNPACKFS = 'etc/calamares/modules/unpackfs.conf'
+DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MINIMUM_GO = 60
+
+
+def dire(*a):
+    print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+
+def run(*cmd, **kw):
+    return sp.run(cmd, check=True, **kw)
+
+
+def fait(w, etape):
+    return os.path.exists(f'{w}/{etape}.ok')
+
+
+def marquer(w, etape):
+    open(f'{w}/{etape}.ok', 'w').close()
+
+
+def place(w):
+    s = os.statvfs(w); libre = s.f_bavail * s.f_frsize >> 30
+    if libre < MINIMUM_GO:
+        sys.exit(f'{libre} Go libres sous {w}, moins de {MINIMUM_GO} : arrêt')
+
+
+def decalage(iso):
+    """Position de /live/filesystem.squashfs dans l'ISO, pour la lire sans la copier."""
+    out = run('xorriso', '-indev', iso, '-find', '/live/filesystem.squashfs', '-exec', 'report_lba',
+              capture_output=True, text=True).stdout
+    for l in out.splitlines():
+        if 'File data lba' in l:
+            return int(l.split(':', 1)[1].split(',')[1]) * 2048
+    sys.exit(f'{iso} : pas de /live/filesystem.squashfs')
+
+
+def empreinte(chemin):
+    h = hashlib.sha256()
+    with open(chemin, 'rb') as f:
+        while b := f.read(1 << 20):
+            h.update(b)
+    return h.hexdigest()
+
+
+def xattrs(p):
+    try:
+        return tuple(sorted((k, os.getxattr(p, k, follow_symlinks=False)) for k in os.listxattr(p, follow_symlinks=False)))
+    except OSError:
+        return ()
+
+
+def releve(racine):
+    """{chemin relatif: (type, mode, uid, gid, taille, rdev, cible, xattrs, mtime, chemin absolu)}."""
+    t = {}
+    for d, dirs, fichiers in os.walk(racine):
+        for n in dirs + fichiers:
+            p = os.path.join(d, n); s = os.lstat(p); r = os.path.relpath(p, racine)
+            ty = stat.S_IFMT(s.st_mode)
+            if '\n' in r:
+                sys.exit(f'{p} : retour à la ligne dans le nom')
+            if stat.S_ISCHR(ty) and s.st_rdev == 0:
+                sys.exit(f'{p} : périphérique 0/0, qu\'overlay prendrait pour une suppression')
+            xa = xattrs(p)
+            if any(k.startswith('trusted.overlay.') for k, _ in xa):
+                sys.exit(f'{p} : attribut trusted.overlay.*, qu\'overlay interpréterait')
+            t[r] = (ty, stat.S_IMODE(s.st_mode), s.st_uid, s.st_gid, s.st_size if stat.S_ISREG(ty) else 0,
+                    s.st_rdev, os.readlink(p) if stat.S_ISLNK(ty) else '', xa, int(s.st_mtime), p)
+    return t
+
+
+def hacher(chemins):
+    with mp.Pool(min(16, os.cpu_count())) as pool:
+        return dict(zip(chemins, pool.map(empreinte, chemins, chunksize=64)))
+
+
+def cle(e, h):
+    """Identité d'une entrée : tout sauf le chemin absolu ; le contenu par son empreinte."""
+    return e[:9] + (h.get(e[9], ''),)
+
+
+def empiler(ed):
+    return [n for n, eds in COUCHES if ed in eds] + [ed, f'{ed}-installation']
+
+
+class Montages:
+    def __init__(self):
+        self.pts = []
+
+    def squashfs(self, src, pt, offset=0):
+        os.makedirs(pt, exist_ok=True)
+        sp.run(['umount', pt], stderr=sp.DEVNULL)
+        # Le noyau de WSL ne lit pas le zstd des squashfs : squashfuse les lit, et overlay les empile.
+        run('squashfuse_ll', '-o', f'offset={offset}', src, pt); self.pts.append(pt)
+
+    def overlay(self, couches, pt):
+        os.makedirs(pt, exist_ok=True)
+        sp.run(['umount', pt], stderr=sp.DEVNULL)
+        run('mount', '-t', 'overlay', 'overlay', '-o', 'ro,lowerdir=' + ':'.join(reversed(couches)), pt)
+        self.pts.append(pt)
+
+    def defaire(self, jusqua=0):
+        while len(self.pts) > jusqua:
+            sp.run(['umount', self.pts.pop()])
+
+
+def indexer(w, orig):
+    f = f'{w}/index.pickle'
+    if fait(w, 'index'):
+        return pickle.load(open(f, 'rb'))
+    rel = {}
+    for ed in EDITIONS:
+        dire('relevé', ed); rel[ed] = releve(orig[ed])
+    # Seuls les fichiers que plusieurs éditions ont au même chemin et de même taille peuvent être partagés.
+    vu = {}
+    for ed in EDITIONS:
+        for r, e in rel[ed].items():
+            if stat.S_ISREG(e[0]):
+                vu.setdefault((r, e[4]), []).append(e[9])
+    a_hacher = sorted({p for l in vu.values() if len(l) > 1 for p in l})
+    dire('empreintes de', len(a_hacher), 'fichiers')
+    h = hacher(a_hacher)
+    pickle.dump((rel, h), open(f, 'wb')); marquer(w, 'index')
+    return rel, h
+
+
+def repartir(rel, h):
+    """{couche commune: [(chemin relatif, entrée source)]}, et pour chaque édition ce qui en est sorti."""
+    groupes = {}
+    for ed in EDITIONS:
+        for r, e in rel[ed].items():
+            if not stat.S_ISDIR(e[0]):
+                groupes.setdefault((r, cle(e, h)), {})[ed] = e
+    place_ = {n: [] for n, _ in COUCHES}; sortis = {ed: [] for ed in EDITIONS}
+    for (r, _), par_ed in groupes.items():
+        reste = set(par_ed)
+        for n, eds in COUCHES:
+            if eds <= reste:
+                place_[n].append((r, par_ed[sorted(eds)[0]])); reste -= eds
+                for ed in eds:
+                    sortis[ed].append(r)
+    return place_, sortis
+
+
+def poser_meta(src, dst):
+    """Propriétaire, droits, xattrs puis date : chown efface setuid et capacités, d'où cet ordre."""
+    s = os.lstat(src); lien = stat.S_ISLNK(s.st_mode)
+    os.chown(dst, s.st_uid, s.st_gid, follow_symlinks=False)
+    if not lien:
+        os.chmod(dst, stat.S_IMODE(s.st_mode))
+    for k, v in xattrs(src):
+        os.setxattr(dst, k, v, follow_symlinks=False)
+    os.utime(dst, ns=(s.st_atime_ns, s.st_mtime_ns), follow_symlinks=False)
+
+
+def copier_couches(w, rel, place_):
+    for n, _ in COUCHES:
+        if fait(w, f'copie-{n}'):
+            continue
+        place(w)
+        d = f'{w}/couches/{n}'; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+        dire('copie', n, len(place_[n]), 'entrées')
+        dossiers = set()
+        for r, _ in place_[n]:
+            p = os.path.dirname(r)
+            while p and p not in dossiers:
+                dossiers.add(p); p = os.path.dirname(p)
+        ref = {r: e for ed in EDITIONS for r, e in rel[ed].items() if stat.S_ISDIR(e[0])}
+        for r in sorted(dossiers):
+            os.makedirs(f'{d}/{r}')
+        liens = {}  # liens physiques de la source, gardés dans la couche
+        for r, e in place_[n]:
+            src, dst = e[9], f'{d}/{r}'; s = os.lstat(src)
+            if stat.S_ISREG(s.st_mode) and s.st_nlink > 1 and (s.st_dev, s.st_ino) in liens:
+                os.link(liens[(s.st_dev, s.st_ino)], dst); continue
+            if stat.S_ISREG(s.st_mode):
+                shutil.copyfile(src, dst); liens[(s.st_dev, s.st_ino)] = dst
+            elif stat.S_ISLNK(s.st_mode):
+                os.symlink(os.readlink(src), dst)
+            else:
+                os.mknod(dst, s.st_mode, s.st_rdev)
+            poser_meta(src, dst)
+        for r in sorted(dossiers, key=len, reverse=True):
+            poser_meta(ref[r][9], f'{d}/{r}')
+        marquer(w, f'copie-{n}')
+
+
+def installation(w, rel, ed):
+    """Couche d'une ligne : l'installateur déroule les couches de l'entrée, de bas en haut, sans whiteout à gérer."""
+    d = f'{w}/couches/{ed}-installation'; shutil.rmtree(d, ignore_errors=True)
+    r = UNPACKFS; os.makedirs(f'{d}/{os.path.dirname(r)}')
+    open(f'{d}/{r}', 'w').write(
+        f'# GulOS Master : {NOMS[ed]} s\'installe depuis ses couches, de bas en haut (tools/master-assemble).\n'
+        'unpack:\n' + ''.join(f'  - source: "/run/live/medium/live/{n}.squashfs"\n    sourcefs: "squashfs"\n'
+                              '    destination: ""\n' for n in empiler(ed)[:-1]))
+    poser_meta(rel[ed][r][9], f'{d}/{r}'); os.utime(f'{d}/{r}')
+    p = os.path.dirname(r)
+    while p:
+        poser_meta(rel[ed][p][9], f'{d}/{p}'); p = os.path.dirname(p)
+    poser_meta(f'{rel[ed][r][9][:-len(r)]}', d)
+
+
+def squashfs(w, rel, sortis, orig):
+    niveau = '3' if os.environ.get('GULOS_ESSAI') == '1' else '19'
+    os.makedirs(f'{w}/live', exist_ok=True)
+    opts = ['-comp', 'zstd', '-Xcompression-level', niveau, '-b', '131072', '-noappend', '-xattrs', '-no-progress',
+            '-quiet']
+    for n in [n for n, _ in COUCHES] + EDITIONS + [f'{ed}-installation' for ed in EDITIONS]:
+        if fait(w, f'sq-{n}'):
+            continue
+        place(w)
+        dire('mksquashfs', n, 'zstd', niveau)
+        o = f'{w}/live/{n}.squashfs'
+        if os.path.exists(o):
+            os.unlink(o)
+        if n in EDITIONS:  # la squashfs de l'édition, montée, moins ce qui est parti dans les couches communes
+            ex = f'{w}/exclure-{n}.txt'
+            open(ex, 'w').write(''.join(f'{r}\n' for r in sorted(sortis[n])))
+            run('mksquashfs', orig[n], o, *opts, '-ef', ex, stdout=sp.DEVNULL)
+        else:
+            if n.endswith('-installation'):
+                installation(w, rel, n[:-13])
+            run('mksquashfs', f'{w}/couches/{n}', o, *opts, stdout=sp.DEVNULL)
+        marquer(w, f'sq-{n}')
+    for ed in EDITIONS:  # de bas en haut : live-boot met la dernière ligne au-dessus
+        open(f'{w}/live/filesystem.{ed}.module', 'w').write(''.join(f'{n}.squashfs\n' for n in empiler(ed)))
+
+
+def verifier(w, orig, m):
+    """Monte chaque empilement comme live-boot et le compare à la squashfs d'origine."""
+    ok = True
+    for ed in EDITIONS:
+        if fait(w, f'verif-{ed}'):
+            continue
+        base = len(m.pts)
+        try:
+            pts = []
+            for n in empiler(ed):
+                pts.append(f'{w}/mnt/{n}'); m.squashfs(f'{w}/live/{n}.squashfs', pts[-1])
+            pile = f'{w}/mnt/pile-{ed}'; m.overlay(pts, pile)
+            dire('vérification', ed)
+            a, b = releve(orig[ed]), releve(pile)
+            ha = hacher([e[9] for e in a.values() if stat.S_ISREG(e[0])])
+            hb = hacher([e[9] for e in b.values() if stat.S_ISREG(e[0])])
+            diff = sorted(set(a) ^ set(b))
+            diff += sorted(r for r in set(a) & set(b) if cle(a[r], ha) != cle(b[r], hb)
+                           and not (stat.S_ISDIR(a[r][0]) and a[r][:4] == b[r][:4] and a[r][7:9] == b[r][7:9]))
+            attendu = empreinte(f'{w}/couches/{ed}-installation/{UNPACKFS}')
+            voulu = [r for r in diff if r == UNPACKFS and hb.get(b[r][9]) == attendu and a[r][:4] == b[r][:4]]
+            diff = [r for r in diff if r not in voulu]
+            n_reg = sum(1 for e in a.values() if stat.S_ISREG(e[0]))
+            print(f'  {ed} : {len(a)} entrées, {n_reg} fichiers comparés par SHA-256, {len(diff)} différence(s) ;'
+                  f' unpackfs.conf des couches : {"oui" if voulu else "NON"}', flush=True)
+            for r in diff[:20]:
+                print('   ', r, a.get(r, ('absent',))[:9], b.get(r, ('absent',))[:9])
+            if diff or not voulu:
+                ok = False
+            else:
+                marquer(w, f'verif-{ed}')
+        finally:
+            m.defaire(base)
+    if not ok:
+        sys.exit('empilement différent de l\'édition : ISO non produite')
+
+
+def cpio_newc(entrees):
+    """Archive cpio « newc » ; entrées : (nom, mode, contenu ou None pour un dossier)."""
+    out = b''; ino = 1
+    for nom, mode, data in entrees + [('TRAILER!!!', 0, b'')]:
+        data = data or b''; n = nom.encode() + b'\0'
+        out += b'070701' + b''.join(b'%08X' % v for v in (ino, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(n), 0)) + n
+        out += b'\0' * (-len(out) % 4)
+        out += data + b'\0' * (-len(data) % 4)
+        ino += 1
+    return out + b'\0' * (-len(out) % 512)
+
+
+def initrds(w, orig):
+    """L'initrd de chaque édition, tel quel, suivi d'une archive qui ajoute le garde-fou des couches."""
+    garde = open(f'{DEPOT}/editions/master/garde-couches', 'rb').read().replace(b'\r\n', b'\n')
+    ajout = cpio_newc([('scripts', 0o40755, None), ('scripts/live-realpremount', 0o40755, None),
+                       ('scripts/live-realpremount/gulos-couches', 0o100755, garde),
+                       # run_scripts ne fait que sourcer ORDER (initramfs-tools 0.148) : sans lui, init meurt.
+                       ('scripts/live-realpremount/ORDER', 0o100644,
+                        b'/scripts/live-realpremount/gulos-couches "$@"\n[ -e /conf/param.conf ] && . /conf/param.conf\n')])
+    for ed in EDITIONS:
+        src = [f'{orig[ed]}/boot/{n}' for n in os.listdir(f'{orig[ed]}/boot') if n.startswith('initrd.img-')][0]
+        data = open(src, 'rb').read()
+        open(f'{w}/live/initrd-{ed}.img', 'wb').write(data + b'\0' * (-len(data) % 4) + ajout)
+
+
+def menu(w, noyau):
+    def entree(ed, titre, extra, touche=None):
+        hk = f' --hotkey={touche}' if touche else ''
+        return (f'menuentry "{titre}" --class gulos-{ed} --class gulos{hk} {{\n'
+                f'\tlinux\t/live/{noyau} boot=live module={ed} components quiet splash username=gulo hostname=gulos '
+                f'findiso=${{iso_path}} {extra}\n\tinitrd\t/live/initrd-{ed}.img\n}}\n')
+    fr = 'locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris'
+    en = 'locales=en_US.UTF-8 keyboard-layouts=us'
+    c = ['source /boot/grub/config.cfg\nset timeout=8\n\n']
+    c += [entree(ed, f'GulOS {NOMS[ed]}', fr, TOUCHES[ed]) for ed in EDITIONS]
+    c.append('submenu "English" --class gulos --hotkey=n {\n\tsource /boot/grub/theme.cfg\n')
+    c += ['\t' + entree(ed, f'GulOS {NOMS[ed]} - English', en).replace('\n', '\n\t') + '\n' for ed in EDITIONS]
+    c.append('}\nsubmenu "Affichage minimal / Safe graphics" --class gulos-safe --hotkey=s {\n\tsource /boot/grub/theme.cfg\n')
+    c += ['\t' + entree(ed, f'GulOS {NOMS[ed]} - Affichage minimal', fr + ' nomodeset').replace('\n', '\n\t') + '\n'
+          for ed in EDITIONS]
+    c.append('}\nsubmenu "Outils / Tools" --class tools --hotkey=o {\n\tsource /boot/grub/theme.cfg\n'
+             '\tsource /boot/grub/memtest.cfg\n'
+             '\tmenuentry "Vérifier le support / Verify medium" --class verify {\n'
+             f'\t\tlinux\t/live/{noyau} boot=live module=kit components username=gulo hostname=gulos '
+             'findiso=${iso_path} verify-checksums\n\t\tinitrd\t/live/initrd-kit.img\n\t}\n'
+             '\tif [ "${grub_platform}" = "efi" ]; then\n\t\tmenuentry "UEFI" --class efi {\n\t\t\tfwsetup\n\t\t}\n\tfi\n}\n')
+    open(f'{w}/grub.cfg', 'w').write(''.join(c))
+    # Thème : celui de build.sh, aux couleurs de Master.
+    t = f'{w}/live-theme'; shutil.rmtree(t, ignore_errors=True)
+    shutil.copytree(f'{DEPOT}/branding/grub/theme', t)
+    shutil.copytree(f'{DEPOT}/branding/editions/master/grub', t, dirs_exist_ok=True)
+    shutil.copy(f'{t}/icons/gulos-master.png', f'{t}/icons/gulos.png')
+    os.rename(f'{t}/theme.txt.in', f'{t}/theme.txt')
+
+
+def iso(w, isos, orig):
+    place(w)
+    version = open(f'{DEPOT}/VERSION').read().strip()
+    base = isos['den']
+    noyau = [n for n in os.listdir(f'{orig["den"]}/boot') if n.startswith('vmlinuz-')][0]
+    for ed in EDITIONS:  # un seul noyau pour toutes les entrées
+        if empreinte(f'{orig[ed]}/boot/{noyau}') != empreinte(f'{orig["den"]}/boot/{noyau}'):
+            sys.exit(f'{ed} : noyau différent de celui de Den')
+    initrds(w, orig); menu(w, noyau)
+    splash = f'{DEPOT}/branding/editions/master/grub-bg-800x600.png'
+    # « Vérifier le support » : la liste de live-build pour ce qui reste de l'ISO de base, refaite pour le reste.
+    run('xorriso', '-osirrox', 'on', '-indev', base, '-extract', '/sha256sum.txt', f'{w}/sha256sum.orig',
+        stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    remplace = ('./live/', './boot/grub/grub.cfg', './boot/grub/live-theme/', './boot/grub/splash.png')
+    lignes = [l.rstrip('\n') for l in open(f'{w}/sha256sum.orig') if not l.split(None, 1)[1].startswith(remplace)]
+    live = sorted(os.listdir(f'{w}/live'))
+    nouveaux = [(f'{w}/live/{f}', f'./live/{f}') for f in live] + [(f'{w}/grub.cfg', './boot/grub/grub.cfg'),
+                                                                      (splash, './boot/grub/splash.png')]
+    for d, _, fs in os.walk(f'{w}/live-theme'):
+        nouveaux += [(os.path.join(d, f), './boot/grub/live-theme/' + os.path.relpath(os.path.join(d, f), f'{w}/live-theme'))
+                     for f in fs]
+    lignes += [f'{empreinte(p)}  {r}' for p, r in nouveaux]
+    open(f'{w}/sha256sum.txt', 'w').write('\n'.join(sorted(lignes, key=lambda l: l.split(None, 1)[1])) + '\n')
+    out = f'{w}/gulos-master-{version}-debian-amd64.iso'
+    if os.path.exists(out):
+        os.unlink(out)
+    cmd = ['xorriso', '-indev', base, '-outdev', out, '-boot_image', 'any', 'replay', '-volid', 'GULOS_MASTER',
+           '-rm', '/live/filesystem.squashfs', '/live/filesystem.packages', '/live/filesystem.packages-remove',
+           f'/live/initrd.img-{noyau[8:]}', '--', '-rm_r', '/boot/grub/live-theme', '--',
+           '-map', f'{w}/live-theme', '/boot/grub/live-theme', '-map', splash, '/boot/grub/splash.png',
+           '-map', f'{w}/sha256sum.txt', '/sha256sum.txt']
+    for p, r in nouveaux:
+        if not r.startswith('./boot/grub/live-theme/') and r != './boot/grub/splash.png':
+            cmd += ['-map', p, r[1:]]
+    dire('ISO')
+    run(*cmd, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    run('sh', '-c', f'cd {w} && sha256sum {os.path.basename(out)} > {os.path.basename(out)}.sha256')
+    return out
+
+
+def main():
+    if len(sys.argv) != 2 + len(EDITIONS) or os.geteuid() != 0:
+        sys.exit(__doc__)
+    w = os.path.abspath(sys.argv[1]); os.makedirs(w, exist_ok=True)
+    isos = dict(a.split('=', 1) for a in sys.argv[2:])
+    if sorted(isos) != sorted(EDITIONS):
+        sys.exit(__doc__)
+    isos = {k: os.path.abspath(v) for k, v in isos.items()}
+    place(w)
+    m = Montages(); orig = {ed: f'{w}/mnt/orig-{ed}' for ed in EDITIONS}
+    try:
+        for ed in EDITIONS:
+            m.squashfs(isos[ed], orig[ed], decalage(isos[ed]))
+        rel, h = indexer(w, orig)
+        place_, sortis = repartir(rel, h)
+        copier_couches(w, rel, place_)
+        squashfs(w, rel, sortis, orig)
+        verifier(w, orig, m)
+        out = iso(w, isos, orig)
+    finally:
+        m.defaire()
+    noms = [n for n, _ in COUCHES] + EDITIONS
+    print('\nCouches (Mio) :', ', '.join(f'{n} {os.path.getsize(f"{w}/live/{n}.squashfs") >> 20}' for n in noms))
+    separees = sum(os.path.getsize(i) for i in isos.values())
+    t = os.path.getsize(out)
+    print(f'ISO : {out} ({t >> 20} Mio) ; ISO séparées : {separees >> 20} Mio ; gain {100 - 100 * t // separees} %')
+
+
+if __name__ == '__main__':
+    main()

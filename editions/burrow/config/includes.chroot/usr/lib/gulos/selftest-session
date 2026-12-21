@@ -1,0 +1,3 @@
+# Lu par le selftest du socle. Burrow n'a pas de bureau : en live, cage porte l'installateur ; installé, la session est la
+# page web (cockpit.socket actif).
+session() { pgrep -x -u 1000 cage > /dev/null || { ! grep -qw boot=live /proc/cmdline && systemctl is-active --quiet cockpit.socket; }; }

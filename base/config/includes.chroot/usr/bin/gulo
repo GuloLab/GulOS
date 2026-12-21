@@ -129,7 +129,7 @@ entretien() {
     copier_boot
     snapper --no-dbus -c root create -c important -d "$(t "système installé" "installed system")"
   fi
-  if systemctl -q is-active display-manager.service; then noyau_secours; fi
+  if systemctl -q is-active display-manager.service || systemctl -q is-active cockpit.socket; then noyau_secours; fi
   [[ ! -e $pause ]] || find "$pause" -mtime +7 -delete
   menu
 }

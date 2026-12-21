@@ -1,6 +1,6 @@
 # Catalogue unique des applications proposées (docs/prompts/00-socle.md, § 3 ; 07-catalogue.md), lu par « gulo setup ».
-# « gulo setup --verifier » échoue si un champ manque, si un besoin est inconnu ou conseillé deux fois, ou si un paquet
-# Debian n'existe pas ; tools/releve-catalogue.sh contrôle en plus Flathub, la licence, la taille et la fin de vie.
+# « gulo setup --verifier » échoue si un champ manque, si un besoin est inconnu ou conseillé deux fois sous un même
+# bureau, ou si un paquet Debian n'existe pas ; tools/releve-catalogue.sh contrôle en plus Flathub, la licence, la taille et la fin de vie.
 #
 # Pack : id, nom, editions, besoins (dans l'ordre d'affichage), applications.
 # Application, obligatoires :
@@ -14,7 +14,8 @@
 #   donnees             ce que l'application envoie sans qu'on le lui demande ; « non vérifié » plutôt qu'une supposition
 # Application, facultatifs :
 #   besoin              id d'un besoin du pack (sinon, rangée sous « Autres »)
-#   conseille           true : l'application à prendre pour qui ne veut pas comparer ; une au plus par besoin
+#   conseille           l'application à prendre pour qui ne veut pas comparer : true sous les deux bureaux, kde ou gtk
+#                       sous un seul ; une au plus par besoin et par bureau. true exige des paquets sous les deux
 #   windows             liste de logiciels Windows qu'elle remplace : cherchés dans la fenêtre, affichés sur la fiche
 #   ecoute              ce qu'elle écoute sur le réseau ; le pare-feu de GulOS le bloque, la fiche le dit avant l'installation
 #   service             service ou droits système qu'elle ajoute ; la fiche le dit avant l'installation
@@ -33,6 +34,7 @@ packs:
         nom: Firefox
         besoin: navigateur
         conseille: true
+        windows: [Microsoft Edge, Google Chrome]
         usage: {fr: "Le navigateur de Mozilla", en: "Mozilla's web browser"}
         source: debian
         paquets: [firefox-esr, firefox-esr-l10n-fr]
@@ -60,6 +62,7 @@ packs:
       - id: chromium
         nom: Chromium
         besoin: navigateur
+        windows: [Google Chrome]
         usage: {fr: "Navigateur libre à la base de Chrome ; sans les services de Google", en: "Open source base of Chrome; without Google services"}
         source: debian
         paquets: [chromium, chromium-l10n]
@@ -123,7 +126,7 @@ packs:
       - id: akregator
         nom: Akregator
         besoin: rss
-        conseille: true
+        conseille: kde
         usage: {fr: "Lecteur de flux RSS de KDE", en: "KDE RSS reader"}
         source: debian
         paquets_kde: [akregator]
@@ -142,6 +145,7 @@ packs:
       - id: liferea
         nom: Liferea
         besoin: rss
+        conseille: gtk
         usage: {fr: "Lecteur de flux RSS", en: "RSS reader"}
         source: debian
         paquets_gtk: [liferea]
@@ -234,7 +238,7 @@ packs:
       - id: merkuro
         nom: Merkuro
         besoin: agenda
-        conseille: true
+        conseille: kde
         usage: {fr: "Agenda et contacts de KDE", en: "KDE calendar and contacts"}
         source: debian
         paquets_kde: [merkuro]
@@ -253,6 +257,7 @@ packs:
       - id: gnome-calendar
         nom: {fr: "Agenda (GNOME)", en: "Calendar (GNOME)"}
         besoin: agenda
+        conseille: gtk
         usage: {fr: "Agenda simple de GNOME", en: "Simple GNOME calendar"}
         source: debian
         paquets_gtk: [gnome-calendar]
@@ -473,7 +478,7 @@ packs:
       - id: tokodon
         nom: Tokodon
         besoin: reseaux-libres
-        conseille: true
+        conseille: kde
         usage: {fr: "Client Mastodon de KDE", en: "KDE Mastodon client"}
         source: debian
         paquets_kde: [tokodon]
@@ -483,6 +488,7 @@ packs:
       - id: tuba
         nom: Tuba
         besoin: reseaux-libres
+        conseille: gtk
         usage: {fr: "Client Mastodon de GNOME", en: "GNOME Mastodon client"}
         source: flathub
         paquets: [dev.geopjr.Tuba]
@@ -557,7 +563,7 @@ packs:
       - id: kget
         nom: KGet
         besoin: telechargement
-        conseille: true
+        conseille: kde
         windows: ["Internet Download Manager"]
         usage: {fr: "Gestionnaire de téléchargements de KDE", en: "KDE download manager"}
         source: debian
@@ -578,6 +584,7 @@ packs:
       - id: uget
         nom: uGet
         besoin: telechargement
+        conseille: gtk
         windows: ["Internet Download Manager"]
         usage: {fr: "Gestionnaire de téléchargements", en: "Download manager"}
         source: debian
@@ -637,7 +644,7 @@ packs:
       - id: kdeconnect
         nom: "KDE Connect"
         besoin: partage-local
-        conseille: true
+        conseille: kde
         usage: {fr: "Fichiers et notifications entre le téléphone et ce PC, par le réseau local", en: "Files and notifications between your phone and this PC, over the local network"}
         source: debian
         paquets_kde: [kdeconnect]
@@ -648,6 +655,7 @@ packs:
       - id: localsend
         nom: LocalSend
         besoin: partage-local
+        conseille: gtk
         usage: {fr: "Envoie des fichiers aux appareils du réseau local, sans compte", en: "Sends files to devices on the local network, no account"}
         source: flathub
         paquets: [org.localsend.localsend_app]
@@ -708,7 +716,7 @@ packs:
       - id: krdc
         nom: KRDC
         besoin: bureau-distance
-        conseille: true
+        conseille: kde
         windows: ["Bureau à distance Windows"]
         usage: {fr: "Prend la main sur un autre PC, Windows ou Linux", en: "Take control of another PC, Windows or Linux"}
         source: debian
@@ -719,6 +727,7 @@ packs:
       - id: remmina
         nom: Remmina
         besoin: bureau-distance
+        conseille: gtk
         windows: ["Bureau à distance Windows"]
         usage: {fr: "Bureau à distance RDP, VNC et SSH", en: "RDP, VNC and SSH remote desktop"}
         source: debian
@@ -910,7 +919,7 @@ packs:
       - id: okular
         nom: Okular
         besoin: pdf
-        windows: [Acrobat, SumatraPDF]
+        windows: [Acrobat, SumatraPDF, Adobe Reader]
         usage: {fr: "Lire et annoter des PDF et des livres", en: "Read and annotate PDFs and books"}
         source: debian
         paquets_kde: [okular]
@@ -947,7 +956,8 @@ packs:
       - id: skanpage
         nom: Skanpage
         besoin: numerisation
-        conseille: true
+        conseille: kde
+        windows: [Numériseur Windows]
         usage: {fr: "Numériser des pages et les enregistrer en PDF", en: "Scan pages and save them as PDF"}
         source: debian
         paquets_kde: [skanpage, sane-airscan]
@@ -957,6 +967,8 @@ packs:
       - id: simple-scan
         nom: {fr: "Numériseur de documents", en: "Document Scanner"}
         besoin: numerisation
+        conseille: gtk
+        windows: [Numériseur Windows]
         usage: {fr: "Numériser des pages et les enregistrer en PDF", en: "Scan pages and save them as PDF"}
         source: debian
         paquets_gtk: [simple-scan, sane-airscan]
@@ -1243,7 +1255,7 @@ packs:
       - id: ghostwriter
         nom: Ghostwriter
         besoin: ecriture
-        conseille: true
+        conseille: kde
         usage: {fr: "Éditeur Markdown sans distraction", en: "Distraction-free Markdown editor"}
         source: debian
         paquets_kde: [ghostwriter]
@@ -1253,6 +1265,7 @@ packs:
       - id: focuswriter
         nom: FocusWriter
         besoin: ecriture
+        conseille: gtk
         usage: {fr: "Écrire plein écran, sans distraction", en: "Full-screen writing, no distraction"}
         source: debian
         paquets: [focuswriter]
@@ -1281,7 +1294,7 @@ packs:
       - id: dialect
         nom: Dialect
         besoin: langues
-        conseille: true
+        conseille: gtk
         usage: {fr: "Traduit un texte, par des services en ligne", en: "Translates text using online services"}
         source: debian
         paquets_gtk: [dialect]
@@ -1291,6 +1304,7 @@ packs:
       - id: crow-translate
         nom: "Crow Translate"
         besoin: langues
+        conseille: kde
         usage: {fr: "Traduit un texte et le lit à voix haute", en: "Translates text and reads it aloud"}
         source: debian
         paquets: [crow-translate]
@@ -1650,7 +1664,8 @@ packs:
       - id: gwenview
         nom: Gwenview
         besoin: visionneuse
-        conseille: true
+        conseille: kde
+        windows: [Photos]
         usage: {fr: "Visionneuse d'images de KDE", en: "KDE image viewer"}
         source: debian
         paquets_kde: [gwenview]
@@ -1660,6 +1675,8 @@ packs:
       - id: loupe
         nom: Loupe
         besoin: visionneuse
+        conseille: gtk
+        windows: [Photos]
         usage: {fr: "Visionneuse d'images de GNOME", en: "GNOME image viewer"}
         source: debian
         paquets_gtk: [loupe]
@@ -1735,7 +1752,7 @@ packs:
       - id: flameshot
         nom: Flameshot
         besoin: conversion
-        windows: ["Capture d'écran", Greenshot]
+        windows: [Capture d'écran, Greenshot, Outil Capture]
         usage: {fr: "Capture d'écran annotée", en: "Annotated screenshots"}
         source: debian
         paquets: [flameshot]
@@ -2056,7 +2073,7 @@ packs:
       - id: subtitlecomposer
         nom: "Subtitle Composer"
         besoin: sous-titres
-        conseille: true
+        conseille: kde
         usage: {fr: "Crée et corrige des sous-titres", en: "Creates and fixes subtitles"}
         source: debian
         paquets_kde: [subtitlecomposer]
@@ -2075,6 +2092,7 @@ packs:
       - id: gaupol
         nom: Gaupol
         besoin: sous-titres
+        conseille: gtk
         usage: {fr: "Édition de sous-titres, simple", en: "Simple subtitle editing"}
         source: debian
         paquets_gtk: [gaupol]
@@ -2131,7 +2149,7 @@ packs:
       - id: kamoso
         nom: Kamoso
         besoin: webcam
-        conseille: true
+        conseille: kde
         usage: {fr: "Photos et vidéos avec la webcam, de KDE", en: "Webcam photos and videos for KDE"}
         source: debian
         paquets_kde: [kamoso]
@@ -2141,6 +2159,7 @@ packs:
       - id: snapshot
         nom: Snapshot
         besoin: webcam
+        conseille: gtk
         usage: {fr: "Photos et vidéos avec la webcam, de GNOME", en: "Webcam photos and videos for GNOME"}
         source: debian
         paquets_gtk: [gnome-snapshot]
@@ -2234,6 +2253,7 @@ packs:
         nom: Strawberry
         besoin: lecteur-audio
         conseille: true
+        windows: [iTunes]
         usage: {fr: "Lecteur et bibliothèque de musique complets", en: "Full music player and library"}
         source: debian
         paquets: [strawberry]
@@ -2243,6 +2263,7 @@ packs:
       - id: elisa
         nom: Elisa
         besoin: lecteur-audio
+        windows: [Groove Musique]
         usage: {fr: "Lecteur de musique de KDE", en: "KDE music player"}
         source: debian
         paquets_kde: [elisa]
@@ -2325,7 +2346,7 @@ packs:
       - id: shortwave
         nom: Shortwave
         besoin: en-ligne
-        conseille: true
+        conseille: gtk
         usage: {fr: "Écoute des radios du monde entier", en: "Listen to radios from around the world"}
         source: debian
         paquets_gtk: [shortwave]
@@ -2345,6 +2366,7 @@ packs:
       - id: kasts
         nom: Kasts
         besoin: en-ligne
+        conseille: kde
         usage: {fr: "Podcasts, de KDE", en: "Podcasts for KDE"}
         source: debian
         paquets_kde: [kasts]
@@ -3368,7 +3390,7 @@ packs:
       - id: kleopatra
         nom: Kleopatra
         besoin: chiffrement
-        conseille: true
+        conseille: kde
         usage: {fr: "Clés GnuPG, chiffrement et signature de fichiers", en: "GnuPG keys, file encryption and signing"}
         source: debian
         paquets_kde: [kleopatra]
@@ -3378,6 +3400,7 @@ packs:
       - id: seahorse
         nom: {fr: "Mots de passe et clés (Seahorse)", en: "Passwords and Keys (Seahorse)"}
         besoin: chiffrement
+        conseille: gtk
         usage: {fr: "Gère clés GnuPG, SSH et trousseaux", en: "Manages GnuPG and SSH keys and keyrings"}
         source: debian
         paquets_gtk: [seahorse]
@@ -3533,7 +3556,8 @@ packs:
       - id: kup
         nom: Kup
         besoin: sauvegarde
-        conseille: true
+        conseille: kde
+        windows: [Historique des fichiers]
         usage: {fr: "Copies régulières de tes dossiers sur un disque externe, à régler dans Configuration du système", en: "Regular copies of your folders to an external disk, set up in System Settings"}
         source: debian
         paquets_kde: [kup-backup, bup, rsync]
@@ -3543,6 +3567,8 @@ packs:
       - id: deja-dup
         nom: {fr: "Sauvegardes (Déjà Dup)", en: "Backups (Déjà Dup)"}
         besoin: sauvegarde
+        conseille: gtk
+        windows: [Historique des fichiers]
         usage: {fr: "Copies régulières de tes dossiers sur un disque externe", en: "Regular copies of your folders to an external disk"}
         source: debian
         paquets_gtk: [deja-dup]
@@ -3703,7 +3729,7 @@ packs:
       - id: filelight
         nom: Filelight
         besoin: espace
-        conseille: true
+        conseille: kde
         windows: [WinDirStat]
         usage: {fr: "Voir ce qui remplit le disque", en: "See what fills the disk"}
         source: debian
@@ -3714,6 +3740,7 @@ packs:
       - id: baobab
         nom: {fr: "Analyseur d'utilisation des disques (Baobab)", en: "Disk Usage Analyzer (Baobab)"}
         besoin: espace
+        conseille: gtk
         windows: [WinDirStat]
         usage: {fr: "Voir ce qui remplit le disque", en: "See what fills the disk"}
         source: debian
@@ -4012,7 +4039,7 @@ packs:
       - id: yakuake
         nom: Yakuake
         besoin: terminal
-        conseille: true
+        conseille: kde
         usage: {fr: "Terminal qui descend du haut de l'écran", en: "Terminal that drops down from the top of the screen"}
         source: debian
         paquets_kde: [yakuake]
@@ -4040,6 +4067,7 @@ packs:
       - id: guake
         nom: Guake
         besoin: terminal
+        conseille: gtk
         usage: {fr: "Terminal qui descend du haut de l'écran, pour GNOME", en: "Drop-down terminal for GNOME"}
         source: debian
         paquets_gtk: [guake]
@@ -4770,7 +4798,7 @@ packs:
       - id: gnome-boxes
         nom: {fr: "Machines (GNOME Boxes)", en: "Boxes (GNOME Boxes)"}
         besoin: machines
-        conseille: true
+        conseille: gtk
         usage: {fr: "Machines virtuelles, simples", en: "Simple virtual machines"}
         source: debian
         paquets_gtk: [gnome-boxes]
@@ -4781,6 +4809,7 @@ packs:
       - id: virt-manager
         nom: {fr: "Gestionnaire de machines virtuelles", en: "Virtual Machine Manager"}
         besoin: machines
+        conseille: kde
         usage: {fr: "Machines virtuelles avancées, avec libvirt", en: "Advanced virtual machines with libvirt"}
         source: debian
         paquets: [virt-manager, libvirt-daemon-system]
@@ -5418,7 +5447,7 @@ packs:
       - id: gnome-recipes
         nom: {fr: "Recettes (GNOME)", en: "Recipes (GNOME)"}
         besoin: maison
-        conseille: true
+        conseille: gtk
         usage: {fr: "Livre de recettes de cuisine", en: Cookbook}
         source: debian
         paquets_gtk: [gnome-recipes]
@@ -5446,6 +5475,7 @@ packs:
       - id: rsibreak
         nom: RSIBreak
         besoin: maison
+        conseille: kde
         usage: {fr: "Rappelle de faire des pauses, de KDE", en: "Break reminders for KDE"}
         source: debian
         paquets_kde: [rsibreak]
@@ -5464,7 +5494,7 @@ packs:
       - id: kmag
         nom: KMagnifier
         besoin: accessibilite
-        conseille: true
+        conseille: kde
         usage: {fr: "Loupe d'écran", en: "Screen magnifier"}
         source: debian
         paquets_kde: [kmag]
@@ -5492,6 +5522,7 @@ packs:
       - id: onboard
         nom: Onboard
         besoin: accessibilite
+        conseille: gtk
         usage: {fr: "Clavier à l'écran", en: "On-screen keyboard"}
         source: debian
         paquets_gtk: [onboard]

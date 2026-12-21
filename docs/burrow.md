@@ -1,6 +1,6 @@
 # Burrow : système, page web, Immich
 
-**Statut :** vague 1 du chantier. Écrit d'après [prompts/70-burrow.md](prompts/70-burrow.md) et
+**Statut :** vague 1 du chantier, complétée en vague 4 (miroir, alertes, hors site, mises à jour, WireGuard). Écrit d'après [prompts/70-burrow.md](prompts/70-burrow.md) et
 [71-burrow-logiciels.md](prompts/71-burrow-logiciels.md). Chaque ligne « essayé » renvoie à un essai rejouable dans
 `editions/burrow/tests/`. Le reste est dit « construit, non essayé » ou « non fait ».
 
@@ -18,6 +18,96 @@ ISO d'essai (`GULOS_ESSAI=1`, zstd 3) du 2026-12-21, sous QEMU/KVM. Rejouer : `G
 
 Non essayé : installation en BIOS, installation chiffrée, balayage depuis une vraie adresse publique, redémarrage d'Immich
 après coupure franche, `retirer`, mise à jour.
+
+## Garde : miroir, alertes, hors site, mises à jour, WireGuard (vague 4)
+
+Essayé dans une couche qcow2 du système installé par `burrow.sh`, avec les fichiers de l'arbre posés dedans (pas encore dans
+une ISO installée). Rejouer, en root : `editions/burrow/tests/garde.sh <base.qcow2> [étapes]`. 
+
+Passage complet du 2026-12-21 : **46 vérifications sur 46**, VM de 4 Go (UEFI, Secure Boot), en 50 min environ.
+
+| Promesse | Essai (`garde.sh`, étape) | Résultat |
+|---|---|---|
+| Un disque du miroir arraché en marche : rien de perdu, service maintenu | `miroir` : D2 débranché à chaud (QEMU `device_del`) | Immich répond, photo identique (sha256) ; témoin de 200 Mo relu identique, écriture possible |
+| La panne est signalée | `miroir` | `gulo-burrow etat` : « un disque manque », code 1 ; `gulos-veille` en échec |
+| Disque remplacé, miroir reconstruit | `miroir` : D3 neuf branché à chaud, `gulo-burrow remplacer` | 1,5 s pour 1,4 Go ; scrub de 3,06 Gio « no errors found » ; témoin et photo identiques |
+| Redémarrage avec un disque mort | `degrade` : D2 absent au démarrage | Monté `degraded` après l'attente d'une minute ; Immich répond ; alerte écrite ; disque D4 : remplacé, état « OK » |
+| Alerte SMART locale, rien envoyé | `smart` : `smartd -q onecheck -M test` sur disque ATA | Alerte dans `/var/log/gulos/alertes` et au journal (`crit`) ; `gulos-veille` en échec ; `10mail` non exécuté ; `vu` : vert |
+| WireGuard : rien avant, accès par le tunnel seulement | `wg` : client dans un espace de noms d'adresse publique 192.0.2.2 | Avant : rien sur 51820, page web `000` ; activé : tunnel `200`, direct `000` ; désactivé : port fermé, tunnel `000` |
+| Hors site chiffré, sur un autre disque seulement | `hors` : disque USB | Dossier du disque système refusé ; sauvegarde restic (tag immich, 17,9 Mio) ; disque débranché : « sauté » |
+| Contrôle d'intégrité mensuel | `hors` : `gulo-burrow _verifier` | Scrub et `restic check` sans alerte |
+| Restauration sur une autre machine | `restaure` : couche neuve + disque USB | 69 s, images comprises ; photo identique (sha256) |
+| Mise à jour qui casse un service : retour seul | `maj` A : paquet qui masque Cockpit | Retour à l'instantané d'avant, redémarrage ; version 1, page web `200`, alerte |
+| Mise à jour qui empêche de démarrer : retour seul, sans écran ni clavier | `maj` B : paquet qui remplace `init` par `/bin/false` | 3 démarrages seuls (nouvel état, entrée de retour, état rendu) ; version 1, page web `200`, alerte, `saved_entry=0` |
+| Mise à jour saine avec redémarrage : gardée | `maj` C | Version 4, menu désarmé, aucune alerte |
+| Paquets de contournement retirés | ISO d'essai, `tests/boot.sh` | Python 3 et `gtk-update-icon-cache` restent, tirés par Cockpit et Firefox ESR ; `desktop-base`, `libglib2.0-bin`, Papirus absents. BIOS, UEFI, Secure Boot : 25 vérifications sur 25, aucun service en échec, 477 à 495 Mo, seul 9090 écoute |
+
+### Stockage en miroir : Btrfs RAID1
+
+`gulo-burrow miroir <disque> <disque>` efface deux disques et y met `/srv/burrow` (données des services et sauvegarde
+locale) en Btrfs RAID1, données et métadonnées. Choix, parmi Btrfs, ZFS et mdadm (prompt 70) : **Btrfs RAID1**, parce que
+`btrfs-progs` est déjà dans le socle (mdadm serait un paquet de plus, ZFS un module hors de Debian, à signer pour Secure Boot)
+et que les sommes de contrôle de Btrfs réparent un bloc abîmé depuis l'autre disque, ce que mdadm sous ext4 ne sait pas faire.
+Le disque système reste seul (un instantané n'est pas une sauvegarde : il disparaît avec le disque).
+
+- **Panne en marche** : rien à faire, tout reste lisible et inscriptible ; `gulo-burrow etat` et la page web le signalent.
+- **Remplacement** : `gulo-burrow remplacer <nouveau disque>` trouve le disque absent, recopie depuis le restant, remet en
+  double ce qui a été écrit en un exemplaire pendant la panne, remet les compteurs d'erreurs à zéro.
+- **Démarrage avec un disque mort** : `gulos-donnees.service` attend les deux disques une minute, puis monte avec un seul
+  (`degraded`) et l'écrit dans les alertes. Il passe avant `systemd-logind`, qui lance les conteneurs des services.
+- Non monté, `/srv/burrow` est immuable (`chattr +i`) : rien ne peut s'écrire sur le disque système à la place du miroir.
+- Le miroir se crée **avant** d'installer un service (`/srv/burrow` doit être vide).
+
+### Veille et alertes, sans rien envoyer
+
+`gulos-veille.timer` lance `gulo-burrow etat` 3 min après le démarrage puis chaque heure : disque absent du miroir,
+erreurs de lecture ou d'écriture, données en un seul exemplaire, SMART qui annonce une panne (`smartctl -H`), aucune
+sauvegarde hors site réussie depuis 8 jours, alertes non lues. S'il y a quelque chose, `gulos-veille.service` est **en
+échec** : la carte « Santé » de la page d'administration affiche les services en échec (non vu dans la page : seul
+`systemctl --failed` a été contrôlé). Les alertes vont aussi au journal (priorité `crit`) et dans `/var/log/gulos/alertes`,
+hors du sous-volume système pour survivre à un retour arrière. `gulo-burrow vu` les efface une fois le problème réglé.
+
+- **SMART** : `smartd` (Debian) appelle `/etc/smartmontools/run.d/50gulos`, qui écrit l'alerte. Le courriel de smartd
+  (`10mail`) est désactivé par le crochet 0570. Debian ne lance pas `smartd` en machine virtuelle
+  (`ConditionVirtualization=no`) : l'essai déclenche donc l'alerte par un passage unique (`smartd -q onecheck`, directive
+  `-M test`) sur un disque ATA émulé.
+- **Contrôle d'intégrité mensuel** (`gulos-mensuel.timer`) : `btrfs scrub` de `/` et du miroir, `restic check` d'un
+  douzième des données de chaque dépôt (tout est relu en un an). Une erreur devient une alerte.
+
+### Sauvegarde hors site (règle 3-2-1)
+
+Trois copies : les données, la sauvegarde locale (`/srv/burrow/sauvegardes`), la copie hors site ; deux supports ; une
+hors du domicile. `gulo-burrow hors-site <dossier>` désigne un dossier sur un **autre disque** (USB, partage monté) : un
+dossier du disque système ou du miroir est refusé. Une première sauvegarde part tout de suite, puis chaque nuit
+(`gulos-nuit.timer`, 04:00) : chaque service installé, ici puis hors site, par `gulo-service sauvegarder`. Disque débranché :
+la nuit le saute et le dit ; au bout de 8 jours sans réussite, alerte. Même outil et même phrase que la sauvegarde locale
+(restic, `/etc/gulos/sauvegarde.cle`, **à noter hors du serveur**). Aucun service commercial, aucun identifiant dans le dépôt.
+SFTP n'est pas proposé : restic l'utilise par `ssh`, absent de Burrow (`openssh-client` serait un paquet de plus).
+
+### Mise à jour vérifiée et retour arrière seul
+
+La nuit, après la sauvegarde, `gulo-burrow maj` met à jour par `gulo update` (APT ; les instantanés sont ceux du socle,
+snapper à chaque opération d'APT, ADR 0010). Contrôle ensuite : paquets en ordre, aucun service en échec, page web qui
+répond. En défaut : `gulo rollback` vers l'instantané d'avant, redémarrage, alerte. Si un nouveau noyau (ou
+`/run/reboot-required`) demande un redémarrage, le menu de démarrage est armé avant : `grub-reboot` démarre une fois le
+nouvel état, et l'entrée « annuler la dernière mise à jour » devient celle par défaut (`GRUB_DEFAULT=saved`). Un système
+qui panique redémarre seul (`panic=30`) et prend cette entrée, qui retire son propre choix puis fait le retour depuis
+l'initramfs (mécanisme du socle). Un système qui démarre est contrôlé à la veille suivante : sain, le menu est désarmé ;
+en défaut, retour et redémarrage. Système déjà en défaut avant : la mise à jour est reportée, avec une alerte. Après un
+retour, les mises à jour sont en pause 7 jours (règle du socle). Sur Burrow, cette mise à jour de la nuit remplace celle du
+socle (`apt-daily-upgrade.timer` désactivé par le crochet 0570). Heure : `systemctl edit gulos-nuit.timer`.
+
+Limites : un système qui se fige sans paniquer (ni redémarrer) attend ; un chien de garde matériel le couvrirait, non fait.
+Le noyau de l'entrée de retour est `/boot/gulos/vmlinuz` du socle, qui n'est rafraîchi que là où un gestionnaire
+d'affichage tourne : sur Burrow, c'est le noyau de l'installation (demande au socle, voir le retour de la vague 4).
+
+### WireGuard
+
+`gulo-burrow wireguard activer` crée la clé du serveur (sur le serveur seulement), ouvre **51820/udp** à toute adresse et
+démarre `wg-quick@wg0` (10.77.0.1/24). `ajouter <nom> <adresse publique>` affiche la configuration d'un appareil (sa clé
+n'est gardée nulle part sur le serveur) ; par le tunnel, l'appareil a une adresse 10.77.0.x, donc privée, et ouvre la page
+web comme sur le réseau local. `desactiver` arrête tout et referme le port. WireGuard ne répond à aucun paquet non signé :
+un balayage depuis Internet ne voit pas le port.
 
 ## Ce qui est construit
 
@@ -38,8 +128,9 @@ Le pare-feu (`/etc/nftables.conf` de Burrow) refuse tout en entrée sauf ce tabl
 |---|---|---|---|
 | 9090/tcp | Cockpit (page d'administration) | Toujours | Prompt 71 § 1 : seule exception avant activation. Port par défaut de Cockpit |
 | 2283/tcp | Immich | Après `gulo-service installer immich` | Port par défaut d'Immich ; le fichier `/etc/gulos/nft.d/immich.nft` n'existe qu'à ce moment |
+| 51820/udp | WireGuard | Après `gulo-burrow wireguard activer`, jusqu'à `desactiver` | Port par défaut de WireGuard. **Seul port ouvert à toute adresse**, Internet compris (accès distant, prompt 70) ; WireGuard ne répond à aucun paquet non signé |
 
-Aucun port n'est ouvert vers Internet. Samba et NUT sont installés et arrêtés.
+Aucun port n'est ouvert vers Internet tant que WireGuard n'est pas activé. Samba et NUT sont installés et arrêtés.
 
 ## Page web
 
@@ -76,7 +167,9 @@ Licences relevées de mémoire des projets, non relues dans les images : à conf
 
 ## Non fait
 
-Disques redondants, instantanés, contrôle d'intégrité, alerte SMART, WireGuard, sauvegarde hors site guidée, mise à jour avec
-retour automatique, retrait avec export, ajout d'un conteneur Quadlet « hors catalogue », fiche de service dans la page web
+Retrait avec export, ajout d'un conteneur Quadlet « hors catalogue », fiche de service dans la page web
 (il n'y a que la ligne de commande), les autres services du tableau du prompt 71, `borgbackup` (retiré), clés `libpam-u2f`,
-UPS (`nut-client` installé, arrêté), comparaison Btrfs / ZFS / mdadm du prompt 70, Burrow comme cible de sauvegarde de Kit, Den, Frenzy.
+UPS (`nut-client` installé, arrêté), Burrow comme cible de sauvegarde de Kit, Den, Frenzy, sauvegarde hors site par SFTP
+(il faudrait `openssh-client`), restauration mensuelle complète (le contrôle mensuel relit un douzième des données),
+chien de garde matériel, miroir du disque système, retrait d'un appareil WireGuard (à la main dans `wg0.conf`), test du
+retour arrière automatique sur une ISO installée (essayé dans une couche du système installé, fichiers de l'arbre posés).
