@@ -178,7 +178,12 @@ F
       h=$(nft -e -a insert rule inet filter mode ip daddr 192.168.88.1 udp dport 1194 accept | sed -n 's/.*# handle //p') # témoin : l'ancienne règle, sans oifname
       python3 -c "$PT" 2> /dev/null; T "témoin : règle sans interface, l'envoi par le tunnel passe" 0 $?; nft delete rule inet filter mode handle "$h"
       l=$(hote_tor); T "hôte, VPN : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"
-      [[ $l == *'"IsTor":true'* ]] || { journalctl -u tor@default --no-pager -n 12 -o cat | sed 's/^/INFO diag tor-hôte /'; ss -4 -tnp state established | grep -c '"tor"' | sed 's/^/INFO diag tor-hôte connexions /'; }
+      [[ $l == *'"IsTor":true'* ]] || { journalctl -u tor@default --no-pager -n 12 -o cat | sed 's/^/INFO diag tor-hôte /'; ss -4 -tnp state established | grep -c '"tor"' | sed 's/^/INFO diag tor-hôte connexions /'
+        python3 -c "
+import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect('/run/tor/control')
+s.send(b'AUTHENTICATE ' + open('/run/tor/control.authcookie', 'rb').read().hex().encode() + b'\r\nGETINFO status/bootstrap-phase network-liveness status/circuit-established entry-guards\r\nQUIT\r\n')
+import time; time.sleep(1); print(s.recv(65536).decode(errors='replace'))" 2>&1 | tail -n 12 | sed 's/^/INFO diag tor-hôte /'
+        i=$SECONDS; while ((SECONDS - i < 360)); do l=$(hote_tor 10) && [[ $l == *IsTor* ]] && break; sleep 2; done; echo "INFO diag tor-hôte : $((SECONDS - i)) s de plus : $l"; } # mesure, sans changer le verdict
       gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte derrière le VPN" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"
       a=$(va poste-alice "$WEB" 130); T "alice, OpenVPN UDP : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"; T "alice : adresse publique jamais vue" refus "$(dit "$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC)" "$a")"
       coupures "OpenVPN UDP" $SU openvpn
@@ -254,7 +259,99 @@ mtu() { # essai ciblé (piste MTU du point rouge) : web d'alice derrière OpenVP
   routeur "nft delete table ip bh"; cas "trou noir retiré"
   passer hors-ligne; echo GHOST-FIN
 }
+# Urgence (lot 4), sur un Ghost chiffré : l'extérieur tape les phrases à l'invite de l'initramfs (GHOST-PHRASES), tient
+# des touches (GHOST-TOUCHE), retire la clé USB, fait des vidages de la mémoire et chronomètre les arrêts.
+urgence() {
+  local e=/var/lib/essai-etape n v d r g l k; n=$(cat $e 2> /dev/null || echo 1); echo "INFO étape $n"
+  v=$(lsblk -nrpo NAME,FSTYPE | awk '$2 == "crypto_LUKS" {print $1; exit}')
+  slots() { cryptsetup luksDump "$v" | awk '/^Keyslots:/ {k = 1; next} /^[A-Za-z]/ {k = 0} k && /^ +[0-9]+: / {n++} END {print n + 0}'; }
+  case $n in
+    1) T "hôte : disque chiffré" 0 "$([[ -n $v ]]; echo $?)" "$v"
+      T "mémoire libérée remise à zéro (init_on_free=1)" 0 "$(grep -qw init_on_free=1 /proc/cmdline; echo $?)" "$(cat /proc/cmdline)"
+      r=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate); T "pas d'hibernation" 0 "$(dit '"yes"' "$r" | tr 01 10)" "$r"
+      T "pas d'espace d'échange" 0 "$(swapon --noheadings | wc -l)"
+      # Couper : depuis Tor, tout s'arrête, connexions établies comprises ; reprendre rétablit le mode d'avant
+      passer tor; connecte "Tor, avant Couper"
+      gulo-ghost couper > $E/o 2>&1; T "Couper" 0 $? "$(cat $E/o)"
+      T "Couper : chaîne du pare-feu vide" 0 "$(nft list chain inet filter mode | grep -c accept)"
+      hote_tor 15 > /dev/null; T "Couper : Tor de l'hôte" refus $?
+      T "Couper : réseau éteint" 0 "$(dit disabled "$(nmcli networking)")" "$(nmcli networking)"
+      T "Couper : mode gardé pour la reprise" 0 "$(dit tor "$(cat /var/lib/gulos/ghost/reseau)")"
+      gulo-ghost reprendre > $E/o 2>&1; T "Reprendre" 0 $? "$(tail -n 2 $E/o)"; connecte "Tor, après Reprendre"
+      # Mémoire : une marque dans le poste d'alice, trouvée dans le vidage tant qu'il vit, plus après sa fermeture
+      gg ouvrir alice > /dev/null 2>&1; pret poste-alice; T "alice ouverte" 0 $?
+      va poste-alice 'nohup python3 -c "import time; m = (b\"QX7\" + b\"RAM\" + b\"9Z \") * 200000; time.sleep(3600)" > /dev/null 2>&1 & sleep 3; echo ok' > /dev/null
+      echo "GHOST-VIDAGE alice-ouverte present"; sleep 8
+      gg fermer alice; sleep 3; echo "GHOST-VIDAGE alice-fermee absent"; sleep 8
+      # Une identité seule : ses clés effacées sur place, une autre intacte
+      printf 'phrase-de-bob-7f3a\n' > $E/pbob; printf 'phrase-de-carol-7f3a\n' > $E/pcarol
+      for i in bob carol; do gg ouvrir $i persistant < $E/p$i > /dev/null 2>&1; pret poste-$i; gg fermer $i; done
+      g=/var/lib/gulos/ghost/identites/$(printf gulos-ghost:bob | sha256sum | cut -c1-32); l=/var/lib/gulos/ghost/lien-bob
+      ln "$g/poste.qcow2" $l # même fichier, autre nom : la destruction doit l'atteindre aussi
+      ph() { qemu-img check -q --object "secret,id=k,file=$2" --image-opts "driver=qcow2,encrypt.key-secret=k,file.filename=$1" > /dev/null 2>&1; echo $?; }
+      T "bob : sa phrase ouvre son disque" 0 "$(ph $l $E/pbob)"
+      T "garde : sans copie sur écriture" 0 "$(lsattr -d /var/lib/gulos/ghost/identites | awk '{print $1}' | grep -q C; echo $?)" "$(lsattr -d /var/lib/gulos/ghost/identites)"
+      k=$(python3 -c "
+import struct, sys
+f = open(sys.argv[1], 'rb'); h = f.read(104); o = struct.unpack('>I', h[100:104])[0]; f.seek(o)
+while True:
+    t, n = struct.unpack('>II', f.read(8)); d = f.read((n + 7) & ~7)
+    if t == 0x0537be77: a = struct.unpack('>Q', d[:8])[0]; break
+f.seek(a + 168); print(f.read(36).decode())" $l) # UUID de l'en-tête LUKS de bob
+      T "bob : UUID de son en-tête lu" 0 "$([[ $k =~ ^[0-9a-f-]{36}$ ]]; echo $?)" "$k"
+      printf 'TEMOIN-COW-%s\n' "$(date +%N)" > /root/temoin; t=$(cat /root/temoin); sync
+      python3 -c "import os; f = open('/root/temoin', 'r+b'); f.write(os.urandom(64)); f.flush(); os.fsync(f.fileno())"; sync
+      gulo-ghost detruire bob > $E/o 2>&1; T "bob : détruite" 0 $? "$(cat $E/o)"; sync
+      T "bob : dossier retiré" 1 "$([[ -e $g ]]; echo $?)"
+      T "bob : la bonne phrase n'ouvre plus le disque gardé sous un autre nom" refus "$(ph $l $E/pbob)"
+      g=/var/lib/gulos/ghost/identites/$(printf gulos-ghost:carol | sha256sum | cut -c1-32); T "carol : intacte, sa phrase l'ouvre" 0 "$(ph $g/poste.qcow2 $E/pcarol)"
+      d=$(lsblk -nrpo NAME,TYPE "$v" | awk '$2 == "crypt" {print $1; exit}')
+      r=$(grep -aoF -e "$k" -e "$t" "$d" | sort | uniq -c | xargs) # tout le disque déchiffré : l'ancien en-tête, et le témoin
+      T "témoin : un fichier réécrit sur copie (/root) reste lisible sur le disque" 0 "$(dit "$t" "$r")" "$r"
+      T "bob : l'ancien en-tête n'est plus nulle part sur le disque" refus "$(dit "$k" "$r")" "$r"
+      # Détruire : refusé sans armer ; armer exige la phrase du disque, le mot, une phrase forte et différente
+      gulo-ghost detruire > $E/o 2>&1 < /dev/null; T "Détruire non armé : refusé" refus $? "$(cat $E/o)"
+      T "Détruire non armé : clés intactes" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"
+      while IFS='|' read -r i r; do printf "$r" | gulo-ghost armer > $E/o 2>&1; T "armer : $i" refus $? "$(tail -n 1 $E/o)"; done <<F
+mauvaise phrase du disque|pas-la-phrase\ndétruire\nphrase-de-destruction-7f3a\n
+mauvais mot|azqwm1\ndetruire\nphrase-de-destruction-7f3a\n
+phrase de destruction trop courte|azqwm1\ndétruire\ncourte\n
+phrase de destruction égale à celle du disque|azqwm1\ndétruire\nazqwm1\n
+F
+      T "rien d'armé après les refus" 1 "$([[ -e /etc/cryptsetup-nuke-password/password_hash || -e /var/lib/gulos/ghost/destruction-armee ]]; echo $?)"
+      printf 'azqwm1\ndétruire\nphrase-de-destruction-7f3a\n' | gulo-ghost armer > $E/o 2>&1; T "armer" 0 $? "$(tail -n 1 $E/o)"
+      T "armer : limites affichées avant" 0 "$(grep -c 'SSD\|infraction' $E/o | sed 's/^2$/0/')"
+      T "armer : empreinte dans l'initramfs" 0 "$(lsinitramfs /boot/initrd.img-$(uname -r) | grep -c 'cryptsetup-nuke-password/password_hash' | tr 01 10)"
+      echo "GHOST-TOUCHE ctrl-alt-shift-end 1000"; gulo-ghost detruire > $E/o 2>&1 < /dev/null; T "Détruire, touches relâchées après 1 s : refusé" refus $? "$(tail -n 1 $E/o)"
+      T "Détruire interrompu : clés intactes" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"
+      # Clé USB choisie : son retrait éteint (l'extérieur chronomètre)
+      T "clé USB listée" 0 "$(gulo-ghost cle-usb | grep -c GHOSTCLE | tr 01 10)" "$(gulo-ghost cle-usb | xargs)"
+      gulo-ghost cle-usb GHOSTCLE > /dev/null; echo 2 > $e; sync
+      echo "GHOST-REDEMARRER"; echo "GHOST-CHRONO 5 retrait de la clé USB"; echo "GHOST-USB-RETIRE"; sleep 30
+      T "retrait de la clé : arrêt" 0 1 "toujours allumé après 30 s" ;;
+    2) T "redémarré après le retrait de la clé" 0 0
+      echo 3 > $e; sync; echo "GHOST-REDEMARRER"; echo "GHOST-CHRONO 7 Éteindre (2 s à tenir), touches tenues 3 s"; echo "GHOST-TOUCHE ctrl-alt-end 3000"
+      gulo-ghost eteindre --tenu > $E/o 2>&1 < /dev/null; T "Éteindre : arrêt" 0 1 "$(cat $E/o)" ;;
+    3) T "redémarré après Éteindre" 0 0
+      echo "GHOST-TOUCHE ctrl-alt-end 500"; gulo-ghost eteindre --tenu > $E/o 2>&1 < /dev/null; T "Éteindre, touches relâchées après 0,5 s : rien" refus $? "$(tail -n 1 $E/o)"
+      T "Détruire toujours armé, clés intactes" 0 "$(($(slots) > 0 ? 0 : 1))" "$(slots) emplacements"
+      # Détruire en session : l'extérieur contrôle ensuite le disque éteint (aucun emplacement, la phrase n'ouvre rien)
+      rm -f $e; sync; echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; echo "GHOST-CHRONO 8 Détruire (3 s à tenir), touches tenues 4 s"; echo "GHOST-TOUCHE ctrl-alt-shift-end 4000"
+      gulo-ghost detruire < /dev/null; T "Détruire : arrêt" 0 1 ;;
+  esac
+}
+# Phrase de destruction au démarrage, et coupure de courant en plein geste : chacune sur un disque neuf
+nuke() {
+  local e=/var/lib/essai-etape
+  printf 'azqwm1\ndétruire\nphrase-de-destruction-7f3a\n' | gulo-ghost armer > $E/o 2>&1; T "armer" 0 $? "$(tail -n 1 $E/o)"
+  if [[ $SUITE == nuke ]]; then echo "GHOST-PHRASES phrase-de-destruction-7f3a azqwm1 azqwm1"; echo "GHOST-DISQUE-DETRUIT"; echo GHOST-FIN; sync; systemctl reboot
+  else echo "GHOST-COUPER-SUR gulo-ghost : effacement des clés"; echo "GHOST-DISQUE-DETRUIT"; echo "GHOST-TOUCHE ctrl-alt-shift-end 4000"
+    gulo-ghost detruire < /dev/null; echo GHOST-FIN; fi
+  sleep 60
+}
 if [[ ${SUITE:-} == modes ]]; then modes; exit; fi
+if [[ ${SUITE:-} == urgence ]]; then urgence; echo GHOST-FIN; exit; fi
+if [[ ${SUITE:-} == nuke || ${SUITE:-} == coupure ]]; then nuke; exit; fi
 if [[ ${SUITE:-} == mtu ]]; then mtu; exit; fi
 if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
 if [[ ${SUITE:-} == vpn ]]; then vpn; exit; fi
