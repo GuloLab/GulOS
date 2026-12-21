@@ -119,8 +119,11 @@ coupures() { # nom serveur type : les défaillances du tableau « VPN » du prom
   local t r
   # 40 s de silence : plus que le « ping-restart » de 30 s que pousse le serveur, OpenVPN a donc déjà relancé sa connexion
   routeur muet on; sleep 40; coupe "$1, serveur muet"; routeur muet off; reweb "$1, serveur revenu : web"
+  # tunnel fermé : l'interface d'avant (son numéro) a disparu ; NetworkManager peut en recréer une aussitôt, sous le même nom
+  local x; x=$(cat /sys/class/net/ghost-vpn/ifindex)
   if [[ $3 == openvpn ]]; then pkill -9 -x openvpn; r="démon tué"; else ip link del ghost-vpn; r="interface supprimée"; fi
-  for t in $(seq 25); do [[ -e /sys/class/net/ghost-vpn ]] || break; sleep .2; done; T "$1, $r : tunnel fermé" 0 "$( ((t < 25)); echo $?)" "après $t × 0,2 s"
+  for t in $(seq 25); do [[ $(cat /sys/class/net/ghost-vpn/ifindex 2> /dev/null) == "$x" ]] || break; sleep .2; done
+  T "$1, $r : tunnel fermé" 0 "$( ((t < 25)); echo $?)" "après $t × 0,2 s ; interface $x, puis $(cat /sys/class/net/ghost-vpn/ifindex 2> /dev/null || echo aucune)"
   vpn_pret "$1, $r : le VPN revient seul"; reweb "$1, $r puis revenu : web"
   # Le constat de Kodachi : tunnel disparu, puis réseau reconnecté, puis bail renouvelé. La route ordinaire revient.
   # WireGuard n'a pas de connexion à perdre : son tunnel est retiré à la main, et sa relance suspendue pendant l'essai.
