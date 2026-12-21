@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+"""Logithèque de Kit (GNOME Software), installée au premier geste et lancée à chaque fois ensuite.
+
+Absente de l'image : tant qu'on n'y touche pas, ni elle ni PackageKit ne sont installés, donc rien ne tourne.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk  # noqa: E402
+
+fr = os.environ.get("LC_ALL", os.environ.get("LC_MESSAGES", os.environ.get("LANG", "fr"))).startswith("fr")
+t = (lambda a, b: a if fr else b)
+CMD = ["gnome-software"]
+PAQUETS = ["gnome-software", "gnome-software-plugin-deb", "gnome-software-plugin-flatpak"]
+
+
+def taille():
+    """Mo à télécharger, d'après APT (simulation) ; None si les listes ne sont pas à jour ou sans réseau."""
+    r = subprocess.run(["apt-get", "-s", "--no-install-recommends", "install", *PAQUETS], capture_output=True,
+                       text=True, env={**os.environ, "LC_ALL": "C"})
+    for ligne in r.stdout.splitlines():
+        if ligne.startswith("Need to get"):
+            return ligne.split("Need to get ", 1)[1].split("/")[-1].split(" of ")[0].strip()
+    return None
+
+
+def dialogue(texte, boutons=()):
+    d = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION if boutons else Gtk.MessageType.INFO,
+                          text=t("Logithèque", "Software"), secondary_text=texte)
+    d.set_title(t("Logithèque", "Software"))
+    for nom, code in boutons:
+        d.add_button(nom, code)
+    d.show_all()
+    return d
+
+
+if shutil.which(CMD[0]):
+    os.execvp(CMD[0], CMD + sys.argv[1:])
+
+mo = taille()
+d = dialogue(t("La logithèque n'est pas encore installée : elle ne prend aucune place en mémoire tant qu'on ne s'en sert pas.\n"
+               "Elle sera téléchargée (", "The software centre is not installed yet: it uses no memory until you need it.\n"
+               "It will be downloaded (") + (mo or t("quelques dizaines de Mo", "a few dozen MB")) + t(
+               ") puis ouverte. Un accès au réseau est nécessaire.", ") and opened. A network connection is required."),
+             [(t("Annuler", "Cancel"), Gtk.ResponseType.CANCEL), (t("Installer", "Install"), Gtk.ResponseType.OK)])
+rep = d.run()
+d.destroy()
+if rep != Gtk.ResponseType.OK:
+    sys.exit(0)
+
+w = dialogue(t("Installation de la logithèque en cours…", "Installing the software centre…"))
+p = subprocess.Popen(["pkexec", "/usr/lib/gulos/logitheque-installer"], stderr=subprocess.PIPE, text=True)
+while p.poll() is None:
+    while Gtk.events_pending():
+        Gtk.main_iteration()
+    time.sleep(0.1)
+w.destroy()
+if p.returncode or not shutil.which(CMD[0]):
+    if p.returncode in (126, 127):  # mot de passe refusé ou annulé
+        sys.exit(0)
+    d = dialogue(t("L'installation a échoué. Vérifie la connexion au réseau et réessaie.\n",
+                   "The installation failed. Check the network connection and try again.\n") + (p.stderr.read() or "")[-300:],
+                 [(t("Fermer", "Close"), Gtk.ResponseType.CLOSE)])
+    d.run()
+    sys.exit(1)
+os.execvp(CMD[0], CMD)

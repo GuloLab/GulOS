@@ -1,0 +1,23 @@
+#!/bin/sh
+# Trois services de session ou de système ne démarrent plus qu'au moment où ils servent (docs/prompts/40-kit.md, § 3).
+# Mesures sur Kit installé (VM 6 Go, 2 min après l'ouverture de session) : applet d'impression 26 à 30 Mo,
+# démon de notifications 9 à 12 Mo, assistant d'arrêt des mises à jour 17 à 18 Mo.
+set -e
+
+# Applet d'impression : seulement s'il existe déjà une file d'impression à l'ouverture de la session.
+# Imprimer marche sans elle (CUPS et cups-browsed créent les files) ; elle n'ajoute que les avis d'incident.
+f=/etc/xdg/autostart/print-applet.desktop
+dpkg-divert --local --rename --divert /usr/share/gulos/print-applet.desktop.origine --add "$f"
+sed 's|^Exec=.*|Exec=sh -c "lpstat -p >/dev/null 2>\&1 \&\& exec system-config-printer-applet"|' \
+	/usr/share/gulos/print-applet.desktop.origine > "$f"
+grep -q '^Exec=sh -c "lpstat -p' "$f"
+
+# Démon de notifications : D-Bus le lance à la première notification (org.freedesktop.Notifications), le démarrer
+# avec la session ne sert qu'à le garder en mémoire.
+f=/etc/xdg/autostart/xfce4-notifyd.desktop
+dpkg-divert --local --rename --divert /usr/share/gulos/xfce4-notifyd.desktop.origine --add "$f"
+sed '/^\[Desktop Entry\]/a Hidden=true' /usr/share/gulos/xfce4-notifyd.desktop.origine > "$f"
+grep -q '^Hidden=true' "$f"
+
+# Assistant d'arrêt de unattended-upgrades : lancé avec la mise à jour automatique (drop-ins), plus au démarrage.
+systemctl disable unattended-upgrades.service

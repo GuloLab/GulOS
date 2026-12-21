@@ -1,0 +1,11 @@
+#!/bin/sh
+# Appelé par gulo-logitheque, via pkexec (root). Installe GNOME Software sans ses « Recommends »,
+# puis l'empêche de démarrer avec la session : il se lance seulement quand on l'ouvre.
+set -e
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends -o DPkg::Lock::Timeout=300 install \
+	gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
+f=/etc/xdg/autostart/org.gnome.Software.desktop
+[ ! -f "$f" ] || echo 'Hidden=true' >> "$f"
+# Son entrée de menu prend le relais de la nôtre.
+echo 'NoDisplay=true' >> /usr/share/applications/gulos-logitheque.desktop
