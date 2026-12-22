@@ -4,7 +4,7 @@
 # montrent ce qui tourne et ce qui écoute.
 set -e
 for u in \
-  suricata.service clamav-freshclam.service hostapd.service \
+  suricata.service clamav-freshclam.service hostapd.service kismet.service \
   libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket libvirt-guests.service \
   virtlogd.service virtlogd.socket virtlogd-admin.socket virtlockd.service virtlockd.socket virtlockd-admin.socket \
   virtqemud.service virtqemud.socket virtqemud-ro.socket virtqemud-admin.socket \
