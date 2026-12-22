@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Prépare un dossier d'ISO à publier : inventaire des logiciels, sommes de contrôle, signature.
+
+  tools/publier preparer <dossier>              écrit <iso>.spdx.json et SHA256SUMS
+  tools/publier signer   <dossier> <clé>        écrit SHA256SUMS.asc avec la clé privée du trousseau de gpg
+  tools/publier verifier <dossier> <clé.asc>    contrôle la signature, puis chaque fichier
+
+Rien n'est envoyé nulle part. La clé privée reste dans le trousseau de gpg, jamais dans le dépôt.
+Mode d'emploi et création de la clé : docs/publication.md. Essai : tests/publier.sh.
+"""
+import datetime, hashlib, json, mmap, os, re, subprocess, sys, tempfile
+from pathlib import Path
+from urllib.parse import quote
+
+SOMMES, SIGNATURE = "SHA256SUMS", "SHA256SUMS.asc"
+# Sources de Kali et de Parrot recompilées pour Hunter : la version seule ne le dit pas toujours (radare2).
+RECOMPILES = {l.strip() for l in (Path(__file__).resolve().parent / "gulo-tools/paquets").read_text("utf-8").splitlines()
+              if l.strip() and not l.startswith("#")}
+
+
+def fin(message):
+    sys.exit(f"ÉCHEC {message}")
+
+
+def lance(*cmd, **options):
+    return subprocess.run([str(c) for c in cmd], capture_output=True, **options)
+
+
+def sha256(chemin):
+    """Somme lue sur le disque, sans passer par le cache : une copie abîmée en mémoire ne doit ni masquer ni créer une erreur."""
+    h, tampon = hashlib.sha256(), mmap.mmap(-1, 1 << 22)
+    try:
+        f = os.open(chemin, os.O_RDONLY | os.O_DIRECT)
+    except OSError:  # /mnt/c et tmpfs ne le permettent pas toujours
+        f = os.open(chemin, os.O_RDONLY)
+    try:
+        while n := os.readv(f, [tampon]):
+            h.update(memoryview(tampon)[:n])
+    finally:
+        os.close(f)
+    return h.hexdigest()
+
+
+def a_publier(dossier):
+    # Pas .paquets.tsv : relevé après le nettoyage de la construction, il oublie des paquets présents dans l'ISO (Ghost : 5).
+    return sorted(p.name for p in dossier.iterdir() if p.name.endswith((".iso", ".spdx.json")))
+
+
+# --- Inventaire (SPDX 2.3)
+
+def fichiers_iso(iso):
+    """Chemin -> (position en octets, taille) de chaque fichier de l'ISO, qui se lit ainsi sans être montée ni copiée."""
+    s = lance("xorriso", "-indev", iso, "-find", "/", "-type", "f", "-exec", "report_lba")
+    trouves = re.findall(r"^File data lba:\s*0\s*,\s*(\d+)\s*,\s*\d+\s*,\s*(\d+)\s*,\s*'(.*)'$", s.stdout.decode(), re.M)
+    if not trouves:
+        fin(f"{iso.name} : ISO illisible\n{s.stderr.decode()[-400:]}")
+    return {c: (int(lba) * 2048, int(taille)) for lba, taille, c in trouves}
+
+
+def paquets_deb(texte):
+    for bloc in texte.split("\n\n"):
+        c = dict(re.findall(r"^([A-Z][\w-]*): *(.*(?:\n .*)*)", bloc, re.M))
+        if c.get("Status", "").endswith(" installed"):
+            yield c
+
+
+def element(nom, version, **reste):
+    cle = hashlib.sha256(f"{nom} {version} {reste.get('externalRefs')}".encode()).hexdigest()[:10]
+    e = {"SPDXID": "SPDXRef-" + re.sub(r"[^A-Za-z0-9.]+", "-", nom) + "-" + cle, "name": nom}
+    if version:
+        e["versionInfo"] = version
+    return e | {"downloadLocation": "NOASSERTION", "filesAnalyzed": False, "licenseConcluded": "NOASSERTION",
+                "licenseDeclared": "NOASSERTION", "copyrightText": "NOASSERTION"} | reste
+
+
+def element_deb(c):
+    nom, version, arch = c["Package"], c["Version"], c["Architecture"]
+    source = re.match(r"(\S+)(?: \((.*)\))?", c.get("Source") or nom)
+    # ponytail: une dépendance recompilée en chaîne, sans « kali » dans sa version, passerait pour un paquet de Debian.
+    # Aucune au 2026-12-23 ; sinon, lire rapport.tsv de gulo-tools.
+    origine = re.search(r"kali|parrot", version)
+    recompile = origine or source[1] in RECOMPILES
+    e = element(nom, version, supplier="Person: " + c.get("Maintainer", "inconnu").replace(" <", " (").replace(">", ")"),
+                sourceInfo=f"source {source[1]} {source[2] or version}"
+                + (f", de {origine[0].capitalize() if origine else 'Kali ou Parrot'}, recompilée par GulOS sur Debian 13"
+                   if recompile else ""),
+                licenseComments=f"Licences : /usr/share/doc/{nom}/copyright dans l'ISO.",
+                externalRefs=[{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator":
+                               f"pkg:deb/{'gulos' if recompile or 'gulolab' in c.get('Maintainer', '').lower() else 'debian'}"
+                               f"/{quote(nom, safe='')}@{quote(version, safe='')}?arch={arch}&distro=debian-13"}])
+    if "Homepage" in c:
+        e["homepage"] = c["Homepage"]
+    # Bibliothèques incluses à la compilation : leurs sources comptent aussi pour la GPL.
+    if inclus := " ".join(re.sub(r"\s+", " ", c[k]) for k in ("Built-Using", "Static-Built-Using") if k in c):
+        e["comment"] = "Compilé avec : " + inclus
+    return e
+
+
+def inventaire(iso, somme):
+    fichiers, elements, details = fichiers_iso(iso), {}, []
+
+    def ajoute(e):
+        elements.setdefault(e["SPDXID"], e)
+
+    for chemin, (debut, _) in sorted(fichiers.items()):
+        if not chemin.endswith(".squashfs"):
+            continue
+        base = lance("unsquashfs", "-o", debut, "-cat", iso, "var/lib/dpkg/status")
+        liste = lance("unsquashfs", "-o", debut, "-lls", "-max-depth", "2", iso)
+        if liste.returncode:
+            fin(f"{iso.name} : {chemin} illisible")
+        if base.stdout:
+            n = 0
+            for n, c in enumerate(paquets_deb(base.stdout.decode()), 1):
+                ajoute(element_deb(c))
+            details.append(f"{chemin} : {n} paquets")
+            continue
+        # Images de machines virtuelles (Whonix) : nommées, sans détail de leur contenu. Leur somme demanderait de relire
+        # 107 Go par image ; celle de l'ISO les couvre.
+        images = re.findall(r"^-.* squashfs-root/(\S+\.qcow2)$", liste.stdout.decode(), re.M)
+        for image in images:
+            ajoute(element(image, None, comment=f"Image de machine virtuelle dans {chemin} ; ses logiciels ne sont pas détaillés ici."))
+        details.append(f"{chemin} : {len(images)} image(s), contenu non détaillé" if images
+                       else f"{chemin} : pas de base de paquets, suite d'un autre système de l'ISO")
+    if not any(e.get("externalRefs") for e in elements.values()):
+        fin(f"{iso.name} : aucun paquet trouvé")
+
+    # Memtest86+ est copié à côté du système : la base des paquets ne le connaît pas.
+    if "/live/memtest.bin" in fichiers:
+        debut, taille = fichiers["/live/memtest.bin"]
+        with open(iso, "rb") as f:
+            f.seek(debut)
+            v = re.search(rb"Memtest86\+ v([\d.]+)", f.read(taille))
+        ajoute(element("memtest86+", v[1].decode() if v else None, sourceInfo="source memtest86+ de Debian 13",
+                       comment="/live/memtest.bin et /live/memtest.efi, hors de la base des paquets."))
+
+    pvd = lance("xorriso", "-indev", iso, "-pvd_info").stdout.decode()
+    d = re.search(r"Creation Time: (\d{14})", pvd) or fin(f"{iso.name} : date de création illisible")
+    liste = sorted(elements.values(), key=lambda e: (e["name"], e.get("versionInfo", ""), e["SPDXID"]))
+    m = re.match(r"gulos-(.+)-(\d[\d.]*)-", iso.name) or fin(f"{iso.name} : nom inattendu (gulos-<édition>-<version>-…)")
+    lui = element(f"gulos-{m[1]}", m[2], packageFileName=iso.name, supplier="Organization: GuloLab",
+                  checksums=[{"algorithm": "SHA256", "checksumValue": somme}])
+    return {
+        "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT", "name": iso.name,
+        "documentNamespace": f"https://github.com/GuloLab/GulOS/spdx/{iso.stem}-{somme}",
+        # Date de l'ISO, et non du jour : le même fichier donne toujours le même inventaire.
+        "creationInfo": {"created": datetime.datetime.strptime(d[1], "%Y%m%d%H%M%S").strftime("%Y-%m-%dT%H:%M:%SZ"),
+                         "creators": ["Organization: GuloLab", "Tool: gulos-publier"]},
+        "comment": "Paquets relevés dans la base de l'ISO. " + " ; ".join(details) + ".",
+        "packages": [lui] + liste,
+        "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
+                           "relatedSpdxElement": lui["SPDXID"]}]
+        + [{"spdxElementId": lui["SPDXID"], "relationshipType": "CONTAINS", "relatedSpdxElement": e["SPDXID"]} for e in liste],
+    }, details
+
+
+# --- Commandes
+
+def preparer(dossier):
+    isos = sorted(dossier.glob("*.iso")) or fin(f"aucune ISO dans {dossier}")
+    for vieux in (SOMMES, SIGNATURE):  # une signature d'avant ne doit pas survivre à de nouveaux fichiers
+        (dossier / vieux).unlink(missing_ok=True)
+    sommes = {}
+    for iso in isos:
+        # La somme écrite par build.sh juste après la construction : l'ISO n'a pas changé depuis.
+        attendue = Path(f"{iso}.sha256")
+        if not attendue.exists():
+            fin(f"{iso.name} : pas de {attendue.name}, écrit par la construction")
+        sommes[iso.name] = sha256(iso)
+        if attendue.read_text().split()[:1] != [sommes[iso.name]]:
+            fin(f"{iso.name} : la somme n'est plus celle de la construction")
+        doc, details = inventaire(iso, sommes[iso.name])
+        iso.with_suffix(".spdx.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"OK    {iso.name} : {len(doc['packages']) - 1} logiciels\n      " + "\n      ".join(details))
+    (dossier / SOMMES).write_text("".join(f"{sommes.get(n) or sha256(dossier / n)}  {n}\n" for n in a_publier(dossier)))
+    print(f"OK    {SOMMES} : {len(a_publier(dossier))} fichiers. À faire ensuite : tools/publier signer {dossier} <clé>")
+
+
+def controle(dossier):
+    """Chaque fichier à publier est dans SHA256SUMS, et chaque ligne de SHA256SUMS est juste."""
+    if not (dossier / SOMMES).is_file():
+        fin(f"{SOMMES} absent : tools/publier preparer {dossier}")
+    lignes = [re.fullmatch(r"([0-9a-f]{64})  ([\w.+~-]+)", l) for l in (dossier / SOMMES).read_text().splitlines()]
+    if not lignes or None in lignes:
+        fin(f"{SOMMES} : ligne inattendue")
+    noms = {m[2]: m[1] for m in lignes}
+    if oublies := [n for n in a_publier(dossier) if n not in noms]:
+        fin(f"absent de {SOMMES} : {', '.join(oublies)}")
+    for nom, somme in noms.items():
+        if not (dossier / nom).is_file():
+            fin(f"{nom} manque")
+        if sha256(dossier / nom) != somme:
+            fin(f"{nom} : somme différente, fichier abîmé ou modifié")
+        print(f"OK    {nom}")
+
+
+def signer(dossier, cle):
+    controle(dossier)  # ne jamais signer des sommes devenues fausses
+    s = subprocess.run(["gpg", "--yes", "--armor", "--digest-algo", "SHA512", "--local-user", cle, "--detach-sign",
+                        "--output", str(dossier / SIGNATURE), str(dossier / SOMMES)])
+    if s.returncode:
+        fin("signature refusée par gpg")
+    print(f"OK    {SIGNATURE}")
+
+
+def verifier(dossier, publique):
+    with tempfile.TemporaryDirectory() as t:  # trousseau vide : seule la clé donnée peut valider
+        gpg = ["gpg", "--homedir", t, "--batch", "--no-autostart", "--status-fd", "1"]
+        if lance(*gpg, "--import", publique).returncode:
+            fin(f"clé illisible : {publique}")
+        s = lance(*gpg, "--verify", dossier / SIGNATURE, dossier / SOMMES)
+    etat = re.findall(r"^\[GNUPG:\] (\w+)", s.stdout.decode(errors="replace"), re.M)
+    # GOODSIG seulement : gpg rend 0 aussi pour une clé expirée (EXPKEYSIG).
+    if s.returncode or "GOODSIG" not in etat or "VALIDSIG" not in etat:
+        fin("signature refusée : " + (s.stderr.decode(errors="replace").strip().splitlines() or ["aucune"])[-1])
+    print("OK    signature")
+    controle(dossier)
+
+
+commandes = {"preparer": (preparer, 1), "signer": (signer, 2), "verifier": (verifier, 2)}
+if __name__ == "__main__":
+    fonction, combien = commandes.get(sys.argv[1] if len(sys.argv) > 1 else "", (None, 0))
+    if not fonction or len(sys.argv) != 2 + combien:
+        sys.exit(__doc__)
+    if not Path(sys.argv[2]).is_dir():
+        fin(f"dossier introuvable : {sys.argv[2]}")
+    fonction(Path(sys.argv[2]), *sys.argv[3:])

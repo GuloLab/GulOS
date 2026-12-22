@@ -1,0 +1,81 @@
+# Publier et vérifier une ISO
+
+Phase 7 de [PROMPT.md](../PROMPT.md). Aucune ISO n'est publiée et aucune clé n'existe à ce jour.
+
+| Élément | État |
+|---|---|
+| Sommes de contrôle, signature, inventaire des logiciels (SBOM) | Outil écrit et essayé : `tools/publier` |
+| Clé de signature du projet | À créer par le responsable du projet |
+| Construction automatique (CI) | Non faite |
+| Reconstruction comparée | Non faite |
+
+## Ce qui accompagne une ISO
+
+| Fichier | Rôle |
+|---|---|
+| `gulos-<édition>-….iso` | L'image |
+| `gulos-<édition>-….spdx.json` | Inventaire SPDX 2.3 : chaque paquet, sa version, sa source et les bibliothèques incluses à la compilation |
+| `SHA256SUMS` | Somme de chaque fichier ci-dessus |
+| `SHA256SUMS.asc` | Signature de `SHA256SUMS` par la clé de GulOS |
+
+L'inventaire est lu dans l'ISO elle-même, pas dans le dossier de construction. Il ne détaille pas :
+
+- les images de Whonix, seulement nommées ;
+- les fichiers ajoutés par GulOS, qui sont dans ce dépôt ;
+- les licences : le texte de chacune est dans l'ISO, sous `/usr/share/doc/<paquet>/copyright`.
+
+## Vérifier une ISO téléchargée
+
+Sous Linux, dans le dossier du téléchargement :
+
+```sh
+gpg --import cle-gulos.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+La deuxième commande doit afficher « Bonne signature » (« Good signature »), et l'empreinte de la clé doit être celle que
+publie GulOS. L'avertissement « cette clé n'est pas certifiée » est normal. La dernière doit répondre « Réussi » (« OK »)
+pour l'ISO.
+
+Sous Windows, vérifier la signature avec [Gpg4win](https://www.gpg4win.org), puis comparer à la ligne de `SHA256SUMS` ce
+que donne PowerShell :
+
+```powershell
+Get-FileHash .\gulos-kit-0.1.0-debian-amd64.iso -Algorithm SHA256
+```
+
+En cas d'échec, ne pas utiliser l'ISO : la télécharger à nouveau.
+
+## Publier
+
+Une fois : créer la clé, sur une machine de confiance. gpg demande une phrase secrète.
+
+```sh
+gpg --quick-generate-key "GulOS (signature des ISO) <gulolab@gulolab.fr>" ed25519 sign 3y
+gpg --armor --export gulolab@gulolab.fr > cle-gulos.asc
+gpg --fingerprint gulolab@gulolab.fr
+```
+
+- La clé privée et sa phrase restent chez le responsable, hors du dépôt et hors de GitHub.
+- En garder une copie hors ligne (`gpg --armor --export-secret-keys`), avec le certificat de révocation que gpg range dans
+  `~/.gnupg/openpgp-revocs.d/`. Sans eux, une clé perdue ou volée ne peut être ni remplacée ni annulée proprement.
+- `cle-gulos.asc`, la partie publique, va dans le dépôt ; son empreinte aussi sur le site, pour que l'un confirme l'autre.
+
+À chaque publication, dans un dossier qui ne contient que les ISO et le `.iso.sha256` écrit par leur construction :
+
+```sh
+tools/publier preparer <dossier>
+tools/publier signer   <dossier> gulolab@gulolab.fr
+tools/publier verifier <dossier> cle-gulos.asc
+```
+
+- `preparer` relit chaque ISO sur le disque, sans passer par le cache, et s'arrête si elle a changé depuis la construction.
+- `signer` contrôle de nouveau tous les fichiers avant de signer.
+- `verifier` refuse une signature d'une autre clé ou d'une clé expirée, un fichier modifié, manquant ou ajouté après coup.
+
+Aucune de ces commandes n'envoie quoi que ce soit. `tests/publier.sh` les éprouve en une seconde sur une ISO miniature et
+des clés jetables.
+
+La page de téléchargement doit aussi rappeler les lois d'exportation ([licenses.md](licenses.md#micrologiciels)) et dire où
+trouver les sources des logiciels libres.
