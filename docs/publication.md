@@ -6,7 +6,8 @@ Phase 7 de [PROMPT.md](../PROMPT.md). Aucune ISO n'est publiée et aucune clé n
 |---|---|
 | Sommes de contrôle, signature, inventaire des logiciels (SBOM) | Outil écrit et essayé : `tools/publier` |
 | Clé de signature du projet | À créer par le responsable du projet |
-| Construction automatique (CI) | Non faite |
+| Contrôles automatiques à chaque demande de fusion, sans ISO | `tests/controles.sh`, lancé par `.github/workflows/controles.yml` |
+| Construction automatique des ISO | Non faite |
 | Reconstruction comparée | Non faite |
 
 ## Ce qui accompagne une ISO
