@@ -1,30 +1,32 @@
 # Arsenal installé d'office, depuis Debian 13 (docs/prompts/11-hunter-logiciels.md, § 1). Une ligne par domaine.
+# « #@ domaine espace | titre | title » : lu aussi par gulo arsenal et par le menu des espaces (build.sh en fait
+# /usr/share/gulos/arsenal). Un espace « - » : domaine que gulo arsenal ne retire pas.
 # Aucun de ces paquets ne démarre de service seul : crochet 0570-arsenal.
-# Acquisition : images E01, AFF et brutes, double empreinte, secteurs illisibles, identité, HPA et DCO des disques
+#@ acquisition labo | Acquisition : images E01, AFF et brutes, empreintes, identité des disques | Acquisition: E01, AFF and raw images, hashes, disk identity
 guymager ewf-tools dc3dd dcfldd gddrescue ddrescueview hashdeep xmount afflib-tools blktrace hdparm nvme-cli sg3-utils lshw dmidecode ssdeep
-# Disques et fichiers : systèmes de fichiers, registre, fichiers effacés, volumes chiffrés, chronologie
+#@ disques labo | Disques et fichiers : registre Windows, fichiers effacés, volumes chiffrés, chronologie | Disks and files: Windows registry, deleted files, encrypted volumes, timeline
 sleuthkit testdisk plaso yara regripper reglookup chntpw scalpel foremost magicrescue recoverjpeg rifiuti2 ext4magic extundelete dislocker sqlitebrowser okteta pst-utils undbx apfsprogs mdadm lvm2 xfsprogs f2fs-tools
-# Formats Windows, macOS et machines virtuelles (bibliothèques libyal)
+#@ formats labo | Formats Windows, macOS et machines virtuelles (libyal) | Windows, macOS and virtual machine formats (libyal)
 libvshadow-utils libbde-utils libfsntfs-utils libfsapfs-utils libfvde-utils libluksde-utils libesedb-utils libevtx-utils libevt-utils libregf-utils liblnk-utils libmsiecf-utils libvhdi-utils libvmdk-utils libqcow-utils libfsxfs-utils libfsext-utils libfshfs-utils libscca-utils
-# Mémoire et incidents : clés en mémoire, contrôle d'un système suspect
+#@ memoire labo | Mémoire et incidents : clés en mémoire, contrôle d'un système suspect | Memory and incidents: keys in memory, suspect system checks
 aeskeyfind rsakeyfind lynis unhide clamav rkhunter chkrootkit
-# Mobile : Android et iPhone
+#@ mobile labo | Mobile : Android et iPhone | Mobile: Android and iPhone
 adb fastboot libimobiledevice-utils libplist-utils ifuse ideviceinstaller apktool androguard heimdall-flash
-# Logiciels malveillants : débogage, désassemblage, et VM sans réseau pour les exécuter
+#@ malveillants labo | Logiciels malveillants : débogage, désassemblage, VM sans réseau | Malware: debugging, disassembly, offline VM
 gdb edb-debugger binwalk upx-ucl strace ltrace readpe python3-pefile python3-capstone wabt checksec nasm patchelf virt-manager qemu-system-x86 libvirt-daemon-system
-# Réseau : capture et analyse
+#@ reseau attaque | Réseau : capture et analyse | Network: capture and analysis
 wireshark tshark tcpdump tcpflow ngrep suricata ettercap-graphical dsniff netsniff-ng python3-scapy mtr-tiny traceroute whois bind9-dnsutils ncat socat p0f ssldump tcpreplay proxychains4 torsocks hping3 fping sslsplit
-# Pentest réseau et Active Directory
+#@ pentest attaque | Pentest réseau et Active Directory | Network and Active Directory pentest
 nmap ncrack masscan python3-impacket smbclient smbmap ldap-utils arp-scan netdiscover dnsrecon dnsenum fierce nbtscan onesixtyone snmp krb5-user freerdp3-x11 remmina ike-scan sshuttle rlwrap weevely samdump2 swaks
-# Pentest web
+#@ web attaque | Pentest web | Web pentest
 sqlmap ffuf gobuster dirb dirsearch whatweb wfuzz wafw00f sublist3r sslscan testssl.sh cadaver jq httpie postgresql-client default-mysql-client redis-tools
-# Mots de passe, calcul OpenCL sur processeur et sur carte graphique libre
+#@ motsdepasse attaque | Mots de passe, calcul sur processeur et carte graphique | Passwords, CPU and GPU cracking
 hashcat john hydra medusa crunch cewl hashid ophcrack fcrackzip pdfcrack rarcrack bruteforce-luks bruteforce-salted-openssl pocl-opencl-icd mesa-opencl-icd
-# Sans-fil et radio
+#@ radio attaque | Sans-fil et radio | Wireless and radio
 aircrack-ng hcxtools hcxdumptool bettercap reaver pixiewps wifite cowpatty bully hostapd iw btscanner ubertooth gqrx-sdr rtl-sdr rtl-433 hackrf inspectrum multimon-ng mfoc mfcuk libnfc-bin
-# OSINT et médias : comptes, métadonnées, images, cartes, archives de pages
+#@ osint enquete | OSINT et médias : comptes, métadonnées, images, cartes, pages | OSINT and media: accounts, metadata, images, maps, pages
 sherlock recon-ng libimage-exiftool-perl exiv2 mat2 instaloader yt-dlp gallery-dl ffmpeg imagemagick zbar-tools tesseract-ocr tesseract-ocr-fra ocrmypdf steghide stegseek stegsnow outguess qgis josm gpsbabel httrack urlwatch graphviz geoip-bin mmdb-bin
-# Dossier et rapport : notes, captures, PDF, conteneurs chiffrés (gulo-case), conteneurs Kali, Parrot et BlackArch
+#@ rapport labo | Dossier et rapport : notes, captures, PDF, conteneurs | Case and report: notes, screenshots, PDF, containers
 cherrytree zim gtkhash keepassxc flameshot asciinema obs-studio pandoc weasyprint pdfarranger xournalpp libreoffice-writer libreoffice-calc libreoffice-l10n-fr libreoffice-kf6 cryptsetup podman distrobox
-# Charge la couche 4 du bloqueur d'écriture (BPF LSM) : sans lui, gulos-bloqueur.service échoue
+#@ noyau - | Bloqueur d'écriture : sans bpftool, gulos-bloqueur.service échoue | Write blocker: without bpftool, gulos-bloqueur.service fails
 bpftool

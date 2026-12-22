@@ -9,5 +9,7 @@ dolphin konsole kate ark kde-spectacle gwenview okular haruna
 plasma-discover plasma-discover-backend-flatpak
 # Calculatrice, partitions, informations système, droits des Flatpak, archives 7z pour Ark
 kcalc partitionmanager kinfocenter kde-config-flatpak 7zip
-# Volets de Plasma pour les disques, Thunderbolt et les micrologiciels
-plasma-disks plasma-thunderbolt plasma-discover-backend-fwupd
+# Volets de Plasma pour l’état des disques et Thunderbolt ; Vulkan
+plasma-disks smartmontools plasma-thunderbolt mesa-vulkan-drivers
+# Clavier visuel
+maliit-keyboard

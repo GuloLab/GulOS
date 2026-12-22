@@ -1,0 +1,4 @@
+# Style Breeze pour les applications Qt 5 de l’arsenal (KeePassXC, Guymager, SQLite Browser…) : sans lui, elles sortent de la charte
+kde-style-breeze-qt5
+# Outils téléchargés chez l’éditeur, écrits en Python (gulo setup)
+python3-venv

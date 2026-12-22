@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# gulo-tools : outils de Hunter absents de Debian 13, recompilés sur Debian 13 à partir des sources de Kali (prioritaire,
+# plus récent) ou de Parrot. Aucun binaire de ces distributions n'est installé : seules leurs sources, dont la signature
+# du dépôt et les empreintes sont vérifiées. Les dépendances absentes de Debian sont recompilées de même, en chaîne.
+# Usage, en root : tools/gulo-tools/construire [source...]        défaut : la liste tools/gulo-tools/paquets
+# Sortie dans $GULOS_WORK/gulo-tools (défaut /srv/gulos-work/gulo-tools) :
+#   depot/        tout ce qui a été construit, dépendances de construction comprises ;
+#   hunter/       ce que build.sh met dans Hunter : les outils et leurs dépendances absentes de Debian ;
+#   rapport.tsv   source, version, origine, état, licences de debian/copyright, paquets livrés, poids.
+# Règles : un paquet qui remplacerait un paquet de Debian 13 n'est jamais construit (l'outil qui en dépend est
+# « bloqué ») ; la compilation se fait sans réseau, donc rien n'est téléchargé hors des sources vérifiées.
+set -euo pipefail
+ici=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+W=${GULOS_WORK:-/srv/gulos-work}/gulo-tools
+C=$W/chroot DEP=$W/depot I=$W/index J=$W/journaux S=$W/sources F=$W/fait
+miroir=${GULOS_MIRROR:-http://deb.debian.org/debian}
+[[ $EUID == 0 ]] || { echo "À lancer en root." >&2; exit 1; }
+mkdir -p "$DEP" "$I" "$J" "$S" "$F"
+exec 8> "$W/verrou"; flock -n 8 || { echo "Une construction de gulo-tools tourne déjà." >&2; exit 1; }
+# kali.download et non http.kali.org : celui-ci renvoie vers des miroirs plus ou moins à jour, et l'index ne répond plus à la signature.
+declare -A URL=([kali]=http://kali.download/kali [parrot]=http://deb.parrot.sh/parrot) SUITE=([kali]=kali-rolling [parrot]=echo)
+
+# 1. Index : InRelease signé (clés publiques dans ce dossier), puis chaque Sources.gz contrôlé par son empreinte.
+for o in kali parrot; do
+  curl -fsSL --max-time 120 -o "$I/$o-InRelease" "${URL[$o]}/dists/${SUITE[$o]}/InRelease"
+  rm -f "$I/$o-Release"
+  gpgv --keyring "$ici/$o.gpg" --output "$I/$o-Release" "$I/$o-InRelease" 2> "$J/$o-gpgv" ||
+    { cat "$J/$o-gpgv" >&2; echo "Signature de $o refusée." >&2; exit 1; }
+  for c in main contrib non-free; do
+    curl -fsSL --max-time 300 -o "$I/$o-$c.gz" "${URL[$o]}/dists/${SUITE[$o]}/$c/source/Sources.gz"
+    e=$(awk -v f="$c/source/Sources.gz" '/^SHA256:/ {s = 1; next} /^[^ ]/ {s = 0} s && $3 == f {print $1}' "$I/$o-Release")
+    [[ -n $e && $(sha256sum < "$I/$o-$c.gz" | cut -c1-64) == "$e" ]] || { echo "Empreinte de $o/$c refusée." >&2; exit 1; }
+    gzip -dc "$I/$o-$c.gz" > "$I/$o-$c"
+  done
+done
+
+# 2. Chroot de construction Debian 13, avec le dépôt local en source.
+if [[ ! -e $C/etc/gulo-tools ]]; then
+  rm -rf "$C"
+  debootstrap --variant=buildd --include=python3-apt,ca-certificates,fakeroot trixie "$C" "$miroir"
+  touch "$C/etc/gulo-tools"
+fi
+# Rétroportages : outils de compilation seulement (debhelper, Go, Rust, dont les binaires embarquent leurs bibliothèques).
+# Ce qui est livré doit s'installer sur Debian 13 sans eux : aide.py ne les compte pas à l'exécution.
+cat > "$C/etc/apt/sources.list" << EOF
+deb $miroir trixie main contrib non-free
+deb $miroir trixie-updates main contrib non-free
+deb $miroir trixie-backports main contrib non-free
+deb http://security.debian.org/debian-security trixie-security main contrib non-free
+deb [trusted=yes] file:/depot ./
+EOF
+cat > "$C/etc/apt/preferences.d/compilation" << EOF
+Package: debhelper libdebhelper-perl dh-* golang-go golang-src golang-1.* golang-any rustc cargo libstd-rust-* rust-*
+Pin: release n=trixie-backports
+Pin-Priority: 500
+EOF
+mkdir -p "$C/depot" "$C/build"
+mount --bind "$DEP" "$C/depot"; mount -t proc proc "$C/proc"; mount --bind /dev/pts "$C/dev/pts"
+trap 'umount "$C/dev/pts" "$C/proc" "$C/depot" 2> /dev/null || true' EXIT
+cp "$ici/aide.py" "$C/aide.py"
+dans() { chroot "$C" env LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive "$@"; }
+indexer() { dans sh -c 'cd /depot && dpkg-scanpackages -m . > Packages 2> /dev/null' && dans apt-get update -qq; }
+indexer; dans apt-get -y -q dist-upgrade > /dev/null
+
+# 3. Construction, dépendances d'abord. etat[source] : « construit <version> » ou « bloqué : <raison> ».
+declare -A etat=() origine=() licences=()
+binaires() { awk '/^Binary:/ {b = 1; sub(/^Binary:/, "")} b && /^[A-Z]/ && !/^Binary:/ {b = 0} b' "$1" | tr ',' '\n' | tr -d ' ' | grep .; }
+construire() { # source [profondeur]
+  local s=$1 p=${2:-0} o dir ver h t f x src dsc l=() m=()
+  case ${etat[$s]:-} in construit*) return 0 ;; '') ;; *) return 1 ;; esac
+  etat[$s]="bloqué : dépendance circulaire"
+  ((p < 8)) || { etat[$s]="bloqué : chaîne de dépendances trop longue"; return 1; }
+  mapfile -t l < <(python3 "$ici/aide.py" source "$I" "$s" || true)
+  ((${#l[@]} > 1)) || { etat[$s]="bloqué : source introuvable chez Kali et Parrot"; return 1; }
+  read -r o dir ver <<< "${l[0]}"; origine[$s]=$o
+  rm -rf "${S:?}/$s"; mkdir -p "$S/$s"
+  for x in "${l[@]:1}"; do
+    read -r h t f <<< "$x"
+    curl -fsSL --max-time 3600 -o "$S/$s/$f" "${URL[$o]}/$dir/$f"
+    [[ $(sha256sum < "$S/$s/$f" | cut -c1-64) == "$h" ]] || { etat[$s]="bloqué : empreinte de $f refusée"; return 1; }
+  done
+  dsc=$(cd "$S/$s" && ls ./*.dsc); dsc=${dsc#./}
+  rm -rf "${C:?}/build/$s"; cp -r "$S/$s" "$C/build/$s"
+  dans sh -c "cd /build/$s && dpkg-source -x $dsc src" > "$J/$s.log" 2>&1 || { etat[$s]="bloqué : sources illisibles (journaux/$s.log)"; return 1; }
+  licences[$s]=$(sed -n 's/^License: *//p' "$C/build/$s/src/debian/copyright" 2> /dev/null | sort -u | paste -sd ' ')
+  licences[$s]=${licences[$s]:-non vérifié}
+  if [[ $(cat "$F/$s" 2> /dev/null) == "$ver" ]]; then etat[$s]="construit $ver"; return 0; fi
+  mapfile -t m < <(dans python3 /aide.py manque "/build/$s/$dsc")
+  for x in "${m[@]}"; do [[ $x != remplace\ * ]] || { etat[$s]="bloqué : remplacerait ${x#remplace } de Debian"; return 1; }; done
+  for x in "${m[@]}"; do
+    x=${x#dep }; src=$(python3 "$ici/aide.py" binaire "$I" "$x") || { etat[$s]="bloqué : dépendance $x introuvable"; return 1; }
+    construire "$src" $((p + 1)) || { etat[$s]="bloqué : $src, ${etat[$src]}"; return 1; }
+  done
+  ((${#m[@]} == 0)) || indexer
+  echo "$(date +%H:%M) construction de $s $ver ($o)"
+  dans sh -c "cd /build/$s/src && apt-get build-dep -y -q ./" >> "$J/$s.log" 2>&1 || { etat[$s]="bloqué : dépendances de construction (journaux/$s.log)"; return 1; }
+  mapfile -t m < <(sed -n "s/^#! avec $s : *//p" "$ici/paquets" | tr ' ' '\n' | grep .) # oubliés par debian/control
+  ((${#m[@]} == 0)) || dans apt-get install -y -q "${m[@]}" >> "$J/$s.log" 2>&1
+  unshare -n chroot "$C" env LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS="nocheck parallel=$(nproc)" \
+    sh -c "cd /build/$s/src && dpkg-buildpackage -b -uc -us" >> "$J/$s.log" 2>&1 || { etat[$s]="bloqué : échec de compilation (journaux/$s.log)"; return 1; }
+  find "$C/build/$s" -maxdepth 1 -name '*.deb' ! -name '*-dbgsym_*' -exec cp {} "$DEP/" \;
+  echo "$ver" > "$F/$s"; etat[$s]="construit $ver"; indexer
+}
+
+# 4. Pour chaque outil : construit, puis ses dépendances d'exécution absentes de Debian, jusqu'à ce qu'il n'en manque plus.
+mapfile -t cibles < <(if (($#)); then printf '%s\n' "$@"; else grep -vE '^\s*(#|$)' "$ici/paquets"; fi)
+declare -A livrer=() poids=()
+for s in "${cibles[@]}"; do
+  construire "$s" || continue
+  mapfile -t b < <(binaires "$C/build/$s"/*.dsc | grep -vE -- '-(dev|doc|dbgsym)$')
+  for tour in 1 2 3 4 5 6 7 8; do
+    mapfile -t r < <(dans python3 /aide.py livrer "${b[@]}")
+    m=(); for x in "${r[@]}"; do [[ $x != manque\ * ]] || m+=("${x#manque }"); done
+    ((${#m[@]})) || break
+    for x in "${m[@]}"; do
+      src=$(python3 "$ici/aide.py" binaire "$I" "$x") && construire "$src" ||
+        { etat[$s]="bloqué : à l'exécution, $x (${etat[${src:-?}]:-introuvable})"; continue 3; }
+    done
+  done
+  ((${#m[@]} == 0)) || { etat[$s]="bloqué : dépendances d'exécution en chaîne"; continue; }
+  livrer[$s]=$(printf '%s\n' "${r[@]}" | sed -n 's/^livrer //p' | paste -sd ' ')
+done
+
+# 5. Dossier livré à build.sh, et rapport.
+rm -rf "${W:?}/hunter"; mkdir -p "$W/hunter"
+fichier() { awk -v p="$1" '/^Package: / {n = $2} /^Filename: / && n == p {f = $2} END {if (f) print f}' "$DEP/Packages"; }
+printf 'source\tversion\torigine\tétat\tlicences\tpaquets livrés\tpoids (Mo)\n' > "$W/rapport.tsv"
+for s in "${cibles[@]}"; do
+  t=0
+  for n in ${livrer[$s]:-}; do f=$(fichier "$n"); [[ -n $f ]] || continue; cp -n "$DEP/$f" "$W/hunter/"; t=$((t + $(stat -c %s "$DEP/$f"))); done
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$s" "$(cat "$F/$s" 2> /dev/null)" "${origine[$s]:-}" "${etat[$s]}" \
+    "${licences[$s]:-}" "${livrer[$s]:-}" "$((t / 1048576))" >> "$W/rapport.tsv"
+done
+echo "Construits : $(grep -c $'\tconstruit' "$W/rapport.tsv") sur ${#cibles[@]} ; livrés à Hunter : $(ls "$W/hunter" | wc -l) paquets, $(du -sm "$W/hunter" | cut -f1) Mo"
+sed 's/\t/ | /g' "$W/rapport.tsv" | cut -c1-220

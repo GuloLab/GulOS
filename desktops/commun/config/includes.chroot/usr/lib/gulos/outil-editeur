@@ -1,0 +1,157 @@
+#!/usr/bin/python3
+"""Outils que GulOS ne distribue pas : pris chez leur éditeur à la demande (gulo setup, « source: editeur »).
+
+outil-editeur installer <id>   télécharge, contrôle la somme SHA-256 du catalogue, pose dans /opt/gulos/outils/<id>
+outil-editeur retirer <id>     retire l'outil et ses commandes
+
+Un fichier dont la somme diffère est effacé sans être ouvert. Outils en Python : versions et sommes de toutes les
+dépendances dans /usr/share/gulos/outils/<python>.txt, roues seulement, donc aucun programme lancé pendant l'installation.
+Le fichier « version » est écrit en dernier : sans lui, l'outil n'est pas installé et l'essai suivant repart de zéro.
+"""
+import gzip
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import yaml
+
+CATALOGUE = os.environ.get("GULOS_CATALOGUE", "/usr/share/gulos/catalogue.yaml")
+VERROUS = Path("/usr/share/gulos/outils")
+OUTILS = Path("/opt/gulos/outils")
+LIENS = Path("/usr/local/bin")
+MENU = Path("/usr/local/share/applications")
+
+
+def finir(texte):
+    sys.exit("E: " + texte)
+
+
+def entree(ident):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", ident):
+        finir(f"nom d'outil refusé : {ident}")
+    packs = yaml.safe_load(Path(CATALOGUE).read_text(encoding="utf-8"))
+    for a in (a for p in packs["packs"] for a in p["applications"]):
+        if a["id"] == ident and a["source"] == "editeur":
+            return a
+    finir(f"{ident} n'est pas un outil téléchargé chez son éditeur")
+
+
+def liens(ident):
+    """Les commandes posées pour cet outil, et elles seules."""
+    d = str(OUTILS / ident) + "/"
+    return [l for l in LIENS.iterdir() if l.is_symlink() and os.readlink(l).startswith(d)] if LIENS.is_dir() else []
+
+
+def retirer(ident):
+    for l in liens(ident):
+        l.unlink()
+    (MENU / f"gulos-outil-{ident}.desktop").unlink(missing_ok=True)
+    shutil.rmtree(OUTILS / ident, ignore_errors=True)
+
+
+def telecharger(url, somme, cible):
+    if not url.startswith("https://"):
+        finir(f"adresse refusée : {url}")
+    h, lu = hashlib.sha256(), 0
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r, open(cible, "wb") as f:
+        total, dit = int(r.headers.get("Content-Length") or 0), -1
+        while bloc := r.read(1 << 20):
+            f.write(bloc)
+            h.update(bloc)
+            lu += len(bloc)
+            if total and lu * 100 // total != dit:
+                dit = lu * 100 // total
+                print(f"{dit}%", flush=True)
+    if h.hexdigest() != somme:
+        cible.unlink()
+        finir(f"somme SHA-256 différente de celle du catalogue : {url.rsplit('/', 1)[1]} effacé, rien n'est installé")
+
+
+def binaire(a, d):
+    f = d / a["url"].rsplit("/", 1)[1]
+    telecharger(a["url"], a["sha256"], f)
+    if f.name.endswith(".tar.gz"):
+        with tarfile.open(f) as z:
+            z.extractall(d, filter="data")  # refuse les chemins hors du dossier, les périphériques et les droits spéciaux
+        f.unlink()
+    elif f.suffix == ".zip":
+        with zipfile.ZipFile(f) as z:
+            z.extractall(d)  # zipfile écarte les chemins absolus et « .. »
+        f.unlink()
+    elif f.suffix == ".gz":
+        with gzip.open(f) as src, open(f.with_suffix(""), "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        f.unlink()
+    elfs, scripts = [], []
+    for x in d.rglob("*"):
+        if x.is_file() and not x.is_symlink():
+            with open(x, "rb") as g:
+                debut = g.read(4)
+            elf, script = debut == b"\x7fELF", debut[:2] == b"#!"
+            x.chmod(0o755 if elf or script else 0o644)
+            elfs += [x] if elf else []
+            scripts += [x] if script else []
+    trouve = {}
+    for c in a["commandes"]:  # le nom exact, sinon le seul programme dont le nom commence ainsi (hayabusa-4.5.2-lin-x64-gnu),
+        # sinon le seul programme de l'archive : ligolo-proxy s'y appelle « proxy »
+        choix = [x for x in elfs + scripts if x.name == c] or [x for x in elfs if x.name.lower().startswith(c.lower())] or elfs
+        if len(choix) != 1:
+            finir(f"commande {c} introuvable dans {a['url'].rsplit('/', 1)[1]}")
+        trouve[c] = choix[0]
+    return trouve
+
+
+def python(a, d):
+    verrou = VERROUS / (a["python"] + ".txt")
+    subprocess.run([sys.executable, "-m", "venv", d], check=True)
+    r = subprocess.run([d / "bin/python", "-m", "pip", "--isolated", "--disable-pip-version-check", "install", "--no-cache-dir",
+                        "--no-deps", "--only-binary", ":all:", "--require-hashes", "-r", verrou], stdin=subprocess.DEVNULL)
+    if r.returncode:
+        finir(f"pip a refusé ou n'a pas trouvé une dépendance de {a['id']}")
+    return {c: d / "bin" / c for c in a["commandes"]}
+
+
+def installer(ident):
+    a, d = entree(ident), OUTILS / ident
+    retirer(ident)
+    pris = [c for c in a["commandes"] if os.path.lexists(LIENS / c)]
+    if pris:
+        finir(f"{LIENS / pris[0]} existe déjà : rien n'est écrasé")
+    if a.get("avec"):  # paquets Debian dont l'outil a besoin ; ils restent si l'outil est retiré
+        for cmd in (["update"], ["-y", "--no-install-recommends", "install", *a["avec"]]):
+            if subprocess.run(["apt-get", "-o", "DPkg::Lock::Timeout=300", *cmd], stdin=subprocess.DEVNULL,
+                              env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"}).returncode and cmd != ["update"]:
+                finir(f"paquets Debian non installés : {', '.join(a['avec'])}")
+    d.mkdir(parents=True)
+    try:
+        for c, cible in (python if a.get("python") else binaire)(a, d).items():
+            if not cible.is_file():
+                finir(f"commande {c} absente")
+            (LIENS / c).symlink_to(cible)
+        if a.get("fenetre"):
+            MENU.mkdir(parents=True, exist_ok=True)
+            nom, usage = (x if isinstance(x, str) else x["fr"] for x in (a["nom"], a["usage"]))
+            (MENU / f"gulos-outil-{ident}.desktop").write_text(
+                f"[Desktop Entry]\nType=Application\nName={nom}\nComment={usage}\nExec={LIENS / a['commandes'][0]}\n"
+                "Icon=applications-science\nCategories=Development;\n", encoding="utf-8")
+        (d / "version").write_text(str(a["version"]) + "\n", encoding="utf-8")
+    except BaseException as e:
+        retirer(ident)
+        if isinstance(e, OSError):  # réseau : la phrase est reconnue par gulo setup, qui attend et recommence
+            finir(f"{e} {a.get('url', 'https://pypi.org/')}")
+        raise
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    if len(sys.argv) != 3 or sys.argv[1] not in ("installer", "retirer"):
+        sys.exit(__doc__)
+    entree(sys.argv[2])
+    {"installer": installer, "retirer": retirer}[sys.argv[1]](sys.argv[2])

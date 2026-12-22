@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -35,6 +36,9 @@ ACCUEIL = "/usr/share/gulos/accueil.yaml"  # propre à l'édition, facultatif
 ICONE = "/usr/share/gulos/icone.png"
 ORIGINE = "/var/lib/gulos/origine"  # paquets choisis de l'édition, notés à la fin de l'installation (install-cleanup)
 WINDOWS = "windows"  # thème de l'accueil : les équivalents des logiciels Windows, tirés du champ « windows »
+EDITEUR = "/usr/lib/gulos/outil-editeur"  # outils que GulOS ne distribue pas, téléchargés chez leur éditeur
+OUTILS = "/opt/gulos/outils"
+VERROUS_PYTHON = "/usr/share/gulos/outils"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 DOSSIER = "/var/lib/gulos/setup"
 ETAT = DOSSIER + "/etat.json"     # lisible par tous : la fenêtre le suit
@@ -48,7 +52,8 @@ APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=30
 # Sorties en anglais pour les reconnaître ; l'instantané est pris une fois pour tout le travail.
 ENV = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "DISABLE_APT_SNAPSHOT": "yes", "LC_ALL": "C.UTF-8"}
 
-# Format du catalogue. Obligatoires : CHAMPS. Facultatifs : paquets_kde, paquets_gtk, besoin, conseille (true, kde, gtk),
+# Format du catalogue. Obligatoires : CHAMPS. source : debian, flathub, ou editeur (paquets: [outil:<id>], version, commandes,
+# puis url et sha256, ou python: <nom> du verrou packages/outils/<nom>.txt). Facultatifs : paquets_kde, paquets_gtk, besoin, conseille (true, kde, gtk),
 # windows (logiciels Windows qu'il remplace, cherchés et affichés), ecoute (ce qu'il écoute sur le réseau),
 # service (service ou droits système ajoutés). Pack : id, nom, editions, besoins, applications.
 CHAMPS = {"id", "nom", "usage", "source", "taille", "licence", "donnees"}
@@ -76,7 +81,7 @@ MOTIFS = (
     ("disque", r"No space left|enough free space|Not enough disk space"),
     ("apt", r"Could not get lock|Unable to acquire the dpkg frontend lock|Unable to lock"),
     ("absent", r"Unable to locate package|has no installation candidate|Nothing matches|No remote refs found"),
-    ("reseau", r"resolv|Network is unreachable|No route to host|timed out|Timeout was reached|Failed to connect"
+    ("reseau", r"resolv|name resolution|NameResolution|Max retries exceeded|Network is unreachable|No route to host|timed out|Timeout was reached|Failed to connect"
                r"|Could not connect|Connection refused|Couldn't connect|Failed to fetch|Server returned status"
                r"|Unable to connect|Connection reset|Error reading from server|Failed sending data|Failure when receiving"
                r"|Recv failure|Send failure"),
@@ -179,8 +184,9 @@ def sortie(*cmd):
 
 
 def installees():
-    """(paquets Debian installés, applications Flatpak installées), d'après dpkg et flatpak."""
+    """(paquets Debian et outils de l'éditeur installés, applications Flatpak installées)."""
     deb = {l[3:] for l in sortie("dpkg-query", "-W", "-f", "${db:Status-Abbrev}${Package}\n") if l.startswith("ii ")}
+    deb |= {"outil:" + v.parent.name for v in Path(OUTILS).glob("*/version")}
     return deb, set(sortie("flatpak", "list", "--app", "--columns=application"))
 
 
@@ -522,6 +528,16 @@ class Travail:
         _, fl = installees()
         self.finir_el(el, i in fl, code, out, {"code": "verif", "outil": "flatpak"}, "dl.flathub.org")
 
+    def editeur(self, el):
+        a = self.apps[el["id"]]
+        el["etat"] = "encours"
+        self.ecrire()
+        hote = a.get("url", "https://pypi.org/").split("/")[2]
+        code, out = self.reseau(lambda: self.lancer([EDITEUR, el["op"], el["id"]], el), hote)
+        deb, _ = installees()
+        self.finir_el(el, complet(a, deb, ()) == (el["op"] == "installer"), code, out,
+                      {"code": "verif" if el["op"] == "installer" else "reste", "outil": "gulo"}, hote)
+
     def mener(self):
         e = self.e
         todo = [el for el in e["elements"] if el["etat"] in ("attente", "encours")]
@@ -549,6 +565,8 @@ class Travail:
         for el in todo:
             if self.apps[el["id"]]["source"] == "flathub":
                 self.flatpak(el)
+            elif self.apps[el["id"]]["source"] == "editeur":
+                self.editeur(el)
         n = e["instantane"].get("numero")
         if n:
             self.lancer(["gulo", "_boot"])
@@ -643,8 +661,19 @@ def attente_texte(e):
 
 # --- Contrôle du catalogue -----------------------------------------------------------------------------------
 
+def refuses(lot):
+    """Applications du lot qu'APT ne peut pas installer. Une simulation coûte 2,5 s : le lot entier, puis ses moitiés s'il est refusé."""
+    r = subprocess.run(["apt-get", "-s", "--no-install-recommends", "install", *dict.fromkeys(p for _, l in lot for p in l)],
+                       capture_output=True, text=True)
+    if not r.returncode:
+        return []
+    if len(lot) == 1:
+        return [(lot[0][0], r.stderr.strip())]
+    return refuses(lot[:len(lot) // 2]) + refuses(lot[len(lot) // 2:])
+
+
 def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
-    fautes, vus, themes = [], set(), set()
+    fautes, vus, themes, simuler = [], set(), set(), []
     for pack in lire(catalogue=catalogue):
         themes.add(pack["id"])
         besoins = [b["id"] for b in pack.get("besoins", [])]
@@ -671,19 +700,28 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
                        if isinstance(a.get(c), dict) and not {"fr", "en"} <= a[c].keys()]
             if not isinstance(a.get("windows", []), list):
                 fautes.append(f"{a['id']} : windows doit être une liste")
-            if a.get("source") not in ("debian", "flathub"):
+            if a.get("source") not in ("debian", "flathub", "editeur"):
                 fautes.append(f"{a['id']} : source {a.get('source')} inconnue")
+            if a.get("source") == "editeur":
+                if a.get("paquets") != ["outil:" + a["id"]] or not a.get("commandes") or not a.get("version"):
+                    fautes.append(f"{a['id']} : il faut paquets: [outil:{a['id']}], commandes et version")
+                if a.get("python"):
+                    lignes = lire_liste(f"{VERROUS_PYTHON}/{a['python']}.txt")
+                    if not any(l.lower().startswith(f"{a['python']}=={a['version']} ") for l in lignes):
+                        fautes.append(f"{a['id']} : version {a['version']} absente du verrou {a['python']}.txt")
+                    fautes += [f"{a['id']} : somme absente : {l}" for l in lignes if not re.search(r" --hash=sha256:[0-9a-f]{64}$", l)]
+                elif not (str(a.get("url")).startswith("https://") and re.fullmatch(r"[0-9a-f]{64}", str(a.get("sha256")))):
+                    fautes.append(f"{a['id']} : url https et sha256 obligatoires")
             if a["id"] in vus:
                 fautes.append(f"{a['id']} : identifiant en double")
             vus.add(a["id"])
             listes = [p for p in (paquets(a, "kde"), paquets(a, "gtk")) if p]
             if not listes:
                 fautes.append(f"{a['id']} : aucun paquet")
-            for liste in listes if a.get("source") == "debian" else []:
-                r = subprocess.run(["apt-get", "-s", "--no-install-recommends", "install", *liste],
-                                   capture_output=True, text=True)
-                if r.returncode:
-                    fautes.append(f"{a['id']} : {r.stderr.strip()}")
+            simuler += [(a["id"], l) for l in (listes if a.get("source") == "debian" else [a["avec"]] if a.get("avec") else [])]
+    lots = [simuler[k:k + 24] for k in range(0, len(simuler), 24)]
+    with ThreadPoolExecutor(8) as ex:
+        fautes += [f"{ident} : {erreur}" for f in ex.map(refuses, lots) for ident, erreur in f]
     if os.path.exists(accueil):
         acc = lire_accueil(accueil)
         reponses = acc.get("question", {}).get("reponses", [])
@@ -740,7 +778,7 @@ def fenetre(packs, accueil, nom):
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
     GLib.set_prgname("gulos-setup")  # relie la fenêtre à son icône sous Wayland
     apps = {a["id"]: a for p in packs for a in p["applications"]}
@@ -799,6 +837,8 @@ def fenetre(packs, accueil, nom):
     def ecran(nom_ecran, titre, corps, boutons, gauche=(), droite=None):
         page = boite(espace=12, marge=18)
         tete = boite(False, 12)
+        if os.path.exists(ICONE):  # l'emblème de l'édition
+            tete.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(ICONE, 40, 40)), False, False, 0)
         tete.pack_start(etiquette(titre, taille=1.5, gras=True), True, True, 0)
         if droite:
             tete.pack_end(droite, False, False, 0)
@@ -970,7 +1010,7 @@ def fenetre(packs, accueil, nom):
     def meta(a):
         bouts = [t("conseillé", "recommended")] if conseille(a) else []
         bouts += [f"{a['taille']} {t('Mo', 'MB')}", t("propriétaire", "proprietary") if proprietaire(a) else texte(a["licence"]),
-                  {"debian": "Debian", "flathub": "Flathub"}[a["source"]]]
+                  {"debian": "Debian", "flathub": "Flathub"}.get(a["source"], t("chez l'éditeur", "from its publisher"))]
         return " · ".join(bouts)
 
     def fiche(a):
@@ -1229,6 +1269,10 @@ def fenetre(packs, accueil, nom):
         for c in recap_changes.get_children():
             c.destroy()
         changes = []
+        ed = [texte(apps[i]["nom"]) for i in inst if apps[i]["source"] == "editeur"]
+        if ed:
+            changes.append(t(f"Téléchargé chez l'éditeur, version contrôlée puis figée, sans mise à jour automatique : {', '.join(ed)}",
+                             f"Downloaded from the publisher, version checked then pinned, no automatic updates: {', '.join(ed)}"))
         if fl and "flathub" not in sortie("flatpak", "remotes", "--columns=name"):
             changes.append(t("Flathub ajouté comme source ; la première fois, environ 1 Go de composants communs en plus",
                              "Flathub added as a source; the first time, about 1 GB of shared components on top"))
