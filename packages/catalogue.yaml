@@ -5,7 +5,10 @@
 # Pack : id, nom, editions, besoins (dans l'ordre d'affichage), applications.
 # Application, obligatoires :
 #   id, nom, usage      textes : une chaîne, ou {fr, en}
-#   source              debian ou flathub
+#   source              debian, flathub, ou editeur : outil que GulOS ne distribue pas, pris chez son éditeur à la demande.
+#                       editeur demande paquets: ['outil:<id>'], version et commandes, puis url et sha256, ou python: <nom>
+#                       du verrou packages/outils/<nom>.txt (versions et sommes de toutes les dépendances) ;
+#                       facultatifs : avec (paquets Debian nécessaires), fenetre: true (entrée dans le menu)
 #   paquets             paquets Debian, ou l'identifiant Flathub ; paquets_kde et paquets_gtk s'y ajoutent selon le bureau.
 #                       Sans paquet pour le bureau en place, l'application n'est pas proposée.
 #                       Les « Recommends » d'APT sont désactivés : y écrire ceux dont l'application a besoin.
@@ -19,6 +22,21 @@
 #   windows             liste de logiciels Windows qu'elle remplace : cherchés dans la fenêtre, affichés sur la fiche
 #   ecoute              ce qu'elle écoute sur le réseau ; le pare-feu de GulOS le bloque, la fiche le dit avant l'installation
 #   service             service ou droits système qu'elle ajoute ; la fiche le dit avant l'installation
+#   niveau              où vit le logiciel, par édition : une lettre et le numéro de la règle qui l'a décidé. Absent : C8.
+#                       A  dans l'ISO                    B  embarqué, installé si coché (à écrire ; A en attendant)
+#                       C  un clic, depuis Debian, les rétroportages ou Flathub
+#                       D  chez l'éditeur, version et somme figées (source: editeur)            E  refusé
+#                       La première règle qui s'applique décide :
+#                       1  redistribution interdite, licence non lue, ou outil absent de Debian que GulOS ne redistribue pas : D
+#                       2  nécessaire avant le réseau (Wi-Fi, accessibilité, clavier, chiffrement, installateur) : A
+#                       3  publicité, télémétrie, compte sans lien, tâche de fond lourde, outil offensif hors Hunter : jamais A
+#                       4  nécessaire à la promesse de l'édition sans réseau : A
+#                       5  vite périmé, ou inutile sans service en ligne : C
+#                       6  lié à un matériel précis : B s'il empêche d'afficher ou de se connecter, sinon C, proposé si vu
+#                       7  utile sans réseau à une partie du public : B si le plafond de l'ISO tient
+#                       8  tout le reste : C, jamais coché d'avance
+#                       Master contient ce que contiennent les autres éditions : il n'a pas de niveau à lui.
+#                       Refusé (E8) : desktop-base, l'habillage de Debian, sauf dans Ghost, où gdm3 en dépend.
 # Les logiciels propriétaires ne sont jamais conseillés. Kit, Den, Frenzy et Hunter voient tout le catalogue ;
 # l'ordre des packs et les recommandés viennent de editions/<édition>/accueil.yaml.
 
@@ -41,6 +59,7 @@ packs:
         taille: 1
         licence: MPL-2.0
         donnees: {fr: "statistiques d'usage envoyées à Mozilla, à couper dans les réglages", en: "usage statistics sent to Mozilla, can be turned off in the settings"}
+        niveau: {kit: A4, den: A4, frenzy: A4, hunter: A4}
       - id: librewolf
         nom: LibreWolf
         besoin: navigateur
@@ -735,6 +754,7 @@ packs:
         taille: 4
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gnome-connections
         nom: Connexions
         besoin: bureau-distance
@@ -790,6 +810,7 @@ packs:
         taille: 104
         licence: MPL-2.0
         donnees: {fr: rien, en: nothing}
+        niveau: {den: A4, hunter: A4}
       - id: onlyoffice
         nom: OnlyOffice
         besoin: suite
@@ -906,6 +927,7 @@ packs:
         taille: 3
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: xournalpp
         nom: Xournal++
         besoin: pdf
@@ -916,6 +938,7 @@ packs:
         taille: 3
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: okular
         nom: Okular
         besoin: pdf
@@ -926,6 +949,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A4, frenzy: A4, hunter: A4}
       - id: papers
         nom: Papers
         besoin: pdf
@@ -953,6 +977,7 @@ packs:
         taille: 16
         licence: MPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: skanpage
         nom: Skanpage
         besoin: numerisation
@@ -964,6 +989,7 @@ packs:
         taille: 15
         licence: GPL-2.0+
         donnees: {fr: rien, en: nothing}
+        niveau: {den: A4}
       - id: simple-scan
         nom: {fr: "Numériseur de documents", en: "Document Scanner"}
         besoin: numerisation
@@ -1169,6 +1195,7 @@ packs:
         taille: 5
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: zim
         nom: Zim
         besoin: notes
@@ -1178,6 +1205,7 @@ packs:
         taille: 2
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rednotebook
         nom: RedNotebook
         besoin: notes
@@ -1672,6 +1700,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A4, frenzy: A4, hunter: A4}
       - id: loupe
         nom: Loupe
         besoin: visionneuse
@@ -1759,6 +1788,7 @@ packs:
         taille: 10
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ksnip
         nom: Ksnip
         besoin: conversion
@@ -1834,6 +1864,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A4, frenzy: A4, hunter: A4}
       - id: celluloid
         nom: Celluloid
         besoin: lecteur-video
@@ -1843,6 +1874,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {kit: A4}
       - id: smplayer
         nom: SMPlayer
         besoin: lecteur-video
@@ -2034,6 +2066,7 @@ packs:
         taille: 8
         licence: GPL-2.0+
         donnees: {fr: rien, en: nothing}
+        niveau: {hunter: A4}
       - id: gpu-screen-recorder
         nom: "GPU Screen Recorder"
         besoin: enregistrement-ecran
@@ -2645,6 +2678,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {kit: A4}
       - id: picard
         nom: "MusicBrainz Picard"
         besoin: etiquettes
@@ -2747,6 +2781,7 @@ packs:
         taille: 309
         licence: GPL-3.0
         donnees: {fr: "compte de la boutique, chez elle", en: "store account, to that store"}
+        niveau: {frenzy: C5}
       - id: lutris
         nom: Lutris
         besoin: lanceurs
@@ -2756,6 +2791,7 @@ packs:
         taille: 319
         licence: GPL-3.0+
         donnees: {fr: "contacte lutris.net et y prend ses composants à l'ouverture", en: "contacts lutris.net for its components when opened"}
+        niveau: {frenzy: C5}
       - id: faugus
         nom: "Faugus Launcher"
         besoin: lanceurs
@@ -2793,6 +2829,7 @@ packs:
         taille: 3
         licence: GPL-3.0+
         donnees: {fr: rien, en: nothing}
+        niveau: {frenzy: C5}
       - id: protonup-qt
         nom: ProtonUp-Qt
         besoin: proton
@@ -2849,6 +2886,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {frenzy: A4}
       - id: vkbasalt
         nom: vkBasalt
         besoin: mesures
@@ -2869,6 +2907,7 @@ packs:
         taille: 10
         licence: MIT
         donnees: {fr: rien, en: nothing}
+        niveau: {frenzy: C6}
       - id: corectrl
         nom: CoreCtrl
         besoin: gpu
@@ -2898,6 +2937,7 @@ packs:
         taille: 4
         licence: GPL-2.0+
         donnees: {fr: rien, en: nothing}
+        niveau: {frenzy: C6}
       - id: solaar
         nom: Solaar
         besoin: peripheriques
@@ -2907,6 +2947,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: rien, en: nothing}
+        niveau: {frenzy: C6}
       - id: input-remapper
         nom: "Input Remapper"
         besoin: peripheriques
@@ -2935,6 +2976,7 @@ packs:
         taille: 96
         licence: GPL-3.0+
         donnees: {fr: rien, en: nothing}
+        niveau: {frenzy: C6}
       - id: openrgb
         nom: OpenRGB
         besoin: peripheriques
@@ -3290,6 +3332,16 @@ packs:
         taille: 4
         licence: BSD-2-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+      - id: mesa-vulkan
+        nom: {fr: "Pilotes Vulkan (Mesa)", en: "Vulkan drivers (Mesa)"}
+        besoin: gpu
+        usage: {fr: "Vulkan pour les cartes AMD, Intel et NVIDIA avec le pilote libre ; les jeux de Flathub ont le leur", en: "Vulkan for AMD, Intel and NVIDIA cards with the free driver; Flathub games bring their own"}
+        source: debian
+        paquets: [mesa-vulkan-drivers]
+        taille: 14
+        licence: MIT
+        donnees: {fr: rien, en: nothing}
+        niveau: {den: B7, frenzy: A4, hunter: A4}
 
   - id: securite
     nom: {fr: "Sécurité et confidentialité", en: "Security and privacy"}
@@ -3314,6 +3366,7 @@ packs:
         taille: 20
         licence: "GPL-2.0, GPL-3.0"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: bitwarden
         nom: Bitwarden
         besoin: mots-de-passe
@@ -3483,6 +3536,7 @@ packs:
         taille: 6
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: clamav
         nom: ClamAV
         besoin: analyse
@@ -3494,6 +3548,7 @@ packs:
         taille: 13
         licence: GPL-2.0
         donnees: {fr: "télécharge ses signatures chez clamav.net", en: "downloads its signatures from clamav.net"}
+        niveau: {hunter: A4}
       - id: clamtk
         nom: ClamTk
         besoin: analyse
@@ -3513,6 +3568,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: opensnitch
         nom: OpenSnitch
         besoin: pare-feu
@@ -3564,6 +3620,7 @@ packs:
         taille: 13
         licence: GPL-2.0+
         donnees: {fr: rien, en: nothing}
+        niveau: {den: A4}
       - id: deja-dup
         nom: {fr: "Sauvegardes (Déjà Dup)", en: "Backups (Déjà Dup)"}
         besoin: sauvegarde
@@ -3650,6 +3707,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A4, frenzy: A4, hunter: A4}
       - id: gnome-disks
         nom: {fr: "Disques (GNOME)", en: "Disks (GNOME)"}
         besoin: partitions
@@ -3659,6 +3717,7 @@ packs:
         taille: 2
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {kit: A4}
       - id: clonezilla
         nom: Clonezilla
         besoin: partitions
@@ -3708,6 +3767,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ddrescue
         nom: "GNU ddrescue"
         besoin: recuperation
@@ -3717,6 +3777,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: foremost
         nom: foremost
         besoin: recuperation
@@ -3726,6 +3787,7 @@ packs:
         taille: 1
         licence: domaine public
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: filelight
         nom: Filelight
         besoin: espace
@@ -4167,6 +4229,7 @@ packs:
         taille: 20
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A4}
       - id: escpr
         nom: {fr: "Pilotes Epson", en: "Epson drivers"}
         besoin: impression
@@ -4177,6 +4240,30 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+      - id: fwupd
+        nom: {fr: "Micrologiciels (fwupd)", en: "Firmware updates (fwupd)"}
+        besoin: materiel
+        usage: {fr: "Met à jour le micrologiciel du PC et de ses appareils", en: "Updates the firmware of the computer and its devices"}
+        source: debian
+        paquets: [fwupd, fwupd-amd64-signed]
+        paquets_kde: [plasma-discover-backend-fwupd]
+        paquets_gtk: [gnome-firmware]
+        taille: 5
+        licence: LGPL-2.1+
+        donnees: {fr: "rien en arrière-plan : GulOS coupe sa recherche automatique ; à la demande, il interroge fwupd.org", en: "nothing in the background: GulOS turns off its automatic search; on request, it queries fwupd.org"}
+        service: {fr: "service fwupd, sans recherche automatique", en: "fwupd service, without automatic search"}
+        niveau: {kit: C5, den: C5, frenzy: C5, hunter: C5}
+      - id: smartmontools
+        nom: smartmontools
+        besoin: etat
+        usage: {fr: "Lit l'état de santé des disques, en ligne de commande", en: "Reads disk health, on the command line"}
+        source: debian
+        paquets: [smartmontools]
+        taille: 1
+        licence: GPL-2.0+
+        donnees: {fr: rien, en: nothing}
+        service: {fr: "service qui surveille les disques", en: "service that watches the disks"}
+        niveau: {den: B7, frenzy: B7, hunter: A4}
 
   - id: developpement
     nom: {fr: "Développement et IA locale", en: "Development and local AI"}
@@ -4233,6 +4320,7 @@ packs:
         taille: 1
         licence: LGPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A4, frenzy: A4, hunter: A4}
       - id: neovim
         nom: Neovim
         besoin: editeur
@@ -4556,6 +4644,7 @@ packs:
         taille: 33
         licence: "Apache-2.0, GPL-3.0"
         donnees: {fr: rien, en: nothing}
+        niveau: {hunter: A4}
       - id: podman-desktop
         nom: "Podman Desktop"
         besoin: conteneurs
@@ -4612,6 +4701,7 @@ packs:
         taille: 14
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: beekeeper
         nom: "Beekeeper Studio"
         besoin: bases
@@ -4713,6 +4803,7 @@ packs:
         taille: 28
         licence: "LGPL-2.1, LGPL-3.0"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: kcachegrind
         nom: KCachegrind
         besoin: analyse-code
@@ -4740,6 +4831,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: alpaca
         nom: Alpaca
         besoin: ia
@@ -4817,6 +4909,7 @@ packs:
         taille: 27
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: quickemu
         nom: Quickemu
         besoin: machines
@@ -5206,6 +5299,7 @@ packs:
         taille: 260
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: marble
         nom: Marble
         besoin: cartes
@@ -5224,6 +5318,7 @@ packs:
         taille: 64
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gnome-maps
         nom: {fr: "Cartes (GNOME)", en: "Maps (GNOME)"}
         besoin: cartes
@@ -5426,6 +5521,7 @@ packs:
         taille: 13
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gnuradio
         nom: "GNU Radio"
         besoin: radio
@@ -5529,6 +5625,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {kit: A2}
       - id: maliit
         nom: {fr: "Clavier Maliit", en: "Maliit Keyboard"}
         besoin: accessibilite
@@ -5538,6 +5635,7 @@ packs:
         taille: 60
         licence: LGPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {den: A2, frenzy: A2, hunter: A2}
 
   - id: hunter
     nom: {fr: "Hunter : à ajouter", en: "Hunter: to add"}
@@ -5564,6 +5662,7 @@ packs:
         taille: 37
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: C6}
 
   - id: labo
     nom: {fr: "Labo : preuves, disques et analyse", en: "Lab: evidence, disks and analysis"}
@@ -5585,6 +5684,7 @@ packs:
         taille: 10
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ewf-tools
         nom: ewf-tools
         besoin: acquisition
@@ -5594,6 +5694,7 @@ packs:
         taille: 2
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dc3dd
         nom: dc3dd
         besoin: acquisition
@@ -5603,6 +5704,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dcfldd
         nom: dcfldd
         besoin: acquisition
@@ -5612,6 +5714,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ddrescueview
         nom: ddrescueview
         besoin: acquisition
@@ -5621,6 +5724,7 @@ packs:
         taille: 10
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hashdeep
         nom: hashdeep
         besoin: acquisition
@@ -5630,6 +5734,7 @@ packs:
         taille: 1
         licence: domaine public
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: xmount
         nom: xmount
         besoin: acquisition
@@ -5639,6 +5744,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: afflib-tools
         nom: afflib-tools
         besoin: acquisition
@@ -5648,6 +5754,7 @@ packs:
         taille: 1
         licence: domaine public
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: blktrace
         nom: blktrace
         besoin: acquisition
@@ -5657,6 +5764,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hdparm
         nom: hdparm
         besoin: acquisition
@@ -5666,6 +5774,7 @@ packs:
         taille: 1
         licence: hdparm
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: nvme-cli
         nom: nvme-cli
         besoin: acquisition
@@ -5675,6 +5784,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sg3-utils
         nom: sg3-utils
         besoin: acquisition
@@ -5684,6 +5794,7 @@ packs:
         taille: 2
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: lshw
         nom: lshw
         besoin: acquisition
@@ -5693,6 +5804,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dmidecode
         nom: dmidecode
         besoin: acquisition
@@ -5702,6 +5814,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ssdeep
         nom: ssdeep
         besoin: acquisition
@@ -5711,6 +5824,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sleuthkit
         nom: sleuthkit
         besoin: disques
@@ -5720,6 +5834,7 @@ packs:
         taille: 4
         licence: CPL-1.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: plaso
         nom: plaso
         besoin: disques
@@ -5729,6 +5844,7 @@ packs:
         taille: 36
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: yara
         nom: yara
         besoin: disques
@@ -5738,6 +5854,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: regripper
         nom: regripper
         besoin: disques
@@ -5747,6 +5864,7 @@ packs:
         taille: 1
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: reglookup
         nom: reglookup
         besoin: disques
@@ -5756,6 +5874,7 @@ packs:
         taille: 1
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: chntpw
         nom: chntpw
         besoin: disques
@@ -5765,6 +5884,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: scalpel
         nom: scalpel
         besoin: disques
@@ -5774,6 +5894,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: magicrescue
         nom: magicrescue
         besoin: disques
@@ -5783,6 +5904,7 @@ packs:
         taille: 2
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: recoverjpeg
         nom: recoverjpeg
         besoin: disques
@@ -5792,6 +5914,7 @@ packs:
         taille: 3
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rifiuti2
         nom: rifiuti2
         besoin: disques
@@ -5801,6 +5924,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ext4magic
         nom: ext4magic
         besoin: disques
@@ -5810,6 +5934,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: extundelete
         nom: extundelete
         besoin: disques
@@ -5819,6 +5944,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dislocker
         nom: dislocker
         besoin: disques
@@ -5828,6 +5954,7 @@ packs:
         taille: 7
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: pst-utils
         nom: pst-utils
         besoin: disques
@@ -5837,6 +5964,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: undbx
         nom: undbx
         besoin: disques
@@ -5846,6 +5974,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: apfsprogs
         nom: apfsprogs
         besoin: disques
@@ -5855,6 +5984,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libvshadow-utils
         nom: libvshadow-utils
         besoin: disques
@@ -5864,6 +5994,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libbde-utils
         nom: libbde-utils
         besoin: disques
@@ -5873,6 +6004,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libfsntfs-utils
         nom: libfsntfs-utils
         besoin: disques
@@ -5882,6 +6014,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libfsapfs-utils
         nom: libfsapfs-utils
         besoin: disques
@@ -5891,6 +6024,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libfvde-utils
         nom: libfvde-utils
         besoin: disques
@@ -5900,6 +6034,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libluksde-utils
         nom: libluksde-utils
         besoin: disques
@@ -5909,6 +6044,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libesedb-utils
         nom: libesedb-utils
         besoin: disques
@@ -5918,6 +6054,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libevtx-utils
         nom: libevtx-utils
         besoin: disques
@@ -5927,6 +6064,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libevt-utils
         nom: libevt-utils
         besoin: disques
@@ -5936,6 +6074,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libregf-utils
         nom: libregf-utils
         besoin: disques
@@ -5945,6 +6084,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: liblnk-utils
         nom: liblnk-utils
         besoin: disques
@@ -5954,6 +6094,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libmsiecf-utils
         nom: libmsiecf-utils
         besoin: disques
@@ -5963,6 +6104,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libvhdi-utils
         nom: libvhdi-utils
         besoin: disques
@@ -5972,6 +6114,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libvmdk-utils
         nom: libvmdk-utils
         besoin: disques
@@ -5981,6 +6124,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libqcow-utils
         nom: libqcow-utils
         besoin: disques
@@ -5990,6 +6134,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libfsxfs-utils
         nom: libfsxfs-utils
         besoin: disques
@@ -5999,6 +6144,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libfsext-utils
         nom: libfsext-utils
         besoin: disques
@@ -6008,6 +6154,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libfshfs-utils
         nom: libfshfs-utils
         besoin: disques
@@ -6017,6 +6164,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libscca-utils
         nom: libscca-utils
         besoin: disques
@@ -6026,6 +6174,7 @@ packs:
         taille: 1
         licence: LGPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: aeskeyfind
         nom: aeskeyfind
         besoin: memoire
@@ -6035,6 +6184,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rsakeyfind
         nom: rsakeyfind
         besoin: memoire
@@ -6044,6 +6194,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: unhide
         nom: unhide
         besoin: memoire
@@ -6053,6 +6204,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rkhunter
         nom: rkhunter
         besoin: memoire
@@ -6062,6 +6214,7 @@ packs:
         taille: 7
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: chkrootkit
         nom: chkrootkit
         besoin: memoire
@@ -6071,6 +6224,7 @@ packs:
         taille: 6
         licence: BSD-2-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: adb
         nom: adb
         besoin: mobile
@@ -6080,6 +6234,7 @@ packs:
         taille: 2
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: fastboot
         nom: fastboot
         besoin: mobile
@@ -6089,6 +6244,7 @@ packs:
         taille: 2
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libimobiledevice-utils
         nom: libimobiledevice-utils
         besoin: mobile
@@ -6098,6 +6254,7 @@ packs:
         taille: 1
         licence: LGPL-2.1+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libplist-utils
         nom: libplist-utils
         besoin: mobile
@@ -6107,6 +6264,7 @@ packs:
         taille: 1
         licence: LGPL-2.1+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ifuse
         nom: ifuse
         besoin: mobile
@@ -6116,6 +6274,7 @@ packs:
         taille: 1
         licence: LGPL-2.1+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ideviceinstaller
         nom: ideviceinstaller
         besoin: mobile
@@ -6125,6 +6284,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: apktool
         nom: apktool
         besoin: mobile
@@ -6134,6 +6294,7 @@ packs:
         taille: 73
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: androguard
         nom: androguard
         besoin: mobile
@@ -6143,6 +6304,7 @@ packs:
         taille: 121
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: heimdall-flash
         nom: heimdall-flash
         besoin: mobile
@@ -6152,6 +6314,7 @@ packs:
         taille: 1
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: edb-debugger
         nom: edb-debugger
         besoin: malveillants
@@ -6161,6 +6324,7 @@ packs:
         taille: 13
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: binwalk
         nom: binwalk
         besoin: malveillants
@@ -6170,6 +6334,7 @@ packs:
         taille: 1
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: upx-ucl
         nom: upx-ucl
         besoin: malveillants
@@ -6179,6 +6344,7 @@ packs:
         taille: 1
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: strace
         nom: strace
         besoin: malveillants
@@ -6188,6 +6354,7 @@ packs:
         taille: 2
         licence: LGPL-2.1+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ltrace
         nom: ltrace
         besoin: malveillants
@@ -6197,6 +6364,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: readpe
         nom: readpe
         besoin: malveillants
@@ -6206,6 +6374,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: wabt
         nom: wabt
         besoin: malveillants
@@ -6215,6 +6384,7 @@ packs:
         taille: 2
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: checksec
         nom: checksec
         besoin: malveillants
@@ -6224,6 +6394,7 @@ packs:
         taille: 7
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: nasm
         nom: nasm
         besoin: malveillants
@@ -6233,6 +6404,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: patchelf
         nom: patchelf
         besoin: malveillants
@@ -6242,6 +6414,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gtkhash
         nom: gtkhash
         besoin: rapport
@@ -6251,6 +6424,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: asciinema
         nom: asciinema
         besoin: rapport
@@ -6260,6 +6434,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: pandoc
         nom: pandoc
         besoin: rapport
@@ -6269,6 +6444,7 @@ packs:
         taille: 26
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: weasyprint
         nom: weasyprint
         besoin: rapport
@@ -6278,7 +6454,174 @@ packs:
         taille: 38
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
-
+        niveau: {hunter: A4}
+      - id: avml
+        nom: AVML
+        besoin: acquisition
+        usage: {fr: "Copie la mémoire vive d'un Linux en marche", en: "Captures the memory of a running Linux system"}
+        source: editeur
+        paquets: ['outil:avml']
+        version: "0.21.0"
+        url: https://github.com/microsoft/avml/releases/download/v0.21.0/avml
+        sha256: e75597dcdcaaa8475fdc61643effb050f72aaa9cff677c7271386a9781bf4460
+        commandes: [avml]
+        taille: 8
+        licence: MIT
+        donnees: {fr: "rien, sauf si on lui donne une adresse d'envoi", en: "nothing, unless given an upload address"}
+        niveau: {hunter: D1}
+      - id: volatility3
+        nom: "Volatility 3"
+        besoin: memoire
+        usage: {fr: "Analyse une copie de la mémoire : programmes, connexions, code injecté", en: "Analyses a memory capture: processes, connections, injected code"}
+        source: editeur
+        paquets: ['outil:volatility3']
+        version: "2.28.2"
+        python: volatility3
+        commandes: [vol, volshell]
+        taille: 12
+        licence: VSL-1.0
+        donnees: {fr: "télécharge chez Microsoft les symboles du Windows analysé, s'ils manquent ; « --offline » l'empêche", en: "downloads missing symbols of the analysed Windows from Microsoft; \"--offline\" prevents it"}
+        niveau: {hunter: A4}
+      - id: velociraptor
+        nom: Velociraptor
+        besoin: memoire
+        usage: {fr: "Collecte et recherche des traces sur un ou plusieurs PC", en: "Collects and searches for traces on one or more computers"}
+        source: editeur
+        paquets: ['outil:velociraptor']
+        version: "0.77.6"
+        url: https://github.com/Velocidex/velociraptor/releases/download/v0.77.6/velociraptor-v0.77.6-linux-amd64.gz
+        sha256: 6ee4889530aa4fff2d333e6908d0fa67b72c40f6a95782d4d7721dd25c3fea49
+        commandes: [velociraptor]
+        taille: 31
+        licence: AGPL-3.0
+        donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: D1}
+      - id: hayabusa
+        nom: Hayabusa
+        besoin: memoire
+        usage: {fr: "Chronologie et alertes tirées des journaux Windows", en: "Timeline and alerts from Windows event logs"}
+        source: editeur
+        paquets: ['outil:hayabusa']
+        version: "4.5.2"
+        url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-lin-x64-gnu.zip
+        sha256: 2e8b61c3ec33bb28648c8449a312a8cf83883052be8994cec6e811a65f12680f
+        commandes: [hayabusa]
+        taille: 19
+        licence: RPL-1.5
+        donnees: {fr: "rien, sauf avec « hayabusa update-rules », qui prend les règles sur GitHub", en: "nothing, except with \"hayabusa update-rules\", which gets rules from GitHub"}
+        niveau: {hunter: D1}
+      - id: aleapp
+        nom: ALEAPP
+        besoin: mobile
+        usage: {fr: "Rapport tiré des fichiers d'un téléphone Android", en: "Report from the files of an Android phone"}
+        source: editeur
+        paquets: ['outil:aleapp']
+        version: "2026.5.1"
+        url: https://github.com/abrignoni/ALEAPP/releases/download/v2026.5.1/ALEAPP-2026.5.1-linux-x64.AppImage
+        sha256: ff76fc96c029f01c3d0036fdda5d95563d79e401f9836f8daaa90dacbf9fdc30
+        commandes: [aleapp]
+        taille: 89
+        licence: MIT
+        donnees: {fr: rien, en: nothing}
+        niveau: {hunter: D1}
+      - id: ileapp
+        nom: iLEAPP
+        besoin: mobile
+        usage: {fr: "Rapport tiré des fichiers d'un iPhone ou d'un iPad", en: "Report from the files of an iPhone or iPad"}
+        source: editeur
+        paquets: ['outil:ileapp']
+        version: "2026.5.1"
+        url: https://github.com/abrignoni/iLEAPP/releases/download/v2026.5.1/iLEAPP-2026.5.1-linux-x64.AppImage
+        sha256: ebfacb5f63328d69103413dfea796b2296e45e49b7fd5f88dbaa47bc9f7b4aa9
+        commandes: [ileapp]
+        taille: 92
+        licence: MIT
+        donnees: {fr: rien, en: nothing}
+        niveau: {hunter: D1}
+      - id: mvt
+        nom: {fr: "MVT (logiciels espions)", en: "MVT (spyware)"}
+        besoin: mobile
+        usage: {fr: "Cherche les traces d'un logiciel espion sur un téléphone", en: "Looks for traces of spyware on a phone"}
+        source: editeur
+        paquets: ['outil:mvt']
+        version: "2026.12.17"
+        python: mvt
+        commandes: [mvt, mvt-android, mvt-ios]
+        taille: 16
+        licence: MVT-1.1
+        donnees: {fr: "demande à PyPI, à chaque lancement, si une version plus récente existe ; « --disable-update-check » l'évite. Les indicateurs ne viennent qu'avec « download-iocs »", en: "asks PyPI at every start whether a newer version exists; \"--disable-update-check\" prevents it. Indicators only come with \"download-iocs\""}
+        niveau: {hunter: D1}
+      - id: capa
+        nom: capa
+        besoin: malveillants
+        usage: {fr: "Dit ce qu'un programme sait faire, sans le lancer", en: "Tells what a program can do, without running it"}
+        source: editeur
+        paquets: ['outil:capa']
+        version: "10.0.0"
+        url: https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-linux.zip
+        sha256: 96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca
+        commandes: [capa]
+        taille: 48
+        licence: Apache-2.0
+        donnees: {fr: rien, en: nothing}
+        niveau: {hunter: D1}
+      - id: floss
+        nom: FLOSS
+        besoin: malveillants
+        usage: {fr: "Extrait les textes cachés dans un programme malveillant", en: "Extracts hidden strings from malware"}
+        source: editeur
+        paquets: ['outil:floss']
+        version: "3.2.0"
+        url: https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-linux.zip
+        sha256: c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c
+        commandes: [floss]
+        taille: 44
+        licence: Apache-2.0
+        donnees: {fr: rien, en: nothing}
+        niveau: {hunter: D1}
+      - id: oletools
+        nom: oletools
+        besoin: malveillants
+        usage: {fr: "Analyse les macros et objets des documents Office", en: "Analyses macros and objects in Office documents"}
+        source: editeur
+        paquets: ['outil:oletools']
+        version: "0.60.2"
+        python: oletools
+        commandes: [ftguess, mraptor, msodde, oledir, olefile, oleid, olemap, olemeta, oleobj, oletimes, olevba, pyxswf, rtfobj]
+        taille: 7
+        licence: BSD-2-Clause
+        donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: D1}
+      - id: chainsaw
+        nom: Chainsaw
+        besoin: memoire
+        usage: {fr: "Cherche des traces d'attaque dans les journaux de Windows, avec des règles Sigma", en: "Searches Windows event logs for signs of attack, with Sigma rules"}
+        source: editeur
+        paquets: ['outil:chainsaw']
+        version: "2.18.1"
+        url: https://github.com/WithSecureOpenSource/chainsaw/releases/download/v2.18.1/chainsaw_x86_64-unknown-linux-gnu.tar.gz
+        sha256: 903c993dcf43455992863437b0215e6d79a7746d6a362c50401ed3373073f901
+        commandes: [chainsaw]
+        taille: 4
+        licence: GPL-3.0
+        donnees: {fr: "rien", en: "nothing"}
+        niveau: {hunter: D1}
+      - id: ghidra
+        nom: Ghidra
+        besoin: malveillants
+        usage: {fr: "Désassemble et décompile un programme pour comprendre ce qu'il fait", en: "Disassembles and decompiles a program to understand what it does"}
+        source: editeur
+        paquets: ['outil:ghidra']
+        version: "12.2"
+        url: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+        sha256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+        commandes: [ghidraRun]
+        avec: [openjdk-25-jdk]
+        fenetre: true
+        taille: 569
+        licence: Apache-2.0
+        donnees: {fr: "rien relevé à l'analyse d'un programme", en: "nothing seen while analysing a program"}
+        niveau: {hunter: D1}
   - id: attaque
     nom: {fr: "Attaque : réseau, web et accès", en: "Attack: network, web and access"}
     editions: [hunter]
@@ -6298,6 +6641,7 @@ packs:
         taille: 27
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: tshark
         nom: tshark
         besoin: reseau
@@ -6307,6 +6651,7 @@ packs:
         taille: 23
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: tcpdump
         nom: tcpdump
         besoin: reseau
@@ -6316,6 +6661,7 @@ packs:
         taille: 1
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: tcpflow
         nom: tcpflow
         besoin: reseau
@@ -6325,6 +6671,7 @@ packs:
         taille: 1
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ngrep
         nom: ngrep
         besoin: reseau
@@ -6334,6 +6681,7 @@ packs:
         taille: 1
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: suricata
         nom: suricata
         besoin: reseau
@@ -6343,6 +6691,7 @@ packs:
         taille: 8
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ettercap-graphical
         nom: ettercap-graphical
         besoin: reseau
@@ -6352,6 +6701,7 @@ packs:
         taille: 5
         licence: GPL-2+-
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dsniff
         nom: dsniff
         besoin: reseau
@@ -6361,6 +6711,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: netsniff-ng
         nom: netsniff-ng
         besoin: reseau
@@ -6370,6 +6721,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: mtr-tiny
         nom: mtr-tiny
         besoin: reseau
@@ -6379,6 +6731,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: traceroute
         nom: traceroute
         besoin: reseau
@@ -6388,6 +6741,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: whois
         nom: whois
         besoin: reseau
@@ -6397,6 +6751,7 @@ packs:
         taille: 1
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: bind9-dnsutils
         nom: bind9-dnsutils
         besoin: reseau
@@ -6406,6 +6761,7 @@ packs:
         taille: 2
         licence: "MPL-2.0, ISC, BSD-2-Clause, …"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ncat
         nom: ncat
         besoin: reseau
@@ -6415,6 +6771,7 @@ packs:
         taille: 1
         licence: nmap-GPL-2
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: socat
         nom: socat
         besoin: reseau
@@ -6424,6 +6781,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: p0f
         nom: p0f
         besoin: reseau
@@ -6433,6 +6791,7 @@ packs:
         taille: 1
         licence: LGPL-2.1
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ssldump
         nom: ssldump
         besoin: reseau
@@ -6442,6 +6801,7 @@ packs:
         taille: 1
         licence: SSLDUMP-LICENSE
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: tcpreplay
         nom: tcpreplay
         besoin: reseau
@@ -6451,6 +6811,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: proxychains4
         nom: proxychains4
         besoin: reseau
@@ -6460,6 +6821,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: torsocks
         nom: torsocks
         besoin: reseau
@@ -6469,6 +6831,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hping3
         nom: hping3
         besoin: reseau
@@ -6478,6 +6841,7 @@ packs:
         taille: 2
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: fping
         nom: fping
         besoin: reseau
@@ -6487,6 +6851,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause-Standford-Variant
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sslsplit
         nom: sslsplit
         besoin: reseau
@@ -6496,6 +6861,7 @@ packs:
         taille: 1
         licence: BSD-2-Clause-un
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: nmap
         nom: nmap
         besoin: reseau
@@ -6505,6 +6871,7 @@ packs:
         taille: 7
         licence: nmap-GPL-2
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ncrack
         nom: ncrack
         besoin: reseau
@@ -6514,6 +6881,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: masscan
         nom: masscan
         besoin: reseau
@@ -6523,6 +6891,7 @@ packs:
         taille: 1
         licence: AGPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: arp-scan
         nom: arp-scan
         besoin: reseau
@@ -6532,6 +6901,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: netdiscover
         nom: netdiscover
         besoin: reseau
@@ -6541,6 +6911,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dnsrecon
         nom: dnsrecon
         besoin: reseau
@@ -6550,6 +6921,7 @@ packs:
         taille: 5
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dnsenum
         nom: dnsenum
         besoin: reseau
@@ -6559,6 +6931,7 @@ packs:
         taille: 3
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: fierce
         nom: fierce
         besoin: reseau
@@ -6568,6 +6941,7 @@ packs:
         taille: 1
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: onesixtyone
         nom: onesixtyone
         besoin: reseau
@@ -6577,6 +6951,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: snmp
         nom: snmp
         besoin: reseau
@@ -6586,6 +6961,7 @@ packs:
         taille: 5
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ike-scan
         nom: ike-scan
         besoin: reseau
@@ -6595,6 +6971,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sshuttle
         nom: sshuttle
         besoin: reseau
@@ -6604,6 +6981,7 @@ packs:
         taille: 2
         licence: LGPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rlwrap
         nom: rlwrap
         besoin: reseau
@@ -6613,6 +6991,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: weevely
         nom: weevely
         besoin: reseau
@@ -6622,6 +7001,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: swaks
         nom: swaks
         besoin: reseau
@@ -6631,6 +7011,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: python3-impacket
         nom: python3-impacket
         besoin: ad
@@ -6640,6 +7021,7 @@ packs:
         taille: 5
         licence: Apache
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: smbclient
         nom: smbclient
         besoin: ad
@@ -6649,6 +7031,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: smbmap
         nom: smbmap
         besoin: ad
@@ -6658,6 +7041,7 @@ packs:
         taille: 5
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ldap-utils
         nom: ldap-utils
         besoin: ad
@@ -6667,6 +7051,7 @@ packs:
         taille: 1
         licence: OpenLDAP-2.8
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: nbtscan
         nom: nbtscan
         besoin: ad
@@ -6676,6 +7061,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: krb5-user
         nom: krb5-user
         besoin: ad
@@ -6685,6 +7071,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: freerdp3-x11
         nom: freerdp3-x11
         besoin: ad
@@ -6694,6 +7081,7 @@ packs:
         taille: 2
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: samdump2
         nom: samdump2
         besoin: ad
@@ -6703,6 +7091,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sqlmap
         nom: sqlmap
         besoin: web
@@ -6712,6 +7101,7 @@ packs:
         taille: 8
         licence: GPL-2+-custom
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ffuf
         nom: ffuf
         besoin: web
@@ -6721,6 +7111,7 @@ packs:
         taille: 3
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gobuster
         nom: gobuster
         besoin: web
@@ -6730,6 +7121,7 @@ packs:
         taille: 3
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dirb
         nom: dirb
         besoin: web
@@ -6739,6 +7131,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: dirsearch
         nom: dirsearch
         besoin: web
@@ -6748,6 +7141,7 @@ packs:
         taille: 4
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: whatweb
         nom: whatweb
         besoin: web
@@ -6757,6 +7151,7 @@ packs:
         taille: 9
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: wfuzz
         nom: wfuzz
         besoin: web
@@ -6766,6 +7161,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: wafw00f
         nom: wafw00f
         besoin: web
@@ -6775,6 +7171,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sublist3r
         nom: sublist3r
         besoin: web
@@ -6784,6 +7181,7 @@ packs:
         taille: 2
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: sslscan
         nom: sslscan
         besoin: web
@@ -6793,6 +7191,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: testssl.sh
         nom: testssl.sh
         besoin: web
@@ -6802,6 +7201,7 @@ packs:
         taille: 3
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: cadaver
         nom: cadaver
         besoin: web
@@ -6811,6 +7211,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: jq
         nom: jq
         besoin: web
@@ -6820,6 +7221,7 @@ packs:
         taille: 1
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: httpie
         nom: httpie
         besoin: web
@@ -6829,6 +7231,7 @@ packs:
         taille: 4
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: postgresql-client
         nom: postgresql-client
         besoin: web
@@ -6838,6 +7241,7 @@ packs:
         taille: 3
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: default-mysql-client
         nom: default-mysql-client
         besoin: web
@@ -6847,6 +7251,7 @@ packs:
         taille: 5
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: redis-tools
         nom: redis-tools
         besoin: web
@@ -6856,6 +7261,7 @@ packs:
         taille: 2
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hashcat
         nom: hashcat
         besoin: mots-de-passe
@@ -6865,6 +7271,7 @@ packs:
         taille: 96
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: john
         nom: john
         besoin: mots-de-passe
@@ -6874,6 +7281,7 @@ packs:
         taille: 9
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hydra
         nom: hydra
         besoin: mots-de-passe
@@ -6883,6 +7291,7 @@ packs:
         taille: 7
         licence: AGPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: medusa
         nom: medusa
         besoin: mots-de-passe
@@ -6892,6 +7301,7 @@ packs:
         taille: 4
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: crunch
         nom: crunch
         besoin: mots-de-passe
@@ -6901,6 +7311,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: cewl
         nom: cewl
         besoin: mots-de-passe
@@ -6910,6 +7321,7 @@ packs:
         taille: 7
         licence: "CC-BY-SA-2.0, GPL-3.0+"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hashid
         nom: hashid
         besoin: mots-de-passe
@@ -6919,6 +7331,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ophcrack
         nom: ophcrack
         besoin: mots-de-passe
@@ -6928,6 +7341,7 @@ packs:
         taille: 9
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: fcrackzip
         nom: fcrackzip
         besoin: mots-de-passe
@@ -6937,6 +7351,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: pdfcrack
         nom: pdfcrack
         besoin: mots-de-passe
@@ -6946,6 +7361,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rarcrack
         nom: rarcrack
         besoin: mots-de-passe
@@ -6955,6 +7371,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: bruteforce-luks
         nom: bruteforce-luks
         besoin: mots-de-passe
@@ -6964,6 +7381,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: bruteforce-salted-openssl
         nom: bruteforce-salted-openssl
         besoin: mots-de-passe
@@ -6973,6 +7391,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: aircrack-ng
         nom: aircrack-ng
         besoin: sans-fil
@@ -6982,6 +7401,7 @@ packs:
         taille: 2
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hcxtools
         nom: hcxtools
         besoin: sans-fil
@@ -6991,6 +7411,7 @@ packs:
         taille: 3
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hcxdumptool
         nom: hcxdumptool
         besoin: sans-fil
@@ -7000,6 +7421,7 @@ packs:
         taille: 1
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: bettercap
         nom: bettercap
         besoin: sans-fil
@@ -7009,6 +7431,7 @@ packs:
         taille: 9
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: reaver
         nom: reaver
         besoin: sans-fil
@@ -7018,6 +7441,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: pixiewps
         nom: pixiewps
         besoin: sans-fil
@@ -7027,6 +7451,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: wifite
         nom: wifite
         besoin: sans-fil
@@ -7036,6 +7461,7 @@ packs:
         taille: 29
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: cowpatty
         nom: cowpatty
         besoin: sans-fil
@@ -7045,6 +7471,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: bully
         nom: bully
         besoin: sans-fil
@@ -7054,6 +7481,7 @@ packs:
         taille: 2
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hostapd
         nom: hostapd
         besoin: sans-fil
@@ -7063,6 +7491,7 @@ packs:
         taille: 1
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: iw
         nom: iw
         besoin: sans-fil
@@ -7072,6 +7501,7 @@ packs:
         taille: 1
         licence: ISC
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: btscanner
         nom: btscanner
         besoin: sans-fil
@@ -7081,6 +7511,7 @@ packs:
         taille: 3
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ubertooth
         nom: ubertooth
         besoin: sans-fil
@@ -7090,6 +7521,7 @@ packs:
         taille: 6
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rtl-sdr
         nom: rtl-sdr
         besoin: sans-fil
@@ -7099,6 +7531,7 @@ packs:
         taille: 1
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: rtl-433
         nom: rtl-433
         besoin: sans-fil
@@ -7108,6 +7541,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: hackrf
         nom: hackrf
         besoin: sans-fil
@@ -7117,6 +7551,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: inspectrum
         nom: inspectrum
         besoin: sans-fil
@@ -7126,6 +7561,7 @@ packs:
         taille: 9
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: multimon-ng
         nom: multimon-ng
         besoin: sans-fil
@@ -7135,6 +7571,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: mfoc
         nom: mfoc
         besoin: sans-fil
@@ -7144,6 +7581,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: mfcuk
         nom: mfcuk
         besoin: sans-fil
@@ -7153,6 +7591,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libnfc-bin
         nom: libnfc-bin
         besoin: sans-fil
@@ -7162,7 +7601,92 @@ packs:
         taille: 1
         licence: LGPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
-
+        niveau: {hunter: A4}
+      - id: netexec
+        nom: NetExec
+        besoin: ad
+        usage: {fr: "Teste les accès et les droits d'un réseau Windows", en: "Tests access and permissions on a Windows network"}
+        source: editeur
+        paquets: ['outil:netexec']
+        version: "1.5.0"
+        url: https://github.com/Pennyw0rth/NetExec/releases/download/v1.5.0/nxc-ubuntu-latest.zip
+        sha256: 80637865edda155579ee12643134387b252b1370666af966555ff6760ff8bc4e
+        commandes: [nxc]
+        taille: 76
+        licence: BSD-2-Clause
+        donnees: {fr: "rien relevé en dehors de la cible", en: "nothing seen beyond the target"}
+        niveau: {hunter: D1}
+      - id: nuclei
+        nom: Nuclei
+        besoin: web
+        usage: {fr: "Cherche des failles connues à l'aide de modèles", en: "Looks for known vulnerabilities using templates"}
+        source: editeur
+        paquets: ['outil:nuclei']
+        version: "3.11.1"
+        url: https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_amd64.zip
+        sha256: ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
+        commandes: [nuclei]
+        taille: 47
+        licence: MIT
+        donnees: {fr: "cherche une version plus récente à chaque lancement (« -duc » l'empêche) et prend ses modèles sur GitHub", en: "checks for a newer version at each start (\"-duc\" prevents it) and gets its templates from GitHub"}
+        niveau: {hunter: D1}
+      - id: httpx
+        nom: httpx
+        besoin: web
+        usage: {fr: "Relève quels serveurs web répondent, et avec quoi", en: "Finds which web servers respond, and what they run"}
+        source: editeur
+        paquets: ['outil:httpx']
+        version: "1.13.1"
+        url: https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/httpx_1.13.1_linux_amd64.zip
+        sha256: 04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866
+        commandes: [httpx]
+        taille: 19
+        licence: MIT
+        donnees: {fr: "cherche une version plus récente à chaque lancement ; « -duc » l'empêche", en: "checks for a newer version at each start; \"-duc\" prevents it"}
+        niveau: {hunter: D1}
+      - id: subfinder
+        nom: Subfinder
+        besoin: web
+        usage: {fr: "Liste les sous-domaines connus d'un domaine", en: "Lists the known subdomains of a domain"}
+        source: editeur
+        paquets: ['outil:subfinder']
+        version: "2.17.0"
+        url: https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_linux_amd64.zip
+        sha256: a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37
+        commandes: [subfinder]
+        taille: 11
+        licence: MIT
+        donnees: {fr: "envoie le domaine cherché à une douzaine de sites publics ; cherche une version plus récente, sauf avec « -duc »", en: "sends the domain searched to about a dozen public sites; checks for a newer version unless \"-duc\" is given"}
+        niveau: {hunter: D1}
+      - id: feroxbuster
+        nom: feroxbuster
+        besoin: web
+        usage: {fr: "Cherche les pages et dossiers cachés d'un site, avec une liste de mots", en: "Finds hidden pages and folders on a website, using a word list"}
+        source: editeur
+        paquets: ['outil:feroxbuster']
+        version: "2.14.0"
+        url: https://github.com/epi052/feroxbuster/releases/download/v2.14.0/x86_64-linux-feroxbuster.tar.gz
+        sha256: 3ab2cefdb03af090bcf11c4b82bd85a7e8a2b4439237ac06993568eade28ee96
+        commandes: [feroxbuster]
+        taille: 7
+        licence: MIT
+        donnees: {fr: "demande à GitHub, à chaque lancement, si une version plus récente existe", en: "asks GitHub at each start whether a newer version exists"}
+        niveau: {hunter: D1}
+      - id: amass
+        nom: Amass
+        besoin: web
+        usage: {fr: "Cartographie les domaines et adresses d'une organisation", en: "Maps the domains and addresses of an organisation"}
+        source: editeur
+        paquets: ['outil:amass']
+        version: "5.1.3"
+        url: https://github.com/owasp-amass/amass/releases/download/v5.1.3/amass_linux_amd64.tar.gz
+        sha256: 4c12b725e4ce4981ece93a5e1566bd7391be1f349468856a79d31a43012ae201
+        commandes: [amass]
+        taille: 17
+        licence: Apache-2.0
+        donnees: {fr: "envoie le domaine cherché à de nombreux sites publics", en: "sends the domain searched to many public sites"}
+        ecoute: {fr: "port 4000, le temps d'une recherche", en: "port 4000, while a search is running"}
+        niveau: {hunter: D1}
   - id: enquete
     nom: {fr: "Enquête : sources ouvertes", en: "Investigation: open sources"}
     editions: [hunter]
@@ -7179,6 +7703,7 @@ packs:
         taille: 15
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: recon-ng
         nom: recon-ng
         besoin: osint
@@ -7188,6 +7713,7 @@ packs:
         taille: 7
         licence: GPL-3.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: instaloader
         nom: instaloader
         besoin: osint
@@ -7197,6 +7723,7 @@ packs:
         taille: 1
         licence: MIT
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gpsbabel
         nom: gpsbabel
         besoin: osint
@@ -7206,6 +7733,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: httrack
         nom: httrack
         besoin: osint
@@ -7215,6 +7743,7 @@ packs:
         taille: 1
         licence: GPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: urlwatch
         nom: urlwatch
         besoin: osint
@@ -7224,6 +7753,7 @@ packs:
         taille: 3
         licence: BSD-3-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: graphviz
         nom: graphviz
         besoin: osint
@@ -7233,6 +7763,7 @@ packs:
         taille: 3
         licence: EPL-1.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: geoip-bin
         nom: geoip-bin
         besoin: osint
@@ -7242,6 +7773,7 @@ packs:
         taille: 1
         licence: LGPL-2.1+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: mmdb-bin
         nom: mmdb-bin
         besoin: osint
@@ -7251,6 +7783,7 @@ packs:
         taille: 1
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: libimage-exiftool-perl
         nom: libimage-exiftool-perl
         besoin: medias
@@ -7260,6 +7793,7 @@ packs:
         taille: 6
         licence: "Artistic, GPL-1.0+"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: exiv2
         nom: exiv2
         besoin: medias
@@ -7269,6 +7803,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: yt-dlp
         nom: yt-dlp
         besoin: medias
@@ -7278,6 +7813,7 @@ packs:
         taille: 4
         licence: domaine public
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: gallery-dl
         nom: gallery-dl
         besoin: medias
@@ -7287,6 +7823,7 @@ packs:
         taille: 1
         licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: ffmpeg
         nom: ffmpeg
         besoin: medias
@@ -7296,6 +7833,7 @@ packs:
         taille: 2
         licence: LGPL-2.1+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: imagemagick
         nom: imagemagick
         besoin: medias
@@ -7305,6 +7843,7 @@ packs:
         taille: 3
         licence: ImageMagick
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: zbar-tools
         nom: zbar-tools
         besoin: medias
@@ -7314,6 +7853,7 @@ packs:
         taille: 3
         licence: "?"
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: tesseract-ocr
         nom: tesseract-ocr
         besoin: medias
@@ -7323,6 +7863,7 @@ packs:
         taille: 8
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: steghide
         nom: steghide
         besoin: medias
@@ -7332,6 +7873,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: stegseek
         nom: stegseek
         besoin: medias
@@ -7341,6 +7883,7 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: stegsnow
         nom: stegsnow
         besoin: medias
@@ -7350,6 +7893,7 @@ packs:
         taille: 1
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: outguess
         nom: outguess
         besoin: medias
@@ -7359,6 +7903,7 @@ packs:
         taille: 1
         licence: BSD-4-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
       - id: tesseract-ocr-fra
         nom: tesseract-ocr-fra
         besoin: medias
@@ -7368,3 +7913,46 @@ packs:
         taille: 1
         licence: Apache-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: A4}
+      - id: maigret
+        nom: Maigret
+        besoin: osint
+        usage: {fr: "Cherche un pseudonyme sur des milliers de sites", en: "Searches for a username on thousands of sites"}
+        source: editeur
+        paquets: ['outil:maigret']
+        version: "0.6.7"
+        python: maigret
+        commandes: [maigret]
+        taille: 54
+        licence: MIT
+        donnees: {fr: "interroge chaque site avec le pseudonyme ; prend une fois par jour sa liste de sites sur GitHub, « --no-autoupdate » l'évite", en: "queries every site with the username; gets its site list from GitHub once a day, \"--no-autoupdate\" prevents it"}
+        niveau: {hunter: D1}
+      - id: phoneinfoga
+        nom: PhoneInfoga
+        besoin: osint
+        usage: {fr: "Pays, opérateur et liens de recherche d'un numéro de téléphone ; n'est plus entretenu", en: "Country, carrier and search links for a phone number; no longer maintained"}
+        source: editeur
+        paquets: ['outil:phoneinfoga']
+        version: "2.11.0"
+        url: https://github.com/sundowndev/phoneinfoga/releases/download/v2.11.0/phoneinfoga_Linux_x86_64.tar.gz
+        sha256: 6173dfc4ec009a6fe688068bac5a250646f5a8f56409098f5edcc7e404b12a52
+        commandes: [phoneinfoga]
+        taille: 10
+        licence: GPL-3.0
+        donnees: {fr: "demande à OVH les numéros du pays cherché ; Numverify et Google seulement avec une clé", en: "asks OVH for the numbers of the country searched; Numverify and Google only with a key"}
+        ecoute: {fr: "port 5000, seulement avec « phoneinfoga serve »", en: "port 5000, only with \"phoneinfoga serve\""}
+        niveau: {hunter: D1}
+      - id: single-file
+        nom: "SingleFile"
+        besoin: osint
+        usage: {fr: "Enregistre une page web entière dans un seul fichier, avec le navigateur installé", en: "Saves a whole web page in a single file, using the installed browser"}
+        source: editeur
+        paquets: ['outil:single-file']
+        version: "2.38.2"
+        url: https://github.com/gildas-lormeau/single-file-cli/releases/download/v2.38.2/single-file-x86_64-linux
+        sha256: 3b0bb8847d8afb718fedbbf87cfe94dd1944b67c72c6a688329f3351a22f8f7f
+        commandes: [single-file]
+        taille: 112
+        licence: AGPL-3.0
+        donnees: {fr: "non vérifié", en: "not checked"}
+        niveau: {hunter: D1}

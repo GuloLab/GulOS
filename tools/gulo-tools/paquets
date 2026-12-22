@@ -1,0 +1,37 @@
+# Outils de Hunter absents de Debian 13, recompilés par tools/gulo-tools/construire : un nom de source par ligne.
+# Source cherchée chez Kali (kali-rolling) puis chez Parrot (echo). Relevé du 2026-12-22.
+# Écartés, avec la raison :
+#   autopsy : Kali et Parrot livrent la 2.24, comme Debian ; la 4.x reste à empaqueter.
+#   volatility3 : seul Parrot l'a, en 1.0.1 (2021) ; zeek : 5.1.1 chez les deux, sans suivi depuis 2023.
+#   seclists : données volumineuses, proposées à l'installation (prompt 11, § 3), pas dans l'ISO.
+#   spiderfoot : peu entretenu (prompt 11).
+#   chainsaw, ghidra, netexec, nuclei, httpx-toolkit, subfinder, feroxbuster, amass : leurs sources prennent des
+#   bibliothèques sur le réseau à la compilation ; gulo setup les télécharge chez leur éditeur (source: editeur).
+#   mitmproxy, ligolo-ng, bloodhound : dépendances de compilation absentes de Debian 13 ; chez leur éditeur aussi.
+#   evil-winrm (gems Ruby) et theharvester (code source seul) : refusés ; evil-winrm-py remplace le premier.
+# Absents des deux : avml, hayabusa, velociraptor, aleapp, ileapp, mvt, capa, floss, oletools, maigret.
+
+# Lu par construire seulement : paquets de compilation (Debian) oubliés par leur source.
+#! avec proxmark3 : libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+# « #@ domaine » : domaine de gulo arsenal (editions/hunter/config/package-lists/hunter.list.chroot).
+#@ disques
+bulk-extractor
+#@ malveillants
+radare2
+rizin
+rizin-cutter
+detect-it-easy
+#@ mobile
+jadx
+#@ radio
+kismet
+proxmark3
+#@ pentest
+responder
+certipy-ad
+enum4linux-ng
+bloodhound-ce-python
+chisel
+metasploit-framework
+#@ web
+zaproxy

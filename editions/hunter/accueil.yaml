@@ -1,27 +1,25 @@
 # Accueil de « gulo setup » pour Hunter (docs/prompts/08-chantier-parallele.md, § 6 ; 11-hunter-logiciels.md, § 2).
 # Ne cite que des identifiants de packages/catalogue.yaml ; « gulo setup --verifier » le contrôle à la construction.
 #
-# L'arsenal Debian est déjà dans l'image : la question ouvre les thèmes des trois espaces, qui proposeront les outils
-# absents (« à installer »). Ces packs n'existent pas encore dans le catalogue (agent Catalogue) : un thème inconnu
-# arrêterait la construction, ils restent donc en commentaire. Quand labo, attaque et enquete existeront, remplacer
-# chaque « ouvre: [] » par la liste en commentaire, et décommenter « ordre ».
+# L'arsenal est déjà dans l'image : la question ouvre les thèmes des trois espaces, qui montrent ce qui est installé et
+# proposent les outils pris chez leur éditeur. Rien n'est coché d'avance.
 recommandes: []
 question:
   texte: {fr: "Quel est ton métier ?", en: "What is your line of work?"}
   reponses:
     - nom: {fr: "Criminalistique numérique", en: "Digital forensics"}
-      ouvre: []  # [labo]
+      ouvre: [labo]
       coche: []
     - nom: {fr: "Réponse à incident", en: "Incident response"}
-      ouvre: []  # [labo, enquete]
+      ouvre: [labo, enquete]
       coche: []
     - nom: {fr: "Analyse de logiciels malveillants", en: "Malware analysis"}
-      ouvre: []  # [labo]
+      ouvre: [labo]
       coche: []
     - nom: {fr: "Test d'intrusion", en: "Penetration testing"}
-      ouvre: []  # [attaque, labo]
+      ouvre: [attaque, labo]
       coche: []
     - nom: {fr: "Renseignement en sources ouvertes (OSINT)", en: "Open-source intelligence (OSINT)"}
-      ouvre: []  # [enquete]
+      ouvre: [enquete]
       coche: []
-# ordre: [labo, attaque, enquete]
+ordre: [labo, attaque, enquete]

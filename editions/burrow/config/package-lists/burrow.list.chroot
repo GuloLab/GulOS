@@ -10,3 +10,5 @@ restic
 smartmontools nut-client wireguard-tools libpam-google-authenticator libpam-u2f samba
 # Écran du serveur sans bureau : cage lance l'installateur (live) ou un navigateur à la demande (gulo-burrow ecran)
 cage qt6-wayland firefox-esr fonts-dejavu-core xkb-data
+# Lecteur d'écran de l'installateur (entrée « avec la voix » du menu de démarrage) : orca seul reste muet
+orca speech-dispatcher-espeak-ng alsa-utils

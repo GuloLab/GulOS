@@ -40,7 +40,7 @@ L'ISO passerait donc d'environ 2,2 à 3,3 Go, avant les outils ci-dessous. Le m�
 ajouterait 323 paquets et 439 Mo : s'en servir pour repérer un manque, pas l'installer, car il dépend de tout son contenu
 et retirer un outil retirerait le lot.
 
-### Absents de Debian 13 : à fournir par `gulo-tools`
+### Absents de Debian 13
 
 Version et licence relevées sur GitHub le 2026-12-20. Ordre d'origine du prompt maître : paquet reconstruit, binaire signé
 de l'éditeur, conteneur. Vérifier la signature ou l'empreinte de chaque archive, et la figer.
@@ -57,11 +57,28 @@ de l'éditeur, conteneur. Vérifier la signature ou l'empreinte de chaque archiv
 | **Radio** | Kismet (à lire), client Proxmark3 4.23346 (GPL-3) |
 | **OSINT** | maigret 0.6.7 (MIT), theHarvester 4.11.1 (GPL-2), paquets Trace Labs 2026.10, SingleFile 1.48.0 (AGPL-3) pour archiver une page |
 
+**Où va chaque outil** (décidé le 22 décembre 2026, détail et raisons dans [niveaux/hunter.md](../niveaux/hunter.md)) :
+
+- **Dans l'ISO :** Volatility 3, et les 15 outils recompilés par `gulo-tools` (liste dans `tools/gulo-tools/paquets`), dès
+  qu'ils se construisent. Metasploit se recompile sans les bibliothèques d'Oracle, propriétaires.
+- **Chez l'éditeur, à la demande, par `gulo setup` :** AVML, Hayabusa, Velociraptor, ALEAPP, iLEAPP, MVT, capa, FLOSS,
+  oletools, maigret, SingleFile, PhoneInfoga ; et huit outils dont les sources prennent des bibliothèques sur le réseau à la
+  compilation, que `gulo-tools` fait sans réseau : Ghidra, Chainsaw, NetExec, Nuclei, httpx, Subfinder, feroxbuster, Amass. Les versions figées dans `packages/catalogue.yaml` l'emportent sur ce tableau.
+- **Chez l'éditeur aussi, mais pas encore proposés :** Autopsy, Zeek, SpiderFoot, GHunt, Carbon14, mitmproxy,
+  ligolo-ng, BloodHound et evil-winrm-py, après un essai concluant ; SecLists, quand `gulo setup` saura l'installer.
+
 **Pas par défaut, avec la raison :**
 
-- **SpiderFoot** (dernière version en 2022), **holehe** (dernier changement en 2024), **PhoneInfoga** (dernière version en
-  2024) : proposés, signalés « peu entretenus » après essai.
-- **WPScan** et **nikto** (`non-free` dans Debian) : lire la licence avant toute inclusion.
+- **holehe** (dernier changement en 2024) : refusé. `gulo setup` n'installe un outil Python que depuis des roues, et la sienne
+  manque. À revoir si une version installable paraît.
+- **evil-winrm** (seulement en gems Ruby) et **theHarvester** (seulement en code source) : refusés. evil-winrm-py remplace le
+  premier. Le paquet PyPI « theHarvester » date de 2019 : ne pas l'utiliser.
+- **SpiderFoot** (plus de changement depuis 2023) : pris dans le paquet de Trace Labs, dont les dépendances sont récentes.
+- **Autres paquets de Trace Labs** : refusés. Leur maigret est en retard sur le nôtre ; metagoofil et la liste de sites de
+  WhatsMyName sont archivés ; `tlosint-config` change Firefox et le bureau.
+- **PhoneInfoga** (2.11.0, 2024, plus entretenu par son auteur) : chez l'éditeur, à la demande.
+- **WPScan** (usage commercial restreint) et **nikto** (bases non redistribuables) : jamais dans l'ISO ; chez l'éditeur, quand
+  `gulo setup` saura les installer.
 - **Burp Suite, Maltego, Obsidian** : propriétaires, téléchargés chez l'éditeur à la demande.
 - **Attaque par saturation, hameçonnage de masse, centres de commande à distance** : ni installés ni proposés par GulOS.
 
@@ -108,7 +125,8 @@ rapport à son en-tête, export de la liste pour équiper toute une équipe à l
 
 ## Contraintes
 
-- Aucun dépôt Kali, Parrot ou sid dans l'hôte. Trace Labs : épinglé à ses seuls paquets, après revue.
+- Aucun dépôt Kali, Parrot ou sid dans l'hôte. Trace Labs non plus : ses paquets sont
+  pris un à un, à somme figée.
 - Les outils hors Debian vivent chacun dans leur dossier, sans toucher au Python du système.
 - Rappel du cadre légal au premier lancement ; périmètre autorisé exigé avant l'espace Attaque ; pour l'OSINT, rappel sur
   les données personnelles.

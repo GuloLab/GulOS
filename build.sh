@@ -81,6 +81,12 @@ for e in ${EDITIONS:-}; do
   tar -C "$root/editions/$e/config" --exclude-from="$excl" -cf - . | tar -C config --no-same-owner -xf -
 done
 [[ -d $root/editions/$edition/config ]] && cp -r "$root/editions/$edition/config/." config/
+# Hunter : outils absents de Debian, recompilés par tools/gulo-tools/construire (live-build installe chaque paquet donné).
+if [[ " $edition ${EDITIONS:-} " == *" hunter "* ]]; then
+  gt=${GULO_TOOLS:-/srv/gulos-work/gulo-tools/hunter}
+  if compgen -G "$gt/*.deb" > /dev/null; then mkdir -p config/packages.chroot && cp "$gt"/*.deb config/packages.chroot/
+  else echo "Attention : $gt est vide, Hunter sera construit sans gulo-tools (tools/gulo-tools/construire)." >&2; fi
+fi
 
 ed_brand="$root/branding"
 [[ -d $root/branding/editions/$edition ]] && ed_brand="$root/branding/editions/$edition"
@@ -134,6 +140,7 @@ fi
 cp config/bootloaders/grub-pc/splash.png "$share/grub.png"
 cp "$ed_brand/icon.png" "$share/icone.png"
 cp "$root/packages/catalogue.yaml" "$share/"
+cp -r "$root/packages/outils" "$share/" # versions et sommes des outils Python téléchargés chez l'éditeur
 [[ ! -f $root/editions/$edition/accueil.yaml ]] || cp "$root/editions/$edition/accueil.yaml" "$share/"
 cp "$share/logo.png" "$share/icone.png" config/includes.chroot/etc/calamares/branding/gulos/
 

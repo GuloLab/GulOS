@@ -3,3 +3,7 @@
 libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-l10n-fr libreoffice-kf6
 fonts-crosextra-carlito fonts-crosextra-caladea
 skanpage sane-airscan
+# Sauvegarde sur un disque externe, réglages de Plasma (docs/den.md, décision 3)
+kup-backup bup rsync
+# Imprimantes d'avant l'impression sans pilote : HP, Epson, Canon, Brother, Samsung
+printer-driver-gutenprint hplip printer-driver-hpcups printer-driver-splix printer-driver-brlaser

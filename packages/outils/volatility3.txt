@@ -1,0 +1,8 @@
+# volatility3 et toutes ses dépendances, pour Python 3.13 sur x86_64, relevées le 2026-12-22. Roues seulement.
+capstone==5.0.9 --hash=sha256:273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e
+leechcorepyc==2.23.3 --hash=sha256:bcd75aa423a078fb512e18262e66ebd34a34c0b92e2aca915756d38439acdd28
+pefile==2024.8.26 --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f
+pillow==10.4.0 --hash=sha256:e4db64794ccdf6cb83a59d73405f63adbe2a1887012e308828596100a0b2f6cc
+pycryptodome==3.24.1 --hash=sha256:93619c3117a8f14ea1267b427e465d152a66c89c3d3c643262070c05b2855aae
+volatility3==2.28.2 --hash=sha256:0461d6dd71b9ddbaf70c96e079c06efdf174ac65383b3dcf10dd165181fbd3c3
+yara-python==4.5.4 --hash=sha256:9d9a58b7dc87411a2443d2e0382a111bd892aef9f6db2a1ebb4a9215eef0db71

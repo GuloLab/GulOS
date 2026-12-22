@@ -1,11 +1,11 @@
 # Accueil de « gulo setup » pour Den (docs/prompts/08-chantier-parallele.md, § 6 ; 51-den-logiciels.md, § 2).
 # Ne cite que des identifiants de packages/catalogue.yaml ; « gulo setup --verifier » le contrôle.
 #
-# recommandes  cochés d'avance par « Recommandé » ; trois au plus. Un seul pour Den : la sauvegarde.
+# recommandes  cochés d'avance par « Recommandé » ; trois au plus. Aucun pour Den : la sauvegarde (Kup) est dans l'image.
 # question     écran 2 ; une réponse ouvre des thèmes et coche des applications, elle n'installe rien
 # ordre        thèmes en tête de l'écran 3 ; les autres suivent dans l'ordre du catalogue
 # windows      thème tiré du champ « windows » du catalogue (gulo setup, WINDOWS), ouvert par une réponse
-recommandes: [kup]
+recommandes: []
 question:
   texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
   reponses:

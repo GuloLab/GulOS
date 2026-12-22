@@ -1,5 +1,5 @@
 # Commun aux éditions à bureau, quel que soit ce bureau.
-mesa-vulkan-drivers va-driver-all desktop-base xdg-user-dirs xdg-utils libglib2.0-bin libnotify-bin at-spi2-core
+va-driver-all xdg-user-dirs xdg-utils libglib2.0-bin libnotify-bin at-spi2-core
 # pkexec : luminosité des portables
 pkexec
 # Téléphones Android et iPhone en USB
@@ -21,8 +21,8 @@ python3-yaml python3-gi gir1.2-gtk-3.0
 orca speech-dispatcher-espeak-ng
 # Émojis en couleur
 fonts-noto-color-emoji
-# Micrologiciels (recherche à la demande, crochet 0540), état des disques, scanners réseau sans pilote
-fwupd smartmontools sane-airscan
+# Scanners réseau sans pilote. Micrologiciels (fwupd) : à la demande, dans gulo setup
+sane-airscan
 # Démarrés seulement si le matériel est là : Thunderbolt, empreinte digitale, rotation de l'écran
 bolt fprintd libpam-fprintd iio-sensor-proxy
 # Machine virtuelle : taille d'écran et presse-papiers sous QEMU et VMware

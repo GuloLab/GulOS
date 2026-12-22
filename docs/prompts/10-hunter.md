@@ -52,20 +52,21 @@ uniquement.
 ## 3. Arsenal, installé d'office
 
 Décidé le 2026-12-20 : l'arsenal est dans l'ISO. Liste, origine et poids : [11-hunter-logiciels.md](11-hunter-logiciels.md),
-qui l'emporte sur le tableau de départ ci-dessous.
+qui l'emporte sur le tableau de départ ci-dessous. Depuis le 2026-12-22, les outils marqués * n'y sont pas : ils se prennent
+chez leur éditeur, à la demande, certains après un essai ([niveaux/hunter.md](../niveaux/hunter.md)).
 
 | Pack | Contenu de départ |
 |---|---|
 | Acquisition | guymager, ewf-tools, dc3dd, dcfldd, gddrescue, hashdeep, xmount |
-| Disques | sleuthkit, Autopsy récent, plaso, testdisk, foremost, scalpel, yara, regripper, libvshadow, libbde |
-| Mémoire et incidents | Volatility 3, Hayabusa, Chainsaw, capture mémoire signée |
-| Mobile | ALEAPP, iLEAPP, libimobiledevice, adb |
-| Logiciels malveillants | Ghidra, rizin, gdb, binwalk, bac à sable hors ligne |
-| Réseau | Wireshark, Zeek, Suricata |
-| Pentest réseau et AD | nmap, masscan, Impacket, NetExec, Responder, BloodHound CE, Metasploit |
-| Pentest web | sqlmap, ffuf, gobuster, nikto, whatweb, ZAP, mitmproxy (Burp : téléchargé chez l'éditeur) |
+| Disques | sleuthkit, Autopsy récent*, plaso, testdisk, foremost, scalpel, yara, regripper, libvshadow, libbde |
+| Mémoire et incidents | Volatility 3, Hayabusa*, Chainsaw*, capture mémoire (AVML*) |
+| Mobile | ALEAPP*, iLEAPP*, libimobiledevice, adb |
+| Logiciels malveillants | Ghidra*, rizin, gdb, binwalk, bac à sable hors ligne |
+| Réseau | Wireshark, Zeek*, Suricata |
+| Pentest réseau et AD | nmap, masscan, Impacket, NetExec*, Responder, BloodHound CE*, Metasploit |
+| Pentest web | sqlmap, ffuf, gobuster, nikto*, whatweb, ZAP, mitmproxy* (Burp : téléchargé chez l'éditeur) |
 | Mots de passe et sans-fil | hashcat avec GPU, john, hydra, aircrack-ng, hcxtools, bettercap, Kismet |
-| OSINT | dépôt Trace Labs, sherlock, maigret, recon-ng, SpiderFoot, exiftool, mat2 |
+| OSINT | sherlock, maigret*, recon-ng, SpiderFoot*, GHunt*, Carbon14*, exiftool, mat2 |
 | Rapport | modèles, captures horodatées, prise de notes libre |
 
 **Origine de chaque outil, dans cet ordre :** Debian 13 ; paquet reconstruit dans `gulo-tools` ; binaire
@@ -75,8 +76,8 @@ introuvables sous ces noms dans Debian 13.
 
 - **Kali, Parrot et BlackArch complets** par conteneurs Distrobox intégrés au menu (`gulo arsenal add
   kali|parrot|blackarch`). BlackArch repose sur Arch : jamais dans le système hôte.
-- **Trace Labs** publie des paquets signés pour Debian 13 (`apt.tracelabs.org`) : seul dépôt tiers candidat,
-  épinglé à ses seuls paquets après revue.
+- **Trace Labs** publie des paquets signés pour Debian 13 (`apt.tracelabs.org`). Revus le 2026-12-22 : leur dépôt n'est pas
+  ajouté au système ; seul leur SpiderFoot est retenu, pris à l'unité, à somme figée.
 - `gulo arsenal doctor` vérifie chaque mois que chaque outil se lance ; un outil mort sort du catalogue.
 
 ## 4. Trois espaces étanches
