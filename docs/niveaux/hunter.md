@@ -422,38 +422,25 @@ Preuve : version présente dans l'arbre de construction du 22 décembre. Licence
 ## Outils recompilés (`tools/gulo-tools`)
 
 Taille : Mo installés / Mo de `.deb`, du paquet principal chez Kali, sans ses dépendances.
-État au 22 décembre : 13 construits sur 28. Un outil qui ne se compile pas ne peut pas être dans l'ISO.
+État au 22 décembre : 14 construits sur 15. Un outil qui ne se compile pas ne peut pas être dans l'ISO.
 
 | Élément | Live | Installation | Règle | Taille | Licence | Preuve |
 |---|---|---|---|---|---|---|
 | bulk-extractor | A | A, domaine décochable | 4 | non mesuré | Boost-1.0 CPL-1.0 Expat GPL-2+ GPL-3 GPL-3 with Autoconf exception GPL-3+ with OpenSSL exception LGPL-2.1 LGPL-3+ Other Other-evil | construit |
-| chainsaw | A | A, domaine décochable | 4 | 11 / 2.5 | GPL-3.0 | pas encore construit |
 | jadx | A | A, domaine décochable | 4 | 81 / 74.2 | Apache-2.0 | construit |
-| ghidra | A | A, domaine décochable | 4 | 868 / 511.5 | Apache-2.0 GPL-2+ | pas encore construit |
 | radare2 | A | A, domaine décochable | 4 | 4 / 0.3 | Apache-2.0 Beerware BSD-2-clause BSD-3-clause BSD-4-clause BSD_LLVM Expat GPL-2+ GPL-2+ and Beerware GPL-3 GPL-3+ ISC LGPL-2+ LGPL-2.1+ LGPL-3 LGPL-3+ LGPL-3 and BSD-3-clause MIT MPL-1.1 MPL-1.1 or GPL-2+ public-domain RSA-License Unicode Zlib | construit |
 | rizin | A | A, domaine décochable | 4 | 0 / 0.1 | Apache-2.0 BSD-2-clause BSD-3-clause CC0-1.0 CC0-1.0 or Apache-2.0 Expat GPL-2 GPL-2+ GPL-3+ ISC LGPL-3 LGPL-3+ public-domain | construit |
 | rizin-cutter | A | A, domaine décochable | 4 | 11 / 2.1 | CC0-1.0 CC-BY-SA-3 GPL-3 ISC | construit |
 | detect-it-easy | A | A, domaine décochable | 4 | 43 / 10.1 | Expat | construit |
-| mitmproxy | A | A, domaine décochable | 4 | 4 / 0.9 | BSD-3-clause Expat GPL-3+ | pas encore construit |
 | kismet | A | A, domaine décochable | 4 | 0 / 0.0 | BSD-3-clause BSD-4-clause GPL-2 GPL-2+ ISC MIT MIT-norepr | construit |
-| netexec | A | A, domaine décochable | 4 | 4 / 1.0 | Apache BSD-2-Clause | pas encore construit |
 | responder | A | A, domaine décochable | 4 | 4 / 0.6 | GPL-2+ GPL-3+ | construit |
 | certipy-ad | A | A, domaine décochable | 4 | 1 / 0.1 | Apache-2.0 BSD-2-clause MIT | construit |
-| evil-winrm | A | A, domaine décochable | 4 | 0 / 0.0 | LGPL-3+ | pas encore construit |
 | enum4linux-ng | A | A, domaine décochable | 4 | 0 / 0.0 | GPL-3.0+ | construit |
-| bloodhound | A | A, domaine décochable | 4 | 90 / 31.2 | Apache-2.0 | pas encore construit |
 | bloodhound-ce-python | A | A, domaine décochable | 4 | 0 / 0.1 | Expat | construit |
 | chisel | A | A, domaine décochable | 4 | 12 / 3.6 | Expat | construit |
-| ligolo-ng | A | A, domaine décochable | 4 | 28 / 8.0 | GPL-3+ | pas encore construit |
-| metasploit-framework | A | A, domaine décochable | 4 | 623 / 264.8 | Apache-2.0 Apple Artistic BSD-3-clause BSD-3-clause or Ruby BSD-4-clause GPL-2 GPL-2+ GPL-2+ and Artistic GPL-3+ LGPL-2.1 MIT Public-License Ruby | pas encore construit |
+| metasploit-framework | A | A, domaine décochable | 4 | 623 / 264.8 | Apache-2.0 Apple Artistic BSD-3-clause BSD-3-clause or Ruby BSD-4-clause GPL-2 GPL-2+ GPL-2+ and Artistic GPL-3+ LGPL-2.1 MIT Public-License Ruby | à recompiler sans les bibliothèques d'Oracle, propriétaires, que demande le paquet de Kali |
 | zaproxy | A | A, domaine décochable | 4 | 289 / 228.2 | Apache-2.0 GPL-2+ | construit |
-| nuclei | A | A, domaine décochable | 4 | 143 / 31.4 | Expat | pas encore construit |
-| httpx-toolkit | A | A, domaine décochable | 4 | 57 / 15.4 | Expat | pas encore construit |
-| subfinder | A | A, domaine décochable | 4 | 31 / 7.6 | MIT | pas encore construit |
-| feroxbuster | A | A, domaine décochable | 4 | 11 / 3.3 | MIT | pas encore construit |
-| amass | A | A, domaine décochable | 4 | 52 / 12.4 | Apache-2.0 | pas encore construit |
-| proxmark3 | A | A, domaine décochable | 4 | 7 / 2.1 | AGPL-3+ Apache-2.0 BSD-2-clause BSD-3-clause Expat GPL-2 GPL-2+ GPL-3+ LGPL-2.1+ LGPL-3+ Other WTFPL-2 WTFPL-2 or Expat | pas encore construit |
-| theharvester | A | A, domaine décochable | 4 | 2 / 0.7 | GPL-2 GPL-2+ | pas encore construit |
+| proxmark3 | A | A, domaine décochable | 4 | 7 / 2.1 | AGPL-3+ Apache-2.0 BSD-2-clause BSD-3-clause Expat GPL-2 GPL-2+ GPL-3+ LGPL-2.1+ LGPL-3+ Other WTFPL-2 WTFPL-2 or Expat | construit |
 
 ## Outils pris chez leur éditeur
 
@@ -471,9 +458,17 @@ Versions, adresses et sommes : `packages/catalogue.yaml`. Taille : Mo à téléc
 | capa | absent | D | 1 | 48 | Apache-2.0 | 10.0.0 |
 | floss | absent | D | 1 | 44 | Apache-2.0 | 3.2.0 |
 | oletools | absent | D | 1 | 7 | BSD-2-Clause | 0.60.2 |
+| chainsaw | absent | D | 1 | 4 | GPL-3.0 | 2.18.1 |
+| ghidra | absent | D | 1 | 569 | Apache-2.0 | 12.2 |
+| netexec | absent | D | 1 | 76 | BSD-2-Clause | 1.5.0 |
+| nuclei | absent | D | 1 | 47 | MIT | 3.11.1 |
+| httpx | absent | D | 1 | 19 | MIT | 1.13.1 |
+| subfinder | absent | D | 1 | 11 | MIT | 2.17.0 |
+| feroxbuster | absent | D | 1 | 7 | MIT | 2.14.0 |
+| amass | absent | D | 1 | 17 | Apache-2.0 | 5.1.3 |
 | maigret | absent | D | 1 | 54 | MIT | 0.6.7 |
-| single-file | absent | D | 1 | 112 | AGPL-3.0 | 2.38.2 |
 | phoneinfoga | absent | D | 1 | 10 | GPL-3.0 | 2.11.0 |
+| single-file | absent | D | 1 | 112 | AGPL-3.0 | 2.38.2 |
 | autopsy | absent | D, après essai concluant | 1 | 1251 | Apache-2.0 | 4.23.1, hors catalogue |
 | SecLists | absent | D | 4, puis plafond | 559 | non vérifiée | hors catalogue : ni programme ni verrou Python |
 | WPScan | absent | D | 1 | non mesuré | usage commercial restreint | hors catalogue : même raison |
@@ -486,4 +481,10 @@ Versions, adresses et sommes : `packages/catalogue.yaml`. Taille : Mo à téléc
 | tlosint-metagoofil | absent | E | 1, abandonné | 4 | GPL-3.0 | projet d'origine archivé le 28 novembre 2026 |
 | tlosint-whatsmyname | absent | E | 1, abandonné | 4 | MIT | sa liste de sites vient d'un projet archivé en novembre 2026 ; sherlock et maigret font ce travail |
 | tlosint-meta, tlosint-config, dépôt apt.tracelabs.org | absent | E | 1 | non mesuré | GPL-3.0 | aucun dépôt tiers ajouté au système ; tlosint-config change Firefox et le bureau |
+| mitmproxy | absent | D, après essai concluant | 1 | 102 | MIT | 12.3.2, archive de l'éditeur, hors catalogue |
+| ligolo-ng | absent | D, après essai concluant | 1 | 8 | GPL-3.0 | 0.9.3, archive de l'éditeur, hors catalogue ; sa commande s'appelle « proxy », à renommer |
+| BloodHound | absent | D, après essai concluant | 1 | 3, sans ses conteneurs | Apache-2.0 | lanceur bloodhound-cli 0.2.1, hors catalogue ; conteneurs à figer par empreinte |
+| evil-winrm-py | absent | D, après essai concluant | 1 | non mesuré | MIT | 1.7.0, roues PyPI, hors catalogue ; à la place d'evil-winrm |
+| evil-winrm | absent | E | 1, installation impossible | non mesuré | LGPL-3.0 | 4.1, publié seulement en paquets Ruby (gems) |
+| theHarvester | absent | E | 1, installation impossible | non mesuré | GPL-2.0 | 4.11.1, publié seulement en code source ; le paquet PyPI du même nom date de 2019 |
 | holehe | absent | E | 1, installation impossible | non mesuré | GPL-3.0 | 1.61 (2022) ; aucune roue publiée, dernier changement en 2024 |

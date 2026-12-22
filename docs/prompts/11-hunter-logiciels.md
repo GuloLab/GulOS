@@ -59,21 +59,24 @@ de l'éditeur, conteneur. Vérifier la signature ou l'empreinte de chaque archiv
 
 **Où va chaque outil** (décidé le 22 décembre 2026, détail et raisons dans [niveaux/hunter.md](../niveaux/hunter.md)) :
 
-- **Dans l'ISO :** Volatility 3, et les 28 outils recompilés par `gulo-tools` (liste dans `tools/gulo-tools/paquets`), dès
-  qu'ils se construisent.
+- **Dans l'ISO :** Volatility 3, et les 15 outils recompilés par `gulo-tools` (liste dans `tools/gulo-tools/paquets`), dès
+  qu'ils se construisent. Metasploit se recompile sans les bibliothèques d'Oracle, propriétaires.
 - **Chez l'éditeur, à la demande, par `gulo setup` :** AVML, Hayabusa, Velociraptor, ALEAPP, iLEAPP, MVT, capa, FLOSS,
-  oletools, maigret, SingleFile. Les versions figées dans `packages/catalogue.yaml` l'emportent sur ce tableau.
-- **Chez l'éditeur aussi, mais pas encore proposés :** Autopsy, Zeek, SpiderFoot, GHunt et Carbon14, après un
-  essai concluant ; SecLists, quand `gulo setup` saura l'installer.
+  oletools, maigret, SingleFile, PhoneInfoga ; et huit outils dont les sources prennent des bibliothèques sur le réseau à la
+  compilation, que `gulo-tools` fait sans réseau : Ghidra, Chainsaw, NetExec, Nuclei, httpx, Subfinder, feroxbuster, Amass. Les versions figées dans `packages/catalogue.yaml` l'emportent sur ce tableau.
+- **Chez l'éditeur aussi, mais pas encore proposés :** Autopsy, Zeek, SpiderFoot, GHunt, Carbon14, mitmproxy,
+  ligolo-ng, BloodHound et evil-winrm-py, après un essai concluant ; SecLists, quand `gulo setup` saura l'installer.
 
 **Pas par défaut, avec la raison :**
 
 - **holehe** (dernier changement en 2024) : refusé. `gulo setup` n'installe un outil Python que depuis des roues, et la sienne
   manque. À revoir si une version installable paraît.
+- **evil-winrm** (seulement en gems Ruby) et **theHarvester** (seulement en code source) : refusés. evil-winrm-py remplace le
+  premier. Le paquet PyPI « theHarvester » date de 2019 : ne pas l'utiliser.
 - **SpiderFoot** (plus de changement depuis 2023) : pris dans le paquet de Trace Labs, dont les dépendances sont récentes.
 - **Autres paquets de Trace Labs** : refusés. Leur maigret est en retard sur le nôtre ; metagoofil et la liste de sites de
   WhatsMyName sont archivés ; `tlosint-config` change Firefox et le bureau.
-- **PhoneInfoga** (2.11.0, 2024, plus entretenu par son auteur) : chez l'éditeur, à la demande, après un essai concluant.
+- **PhoneInfoga** (2.11.0, 2024, plus entretenu par son auteur) : chez l'éditeur, à la demande.
 - **WPScan** (usage commercial restreint) et **nikto** (bases non redistribuables) : jamais dans l'ISO ; chez l'éditeur, quand
   `gulo setup` saura les installer.
 - **Burp Suite, Maltego, Obsidian** : propriétaires, téléchargés chez l'éditeur à la demande.

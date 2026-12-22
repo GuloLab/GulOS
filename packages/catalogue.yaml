@@ -7,7 +7,8 @@
 #   id, nom, usage      textes : une chaîne, ou {fr, en}
 #   source              debian, flathub, ou editeur : outil que GulOS ne distribue pas, pris chez son éditeur à la demande.
 #                       editeur demande paquets: ['outil:<id>'], version et commandes, puis url et sha256, ou python: <nom>
-#                       du verrou packages/outils/<nom>.txt (versions et sommes de toutes les dépendances)
+#                       du verrou packages/outils/<nom>.txt (versions et sommes de toutes les dépendances) ;
+#                       facultatifs : avec (paquets Debian nécessaires), fenetre: true (entrée dans le menu)
 #   paquets             paquets Debian, ou l'identifiant Flathub ; paquets_kde et paquets_gtk s'y ajoutent selon le bureau.
 #                       Sans paquet pour le bureau en place, l'application n'est pas proposée.
 #                       Les « Recommends » d'APT sont désactivés : y écrire ceux dont l'application a besoin.
@@ -6591,7 +6592,36 @@ packs:
         licence: BSD-2-Clause
         donnees: {fr: "non vérifié", en: "not checked"}
         niveau: {hunter: D1}
-
+      - id: chainsaw
+        nom: Chainsaw
+        besoin: memoire
+        usage: {fr: "Cherche des traces d'attaque dans les journaux de Windows, avec des règles Sigma", en: "Searches Windows event logs for signs of attack, with Sigma rules"}
+        source: editeur
+        paquets: ['outil:chainsaw']
+        version: "2.18.1"
+        url: https://github.com/WithSecureOpenSource/chainsaw/releases/download/v2.18.1/chainsaw_x86_64-unknown-linux-gnu.tar.gz
+        sha256: 903c993dcf43455992863437b0215e6d79a7746d6a362c50401ed3373073f901
+        commandes: [chainsaw]
+        taille: 4
+        licence: GPL-3.0
+        donnees: {fr: "rien", en: "nothing"}
+        niveau: {hunter: D1}
+      - id: ghidra
+        nom: Ghidra
+        besoin: malveillants
+        usage: {fr: "Désassemble et décompile un programme pour comprendre ce qu'il fait", en: "Disassembles and decompiles a program to understand what it does"}
+        source: editeur
+        paquets: ['outil:ghidra']
+        version: "12.2"
+        url: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+        sha256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+        commandes: [ghidraRun]
+        avec: [openjdk-25-jdk]
+        fenetre: true
+        taille: 569
+        licence: Apache-2.0
+        donnees: {fr: "rien relevé à l'analyse d'un programme", en: "nothing seen while analysing a program"}
+        niveau: {hunter: D1}
   - id: attaque
     nom: {fr: "Attaque : réseau, web et accès", en: "Attack: network, web and access"}
     editions: [hunter]
@@ -7572,7 +7602,91 @@ packs:
         licence: LGPL-3.0
         donnees: {fr: "non vérifié", en: "not checked"}
         niveau: {hunter: A4}
-
+      - id: netexec
+        nom: NetExec
+        besoin: ad
+        usage: {fr: "Teste les accès et les droits d'un réseau Windows", en: "Tests access and permissions on a Windows network"}
+        source: editeur
+        paquets: ['outil:netexec']
+        version: "1.5.0"
+        url: https://github.com/Pennyw0rth/NetExec/releases/download/v1.5.0/nxc-ubuntu-latest.zip
+        sha256: 80637865edda155579ee12643134387b252b1370666af966555ff6760ff8bc4e
+        commandes: [nxc]
+        taille: 76
+        licence: BSD-2-Clause
+        donnees: {fr: "rien relevé en dehors de la cible", en: "nothing seen beyond the target"}
+        niveau: {hunter: D1}
+      - id: nuclei
+        nom: Nuclei
+        besoin: web
+        usage: {fr: "Cherche des failles connues à l'aide de modèles", en: "Looks for known vulnerabilities using templates"}
+        source: editeur
+        paquets: ['outil:nuclei']
+        version: "3.11.1"
+        url: https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_amd64.zip
+        sha256: ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
+        commandes: [nuclei]
+        taille: 47
+        licence: MIT
+        donnees: {fr: "cherche une version plus récente à chaque lancement (« -duc » l'empêche) et prend ses modèles sur GitHub", en: "checks for a newer version at each start (\"-duc\" prevents it) and gets its templates from GitHub"}
+        niveau: {hunter: D1}
+      - id: httpx
+        nom: httpx
+        besoin: web
+        usage: {fr: "Relève quels serveurs web répondent, et avec quoi", en: "Finds which web servers respond, and what they run"}
+        source: editeur
+        paquets: ['outil:httpx']
+        version: "1.13.1"
+        url: https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/httpx_1.13.1_linux_amd64.zip
+        sha256: 04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866
+        commandes: [httpx]
+        taille: 19
+        licence: MIT
+        donnees: {fr: "cherche une version plus récente à chaque lancement ; « -duc » l'empêche", en: "checks for a newer version at each start; \"-duc\" prevents it"}
+        niveau: {hunter: D1}
+      - id: subfinder
+        nom: Subfinder
+        besoin: web
+        usage: {fr: "Liste les sous-domaines connus d'un domaine", en: "Lists the known subdomains of a domain"}
+        source: editeur
+        paquets: ['outil:subfinder']
+        version: "2.17.0"
+        url: https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_linux_amd64.zip
+        sha256: a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37
+        commandes: [subfinder]
+        taille: 11
+        licence: MIT
+        donnees: {fr: "envoie le domaine cherché à une douzaine de sites publics ; cherche une version plus récente, sauf avec « -duc »", en: "sends the domain searched to about a dozen public sites; checks for a newer version unless \"-duc\" is given"}
+        niveau: {hunter: D1}
+      - id: feroxbuster
+        nom: feroxbuster
+        besoin: web
+        usage: {fr: "Cherche les pages et dossiers cachés d'un site, avec une liste de mots", en: "Finds hidden pages and folders on a website, using a word list"}
+        source: editeur
+        paquets: ['outil:feroxbuster']
+        version: "2.14.0"
+        url: https://github.com/epi052/feroxbuster/releases/download/v2.14.0/x86_64-linux-feroxbuster.tar.gz
+        sha256: 3ab2cefdb03af090bcf11c4b82bd85a7e8a2b4439237ac06993568eade28ee96
+        commandes: [feroxbuster]
+        taille: 7
+        licence: MIT
+        donnees: {fr: "demande à GitHub, à chaque lancement, si une version plus récente existe", en: "asks GitHub at each start whether a newer version exists"}
+        niveau: {hunter: D1}
+      - id: amass
+        nom: Amass
+        besoin: web
+        usage: {fr: "Cartographie les domaines et adresses d'une organisation", en: "Maps the domains and addresses of an organisation"}
+        source: editeur
+        paquets: ['outil:amass']
+        version: "5.1.3"
+        url: https://github.com/owasp-amass/amass/releases/download/v5.1.3/amass_linux_amd64.tar.gz
+        sha256: 4c12b725e4ce4981ece93a5e1566bd7391be1f349468856a79d31a43012ae201
+        commandes: [amass]
+        taille: 17
+        licence: Apache-2.0
+        donnees: {fr: "envoie le domaine cherché à de nombreux sites publics", en: "sends the domain searched to many public sites"}
+        ecoute: {fr: "port 4000, le temps d'une recherche", en: "port 4000, while a search is running"}
+        niveau: {hunter: D1}
   - id: enquete
     nom: {fr: "Enquête : sources ouvertes", en: "Investigation: open sources"}
     editions: [hunter]
@@ -7813,20 +7927,6 @@ packs:
         licence: MIT
         donnees: {fr: "interroge chaque site avec le pseudonyme ; prend une fois par jour sa liste de sites sur GitHub, « --no-autoupdate » l'évite", en: "queries every site with the username; gets its site list from GitHub once a day, \"--no-autoupdate\" prevents it"}
         niveau: {hunter: D1}
-      - id: single-file
-        nom: "SingleFile"
-        besoin: osint
-        usage: {fr: "Enregistre une page web entière dans un seul fichier, avec le navigateur installé", en: "Saves a whole web page in a single file, using the installed browser"}
-        source: editeur
-        paquets: ['outil:single-file']
-        version: "2.38.2"
-        url: https://github.com/gildas-lormeau/single-file-cli/releases/download/v2.38.2/single-file-x86_64-linux
-        sha256: 3b0bb8847d8afb718fedbbf87cfe94dd1944b67c72c6a688329f3351a22f8f7f
-        commandes: [single-file]
-        taille: 112
-        licence: AGPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
-        niveau: {hunter: D1}
       - id: phoneinfoga
         nom: PhoneInfoga
         besoin: osint
@@ -7841,4 +7941,18 @@ packs:
         licence: GPL-3.0
         donnees: {fr: "demande à OVH les numéros du pays cherché ; Numverify et Google seulement avec une clé", en: "asks OVH for the numbers of the country searched; Numverify and Google only with a key"}
         ecoute: {fr: "port 5000, seulement avec « phoneinfoga serve »", en: "port 5000, only with \"phoneinfoga serve\""}
+        niveau: {hunter: D1}
+      - id: single-file
+        nom: "SingleFile"
+        besoin: osint
+        usage: {fr: "Enregistre une page web entière dans un seul fichier, avec le navigateur installé", en: "Saves a whole web page in a single file, using the installed browser"}
+        source: editeur
+        paquets: ['outil:single-file']
+        version: "2.38.2"
+        url: https://github.com/gildas-lormeau/single-file-cli/releases/download/v2.38.2/single-file-x86_64-linux
+        sha256: 3b0bb8847d8afb718fedbbf87cfe94dd1944b67c72c6a688329f3351a22f8f7f
+        commandes: [single-file]
+        taille: 112
+        licence: AGPL-3.0
+        donnees: {fr: "non vérifié", en: "not checked"}
         niveau: {hunter: D1}

@@ -59,12 +59,12 @@ chez leur éditeur, à la demande, certains après un essai ([niveaux/hunter.md]
 |---|---|
 | Acquisition | guymager, ewf-tools, dc3dd, dcfldd, gddrescue, hashdeep, xmount |
 | Disques | sleuthkit, Autopsy récent*, plaso, testdisk, foremost, scalpel, yara, regripper, libvshadow, libbde |
-| Mémoire et incidents | Volatility 3, Hayabusa*, Chainsaw, capture mémoire (AVML*) |
+| Mémoire et incidents | Volatility 3, Hayabusa*, Chainsaw*, capture mémoire (AVML*) |
 | Mobile | ALEAPP*, iLEAPP*, libimobiledevice, adb |
-| Logiciels malveillants | Ghidra, rizin, gdb, binwalk, bac à sable hors ligne |
+| Logiciels malveillants | Ghidra*, rizin, gdb, binwalk, bac à sable hors ligne |
 | Réseau | Wireshark, Zeek*, Suricata |
-| Pentest réseau et AD | nmap, masscan, Impacket, NetExec, Responder, BloodHound CE, Metasploit |
-| Pentest web | sqlmap, ffuf, gobuster, nikto*, whatweb, ZAP, mitmproxy (Burp : téléchargé chez l'éditeur) |
+| Pentest réseau et AD | nmap, masscan, Impacket, NetExec*, Responder, BloodHound CE*, Metasploit |
+| Pentest web | sqlmap, ffuf, gobuster, nikto*, whatweb, ZAP, mitmproxy* (Burp : téléchargé chez l'éditeur) |
 | Mots de passe et sans-fil | hashcat avec GPU, john, hydra, aircrack-ng, hcxtools, bettercap, Kismet |
 | OSINT | sherlock, maigret*, recon-ng, SpiderFoot*, GHunt*, Carbon14*, exiftool, mat2 |
 | Rapport | modèles, captures horodatées, prise de notes libre |
