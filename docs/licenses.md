@@ -37,7 +37,34 @@ partie, GPL-2.0-or-later pour l'autre).
 
 | Composant | Édition | Dans l'ISO ? | Redistribuable dans l'ISO ? | Traitement |
 |---|---|---|---|---|
-| 14 paquets de `non-free-firmware` : `firmware-*`, `amd64-microcode`, `intel-microcode` | Toutes | Oui | À vérifier paquet par paquet | Dépôt Debian |
+| 14 paquets de `non-free-firmware` : `firmware-*`, `amd64-microcode`, `intel-microcode` | Toutes | Oui | Oui, sous conditions, voir [Micrologiciels](#micrologiciels) | Dépôt Debian, fichiers non modifiés |
 | Steam | Frenzy, Master | Non, seulement `steam-installer` (contrib) | À vérifier | Le client est téléchargé chez Valve au premier lancement |
 | Pilote NVIDIA | Frenzy, Den | Non | À vérifier | Voir ADR 0003 |
 | Brave Origin (code MPL-2.0, binaire et marque soumis aux conditions de Brave) | Toutes sauf Ghost | Non | Non établi | Installé depuis le dépôt officiel, voir ADR 0008 |
+
+## Micrologiciels
+
+Licences lues le 22 décembre 2026 dans les fichiers `copyright` des 14 paquets, identiques dans les sept ISO. Toutes
+autorisent la redistribution et aucune n'interdit l'usage commercial. Ce relevé n'est pas un avis juridique.
+
+| Paquets | Conditions particulières |
+|---|---|
+| `intel-microcode`, `firmware-iwlwifi`, `firmware-intel-graphics`, `firmware-realtek` | Aucune |
+| `firmware-sof-signed` | Aucune, licences libres de type BSD |
+| `firmware-mediatek` | Réservé au matériel MediaTek pour une partie des fichiers |
+| `amd64-microcode`, `firmware-amd-graphics` | Lois américaines d'exportation |
+| `firmware-nvidia-graphics` | Seulement pour un système distribué sous une licence approuvée par l'OSI ; matériel NVIDIA ; lois d'exportation |
+| `firmware-brcm80211` | Matériel Broadcom ou Cypress ; lois d'exportation, avec interdiction d'envoi vers Cuba, l'Iran, la Corée du Nord, le Soudan et la Syrie pour les fichiers de Broadcom ; 70 fichiers de réglages sous GPL-2.0, livrés en texte |
+| `firmware-atheros` | Matériel Qualcomm pour une partie des fichiers. Pour 27 fichiers, Qualcomm peut retirer l'autorisation sans motif, demande à être indemnisé en cas de non-respect, interdit d'utiliser son nom et renvoie aux lois d'exportation |
+| `firmware-misc-nonfree` | 50 licences, dont plusieurs réservées au matériel du fabricant. Arm peut retirer la sienne (7 fichiers) avec 30 jours de préavis. Lois d'exportation pour une partie des fichiers |
+| `firmware-linux`, `firmware-linux-nonfree` | Aucune, ces paquets ne contiennent pas de micrologiciel |
+
+À respecter dans chaque ISO :
+
+- livrer les fichiers tels que Debian les fournit, sans les modifier ni les désassembler ;
+- garder `/usr/share/doc/<paquet>/copyright`, car le texte de la licence doit accompagner les fichiers ;
+- ne pas laisser croire qu'un fabricant soutient GulOS ;
+- rappeler sur la page de téléchargement que certains micrologiciels sont soumis aux lois d'exportation.
+
+Les notices de tiers jointes aux trois textes les plus longs de Qualcomm n'ont été parcourues que pour y chercher des
+obligations GPL ; aucune n'a été trouvée. À relire si Debian met ces paquets à jour avant la publication.
