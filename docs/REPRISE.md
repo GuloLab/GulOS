@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 20 décembre 2026 : phase 1 (base et édition Kit), début de la phase 2 (Den), de Frenzy et de Hunter (bloqueur d'écriture seulement), avec les trois couches de bureau. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 22 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -9,13 +9,42 @@
 3. `tools/setup-build-env.sh`, puis `./build.sh kit`. L'ISO arrive dans `out/`. Les ISO ne sont pas dans le dépôt.
 4. `tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso` vérifie le live en BIOS, UEFI et Secure Boot.
 5. `tests/vm.sh` pilote une VM d'installation ; son mode d'emploi s'affiche sans argument. Toutes ses commandes ont été essayées.
+6. Clé de Master : `./build.sh` des cinq éditions, puis `tools/master-assemble <dossier> kit=… den=… frenzy=… hunter=… ghost=…` ([master.md](master.md)). Un dossier déjà utilisé avec d'autres ISO est refusé : le vider.
+7. Sous Windows, `tests/virtualbox.ps1 -Iso <iso>` refait les vérifications de `boot.sh` sous VirtualBox (BIOS, UEFI, Secure Boot).
 
 - La construction se fait sur ext4, btrfs ou xfs, dans `/srv/gulos-work` par défaut, jamais sous `/mnt/c`.
 - Miroir plus rapide, pour la construction seulement : `GULOS_MIRROR=http://debian.proxad.net/debian/ ./build.sh kit`.
 - Vérifier `ls /dev/kvm`. Sans KVM, tout fonctionne mais lentement : environ 2 min par démarrage et 13 min par installation.
 - KVM absent de WSL sur processeur AMD : bogue de Windows 24H2 (KB5127648, build 26100.9711), corrigé en 25H2 à partir du build 26200.10253.
 
-## Ce qui est vérifié
+## ISO finales du 22 décembre
+
+Construites depuis main (acb1c32, fonds d'écran multi-résolutions compris), en zstd 19 :
+
+| ISO | Taille |
+|---|---|
+| Kit | 1 798 Mio |
+| Den | 2 231 Mio |
+| Frenzy | 2 258 Mio |
+| Hunter | 3 384 Mio |
+| Ghost | 1 816 Mio |
+| Burrow | 1 472 Mio |
+| Master (installation, profils) | 3 541 Mio |
+| Clé de Master (5 éditions en couches) | 5 863 Mio, contre 11 486 Mio pour les ISO séparées |
+
+| Test | Résultat |
+|---|---|
+| `tests/boot.sh` sur les 7 ISO (BIOS, UEFI, Secure Boot, sous QEMU) | 25 vérifications sur 25 pour chacune, aucun service en échec |
+| Clé de Master : `master-boot.sh` (5 éditions × 3 firmwares) | 125 vérifications sur 125 |
+| Clé de Master : `master-garde.sh`, `master-bloqueur.sh` | 4 sur 4 ; bloqueur actif dans Hunter seulement, disque témoin intact |
+| Clé de Master : `master-installation.sh` | Kit installé depuis les couches de la clé, aucun service en échec |
+| Clé de Master : assemblage | chaque empilement comparé fichier par fichier à l'ISO de son édition : aucune différence |
+| Master installé : `master-profils.sh` | 44 vérifications : comptes Den, Frenzy et Hunter séparés (dossiers en 0700, hors sudo), polkit refuse aux profils les volumes des autres comptes |
+| VirtualBox 7.2 sous Windows (`tests/virtualbox.ps1`, mêmes vérifications que `boot.sh`) | Kit, Frenzy, Hunter, Burrow et Master : BIOS, UEFI et Secure Boot réussis. Den : BIOS bloqué une fois, machine chargée, puis réussi 2 fois sur 2 au repos. Ghost : USBGuard échouait sans contrôleur USB, corrigé en chargeant `usbcore` au démarrage , puis BIOS, UEFI et Secure Boot réussis sans service en échec. Les blocages restants (Den en BIOS, Ghost et Kit en Secure Boot) sont intermittents : ils surviennent quand la machine est chargée, avec VirtualBox passant par Hyper-V. |
+
+Frenzy : Mesa 26.1.6 des rétroportages, `preempt=full`, NTSYNC et GameMode, mises à jour retenues pendant une partie. Den : Kup réglé d'avance, Vorta sans publicité pour BorgBase ; Vorta et Kup s'installent depuis le catalogue.
+
+## Essais antérieurs (18 au 20 décembre)
 
 Sous QEMU avec KVM, sur les ISO des 18 et 19 décembre. Les ISO de 12 h et 12 h 50 sont celles des couches de bureau (entre les deux, seule la sélection dans Thunar change) ; celle de Kit à 1 h 44 les précède :
 
@@ -73,11 +102,11 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 ## À faire, dans l'ordre
 
-1. Frenzy : `gulo-bench` est écrit ; mesurer la référence sur un vrai PC, depuis une clé USB ([frenzy.md](frenzy.md)), avant toute optimisation.
+1. Matériel réel, depuis une clé USB (et Ventoy) : vraie carte graphique (gamescope, Steam et Wine avec un vrai jeu, NVIDIA), Wi-Fi, Bluetooth, empreinte, Thunderbolt, scanner. Mesurer la référence de `gulo-bench` pour Frenzy ([frenzy.md](frenzy.md)).
 2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
-3. Hunter : seul le bloqueur est écrit. Restent l'icône et la fenêtre de déverrouillage, `gulo-case`, l'arsenal et les trois espaces ([hunter.md](hunter.md)). Rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur.
-4. Ghost installé : les images de Whonix sont intégrées par un prototype en ligne de commande, `gulo-ghost`, éprouvé par `tests/ghost.sh` ([ghost.md](ghost.md)). Modes réseau faits : hors ligne tant que rien n'est choisi, Tor, ou Tor par un pont. Suite : VPN puis Tor, lot 2 du [prompt 31](prompts/31-ghost-vpn-destruction.md), et l'heure de l'hôte.
-5. Essayer sur du matériel réel : clé USB, Ventoy, carte NVIDIA, Wi-Fi et Bluetooth, empreinte, Thunderbolt, scanner. L'icône Bluetooth n'apparaît que si un adaptateur est présent ; cela n'a été vérifié qu'avec un adaptateur virtuel.
+3. Ghost : essai avec un vrai compte VPN par le responsable du projet, selon la procédure du [prompt 31](prompts/31-ghost-vpn-destruction.md) ([ghost.md](ghost.md)).
+4. Rejouer sur les ISO finales ce qui ne l'a pas été : suites de Ghost (`tests/ghost*.sh`) et de Burrow, installations chiffrée (LUKS) et en BIOS, démarrage `toram`.
+5. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
 
 Limites connues :
 
@@ -95,12 +124,16 @@ Limites connues :
 - Le pare-feu refuse toute connexion entrante sauf mDNS : KDE Connect (catalogue de Den) ne peut sans doute pas être joint. Non essayé ; ouvrir un port demande une décision.
 - Plasma et Frenzy installés avant le 19 décembre à 22 h 48 : écran noir possible au démarrage, qu'un changement de console (Ctrl+Alt+F2 puis F1) débloque. Corrigé par `sddm.service.d/gulos.conf`.
 - Archives RAR : aucune solution retenue. Den n'a pas de clavier visuel.
+- Sous VirtualBox, le menu GRUB affiche une boîte noire à la place du texte des entrées ; le démarrage se fait quand même. Sur un PC où tourne WSL2, VirtualBox passe par Hyper-V et devient lent : machine chargée (construction, autre VM, copie), des démarrages restent bloqués sur l'animation de démarrage, processeurs occupés, plus de 10 minutes (Den en BIOS, Kit et Ghost sous Secure Boot). Non reproduit machine au repos.
 - `gulo profile` et l'interface graphique de `gulo` ne sont pas écrits. Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
 
 ## Décisions en attente
 
+- **Hunter :** dépôt `gulo-tools` pour les outils absents de Debian.
+- **Ghost :** un mainteneur nommé. Sans lui, Ghost ne se publie pas.
+- **Den :** Mesa des rétroportages, comme Frenzy ? L'[ADR 0003](adr/0003-fraicheur-materielle.md) le dit seulement proposé.
+- **Master :** les profils Den, Frenzy et Hunter prennent le mot de passe du compte créé à l'installation. Imposer un changement à la première connexion si plusieurs personnes s'en servent ?
 - **Second bureau sur un système installé :** proposition dans l'[ADR 0009](adr/0009-bureaux-et-couleurs.md), rien n'est écrit.
-- **Master :** `DESKTOP=multi` n'a pas de couche ; choisir comment réunir plusieurs bureaux.
 - **Licences :** redistribution des binaires de Canonical et de Brave dans une ISO publique non établie. Voir [licenses.md](licenses.md).
 
 ## Règles du projet

@@ -92,9 +92,12 @@ bureau() { # kde ou xfce : le bureau de l'édition de l'ISO (gulos-<édition>-�
 }
 
 page_applications() { # l'ISO a-t-elle la page « Applications » de l'installateur ? (lecture seule)
-  local m r=1; m=$(mktemp -d)
+  local m s r=1; m=$(mktemp -d)
   if mount -o loop,ro "$1" "$m" 2>/dev/null; then
-    unsquashfs -l "$m/live/filesystem.squashfs" etc/calamares/modules/packagechooser-departs.conf 2>/dev/null | grep -q departs && r=0
+    # Toutes les squashfs : la clé Master range le système en couches (live/<couche>.squashfs).
+    for s in "$m"/live/*.squashfs; do
+      unsquashfs -l "$s" etc/calamares/modules/packagechooser-departs.conf 2>/dev/null | grep -q departs && { r=0; break; }
+    done
     umount "$m"
   fi
   rmdir "$m"; return $r

@@ -12,7 +12,8 @@ garde aussi tous ses dossiers. Aucune couche ne masque donc rien (pas de whiteou
 Les squashfs des éditions sont lues montées, sans être extraites ; seules les couches communes sont copiées.
 Avant l'ISO, chaque empilement est monté (overlay, comme live-boot) et comparé à la squashfs de l'édition, fichier par
 fichier, empreintes comprises : seul unpackfs.conf peut différer, et il doit être celui de la couche d'installation.
-GULOS_ESSAI=1 : zstd 3 au lieu de 19, comme build.sh. Les étapes faites sont gardées dans <travail> (fichiers *.ok).
+GULOS_ESSAI=1 : zstd 3 au lieu de 19, comme build.sh. Les étapes faites sont gardées dans <travail> (fichiers *.ok),
+pour les mêmes ISO seulement : avec d'autres ISO, il faut vider <travail>.
 S'arrête si le disque de <travail> a moins de 60 Go libres.
 """
 import hashlib, multiprocessing as mp, os, pickle, shutil, stat, subprocess as sp, sys, time
@@ -390,6 +391,14 @@ def main():
     if sorted(isos) != sorted(EDITIONS):
         sys.exit(__doc__)
     isos = {k: os.path.abspath(v) for k, v in isos.items()}
+    # Les étapes *.ok ne valent que pour les mêmes ISO : sinon la clé reprendrait d'anciennes couches.
+    entrees = repr([os.environ.get('GULOS_ESSAI', '')] +
+                   [(k, v, os.stat(v).st_size, os.stat(v).st_mtime_ns) for k, v in sorted(isos.items())])
+    tampon = f'{w}/entrees.txt'
+    if any(f.endswith('.ok') for f in os.listdir(w)) and \
+            (not os.path.exists(tampon) or open(tampon).read() != entrees):
+        sys.exit(f'{w} contient un assemblage fait avec d\'autres ISO : videz ce dossier puis relancez.')
+    open(tampon, 'w').write(entrees)
     place(w)
     m = Montages(); orig = {ed: f'{w}/mnt/orig-{ed}' for ed in EDITIONS}
     try:
