@@ -22,7 +22,7 @@ def paquets(a, bureau):
 
 
 def code(a):
-    m = {"debian": "D", "flathub": "F"}[a["source"]]
+    m = {"debian": "D", "flathub": "F", "editeur": "É"}[a["source"]]
     return m + " P" if fr(a["licence"]) in ("propriétaire", "proprietary") else m
 
 
@@ -50,7 +50,7 @@ def rendre(catalogue):
          "recommandés de chaque édition (`editions/<édition>/accueil.yaml`). Règles : [prompt 7](prompts/07-catalogue.md). "
          "Existence, licence, taille et fin de vie sont relevées par `tools/releve-catalogue.sh` ; les paquets Debian, "
          "par `gulo setup --verifier` à chaque construction.", "",
-         "- **D** Debian 13 · **F** Flathub · **P** propriétaire, jamais conseillé.",
+         "- **D** Debian 13 · **F** Flathub · **É** chez son éditeur, version et somme figées · **P** propriétaire, jamais conseillé.",
          "- « Conseillé » : le premier choix pour ce besoin, en tête dans la fenêtre ; un par bureau au plus "
          "(Plasma pour Den, Frenzy et Hunter ; Xfce et GNOME pour Kit et Ghost).",
          "- « Plasma seulement », « Xfce, GNOME seulement » : proposé sous ce bureau uniquement.",
