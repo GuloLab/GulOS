@@ -14,8 +14,11 @@ Copyright (C) 2026 GuloLab.
 Le code est distribué sans aucune garantie. Une ISO rassemble des milliers de logiciels qui gardent chacun leur licence,
 lisible dans `/usr/share/doc/<paquet>/copyright` : les licences ci-dessus ne couvrent que le travail de GulOS.
 
-À confirmer avant publication : l'origine des images de `branding/` (`branding/prompts/` contient des consignes pour un
-générateur d'images) et les conditions de ce générateur, non vérifiées.
+Les carcajous et les fonds d'écran ont été créés avec Gemini, l'IA de Google, d'après les consignes de
+`branding/prompts/`, puis détourés, redimensionnés et assemblés par `branding/scripts/generate_branding.py`. Google n'en
+revendique pas la propriété ([conditions](https://policies.google.com/terms), lues le 22 décembre 2026). Une image
+entièrement produite par une IA peut ne pas être protégée par le droit d'auteur : la licence CC BY-SA vaut pour ce qui
+peut l'être.
 
 ## Fichiers repris d'autres projets
 
