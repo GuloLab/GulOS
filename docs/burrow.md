@@ -197,6 +197,12 @@ Aucun port n'est ouvert vers Internet tant que WireGuard n'est pas activé. Samb
 conteneurs Podman sans droits d'administrateur (Quadlet), ses données dans `/srv/burrow/<service>`, son port ouvert au réseau
 local seulement tant que le service est installé.
 
+**À qui est le dossier du service** : root possède `/srv/burrow/<service>` et l'export de la base (`dump`) ; le compte possède
+`upload`, `.local` et `.config`, et ce qui s'écrit dans `.config` l'est sous son identité. Un compte compromis ne peut donc pas
+mettre un lien que root suivrait en écrivant la sauvegarde de la nuit. `gulo-service` remet ces droits avant chaque commande, y
+compris sur un dossier créé par l'ISO 0.1.0 ; s'il trouve un lien à la place d'un de ces dossiers, il s'arrête sans rien toucher,
+et la sauvegarde de la nuit le signale. Essai : `garde.sh`, étape `compte`.
+
 **Immich** (fiche `/usr/share/gulos/services/immich/`) : serveur v4.0.0, PostgreSQL 19 avec VectorChord 1.5.0, Valkey 9, images
 figées par empreinte `sha256`. Sans apprentissage automatique : `immich-machine-learning` n'est pas installé (1,5 Go de plus,
 et une image de plus), donc ni recherche par contenu ni reconnaissance des visages.
