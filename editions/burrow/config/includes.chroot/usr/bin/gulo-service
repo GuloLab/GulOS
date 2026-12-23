@@ -32,6 +32,20 @@ attendre() { # <secondes> <commande...>
   local t=$1; shift; for ((i = 0; i < t; i += 3)); do "$@" >/dev/null 2>&1 && return 0; sleep 3; done; return 1
 }
 installe() { [[ -d $DONNEES/.config/containers/systemd ]]; }
+# Le dossier du service et l'export de la base (dump) sont à root ; upload, .local et .config sont au compte (Podman exige que
+# .config le soit), et ce qui s'écrit ou s'efface dans .config l'est par le compte (chez). Sinon un compte compromis met un
+# lien à la place de dump ou de .config/containers, et root écrit ou efface au bout du lien.
+# Appelé avant chaque commande : remet aussi d'aplomb un dossier d'une version antérieure, ou revenu d'une de ses sauvegardes.
+# De haut en bas : une fois le parent à root, ce qui y est vérifié ne peut plus être remplacé.
+proteger() {
+  local p
+  chown "root:$COMPTE" "$DONNEES"; chmod 750 "$DONNEES"
+  for p in "$DONNEES"/{.local,.config,upload,dump,dump/immich.sql.gz}; do
+    [[ ! -L $p ]] || { echo "Lien inattendu, $NOM est peut-être compromis : $p. Rien n'a été fait ; regarder où il mène, puis le retirer." >&2; exit 1; }
+    [[ -e $p ]] || continue
+    if [[ $p == "$DONNEES"/dump* ]]; then chown root:root "$p"; chmod go= "$p"; else chown "$COMPTE:$COMPTE" "$p"; fi
+  done
+}
 
 installer() {
   installe && { echo "$NOM est déjà installé."; return 0; }
@@ -41,14 +55,16 @@ installer() {
   # le miroir peut encore être créé.
   trap "r=\$?; retirer $reste; exit \$r" EXIT
   id "$COMPTE" >/dev/null 2>&1 || useradd -m -d "$DONNEES" -s /usr/sbin/nologin -U "$COMPTE"
+  proteger
   loginctl enable-linger "$COMPTE"
   attendre 30 test -d "/run/user/$(uid)"
-  mkdir -p "$DONNEES/upload" "$DONNEES/.config/containers/systemd"
-  chown -R "$COMPTE:$COMPTE" "$DONNEES/upload" "$DONNEES/.config"
+  install -d -o "$COMPTE" -g "$COMPTE" "$DONNEES"/{.local,.config,upload}
+  chown -R "$COMPTE:$COMPTE" "$DONNEES/upload" "$DONNEES/.config"  # -R : ne suit aucun lien
+  chez mkdir -p "$DONNEES/.config/containers/systemd"
   install -d -m 700 "$DONNEES/dump"
   # Secret propre au service, créé ici (rien n'est écrit dans l'image ni dans le dépôt) et gardé si les données le sont.
   local mdp; mdp=$(head -c 48 /dev/urandom | base64 -w0 | tr -dc A-Za-z0-9 | head -c 32)
-  [[ -f $DONNEES/.config/immich.env ]] || ( umask 077; cat > "$DONNEES/.config/immich.env" <<ENV
+  [[ -f $DONNEES/.config/immich.env ]] || chez sh -c 'umask 077; cat > "$HOME/.config/immich.env"' <<ENV
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=$mdp
 POSTGRES_DB=immich
@@ -59,9 +75,7 @@ DB_DATABASE_NAME=immich
 REDIS_HOSTNAME=immich-redis
 IMMICH_MACHINE_LEARNING_ENABLED=false
 ENV
-  )
-  chown "$COMPTE:$COMPTE" "$DONNEES/.config/immich.env"
-  install -o "$COMPTE" -g "$COMPTE" -m 644 "$fiches/$svc"/*.{container,network,volume} "$DONNEES/.config/containers/systemd/"
+  chez install -m 644 "$fiches/$svc"/*.{container,network,volume} "$DONNEES/.config/containers/systemd/"
   # Le port n'est ouvert qu'au réseau local (adresses privées), et seulement une fois le service installé.
   cat > "/etc/gulos/nft.d/$svc.nft" <<NFT
 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } tcp dport $PORT accept comment "$NOM, réseau local"
@@ -69,7 +83,7 @@ ip6 saddr { fc00::/7, fe80::/10 } tcp dport $PORT accept comment "$NOM, réseau 
 NFT
   systemctl reload nftables
   echo "Téléchargement des images (versions figées par empreinte)…"
-  for img in $(grep -h '^Image=' "$DONNEES"/.config/containers/systemd/*.container | cut -d= -f2); do chez podman pull -q "$img" >/dev/null; done
+  for img in $(grep -h '^Image=' "$fiches/$svc"/*.container | cut -d= -f2); do chez podman pull -q "$img" >/dev/null; done
   unite daemon-reload
   unite start immich-server.service
   trap - EXIT
@@ -100,9 +114,12 @@ restaurer() {
   installe || installer
   unite stop immich-server.service immich-db.service
   chez podman volume rm -f immich-db >/dev/null
+  install -d -o root -g root -m 700 "$DONNEES/upload"  # fermé au compte tant que root y écrit
   find "$DONNEES/upload" -mindepth 1 -delete
-  restic restore -q latest --tag "$svc" --target / --include "$DONNEES/upload" --include "$DONNEES/dump" --include "$DONNEES/.config/immich.env"
-  chown -R "$COMPTE:$COMPTE" "$DONNEES/upload" "$DONNEES/.config/immich.env"
+  restic restore -q latest --tag "$svc" --target / --include "$DONNEES/upload" --include "$DONNEES/dump"
+  proteger
+  chown -R "$COMPTE:$COMPTE" "$DONNEES/upload"
+  restic dump --tag "$svc" latest "$DONNEES/.config/immich.env" | chez sh -c 'umask 077; cat > "$HOME/.config/immich.env"'
   unite start immich-db.service
   # Par TCP : à sa première initialisation, l'image lance un serveur provisoire, joignable par sa socket seulement, puis
   # l'arrête. Une restauration commencée à ce moment-là est coupée.
@@ -122,15 +139,16 @@ retirer() {
   installe || { echo "$NOM n'est pas installé."; return 0; }
   unite stop immich-server.service immich-db.service immich-redis.service || true
   rm -f "/etc/gulos/nft.d/$svc.nft"; systemctl reload nftables
-  rm -rf "$DONNEES/.config/containers/systemd"
   loginctl disable-linger "$COMPTE"
   if [[ $d == effacer ]]; then
     # userdel refuse tant qu'un processus du compte vit ; le compte resterait alors sans dossier, et une réinstallation échouerait.
     systemctl stop "user@$(uid).service" || true; pkill -KILL -u "$COMPTE" || true
     attendre 30 sh -c "! pgrep -u $COMPTE" || true
     userdel -r "$COMPTE" 2>/dev/null || true; rm -rf "$DONNEES"
+  else chez rm -rf "$DONNEES/.config/containers/systemd"
   fi
   echo "$NOM retiré (données : $d)."
 }
 
+if [[ -d $DONNEES ]] && id "$COMPTE" >/dev/null 2>&1; then proteger; fi
 "$cmd" "$@"

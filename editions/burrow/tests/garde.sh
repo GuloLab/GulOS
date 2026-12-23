@@ -8,16 +8,18 @@
 #   wg       WireGuard : rien n'écoute avant ; activé, un client d'une adresse publique ouvre la page web par le tunnel et
 #            pas sans ; désactivé, plus rien
 #   hors     sauvegarde hors site sur un disque USB ; refus d'un dossier du disque système ; disque absent signalé
+#   compte   compte svc-immich supposé compromis : il pose dans son dossier des liens vers des fichiers de root ; sauvegarder,
+#            retirer et installer n'y touchent pas, y compris sur un dossier laissé par l'ancien script
 #   maj      mises à jour d'un dépôt d'essai : une qui casse la page web (retour seul), une qui empêche de démarrer (retour
 #            seul par le menu de démarrage), une saine avec redémarrage (gardée)
 #   degrade  démarrage avec un disque du miroir en moins, puis remplacement
 #   restaure restauration d'Immich depuis le disque USB sur une autre machine (couche neuve), photo identique
 # Les fichiers de l'édition (includes.chroot de l'arbre) sont posés dans une couche qcow2 de la base, sans la modifier,
 # avec un agent root d'essai (canal HTTP, port 8461) : ni mot de passe ni SSH. La VM voit l'hôte en 10.0.2.2.
-# En deux moitiés simultanées : « miroir hors degrade restaure », et « smart wg maj » avec un autre GULOS_WORK, GARDE_PORT=8462 et FWD=
+# En deux moitiés simultanées : « miroir hors compte degrade restaure », et « smart wg maj » avec un autre GULOS_WORK, GARDE_PORT=8462 et FWD=
 # (vide : pas de port redirigé).
 set -uo pipefail
-base=$(realpath "${1:?base.qcow2}"); shift; etapes=${*:-miroir smart wg hors maj degrade restaure}
+base=$(realpath "${1:?base.qcow2}"); shift; etapes=${*:-miroir smart wg hors compte maj degrade restaure}
 ici=$(cd "$(dirname "$0")" && pwd); racine=$(cd "$ici/../../.." && pwd)
 W=${GULOS_WORK:-/srv/gulos-work}/burrow-garde
 api() { python3 "$ici/immich_api.py" http://127.0.0.1:22283 "$@"; }
@@ -158,6 +160,27 @@ degrade)
   r=$(vmx "gulo-burrow remplacer $(par_id virtio-D4) --oui && gulo-burrow vu >/dev/null; btrfs scrub start -B /srv/burrow | grep -i error; gulo-burrow etat")
   echo d4 > "$W/second"
   echo "$r" | sed 's/^/      /'; ok contient '^OK ' "$r"
+  ;;
+compte)
+  vmx 'gulo-service installer immich 2>&1 | tail -1'
+  # Dans la VM : la cible est hors du dossier du service, à root ; les liens sont posés par le compte lui-même.
+  piege='D=/srv/burrow/immich C=/root/cible; rm -rf $C; mkdir -p $C/systemd; for f in immich.sql.gz immich.env systemd/a; do echo intact > $C/$f; done
+    compte() { (cd / && runuser -u svc-immich -- sh -c "cd $D; $1") 2> /dev/null; }
+    pieger() { compte "mv $1 $1.vrai && ln -s $C$2 $1"; }
+    defaire() { for i in dump .config/immich.env .config/containers; do [ ! -L $D/$i ] || { rm $D/$i; mv $D/$i.vrai $D/$i; }; done; }
+    intact() { [ "$(cat $C/immich.sql.gz $C/immich.env $C/systemd/a | tr -d "\0" | sort -u)" = intact ] && [ "$(stat -c %U $C/* | sort -u)" = root ] || { echo "CIBLE TOUCHÉE :"; ls -lR $C; false; }; }
+    sauver() { gulo-service sauvegarder immich --depot /root/depot-compte 2>&1 | tail -2; }
+    set -o pipefail'
+  d="compte compromis : dump ne se remplace pas par un lien, la sauvegarde passe"
+  ok vmx "$piege"'; ! pieger dump && [ ! -L $D/dump ] && sauver && intact'
+  d="compte compromis : liens dans .config ; ni sauvegarder, ni retirer, ni installer n'atteignent la cible"
+  ok vmx "$piege"'; pieger .config/immich.env /immich.env && pieger .config/containers && { sauver; gulo-service retirer immich garder; gulo-service installer immich; intact; }'
+  d="liens de .config retirés : réinstallé, Immich répond"
+  ok vmx "$piege"'; defaire; gulo-service retirer immich garder; gulo-service installer immich 2>&1 | tail -1 && curl -fs http://127.0.0.1:2283/api/server/ping && echo'
+  d="dossier de l'ancien script, lien déjà posé : sauvegarde refusée, cible intacte"
+  ok vmx "$piege"'; chown svc-immich: $D; pieger dump && ! sauver && intact'
+  d="lien retiré : la sauvegarde repasse, le dossier et dump sont à root"
+  ok vmx "$piege"'; defaire; sauver && intact && [ "$(stat -c %U:%a $D $D/dump | tr "\n" " ")" = "root:750 root:700 " ] && curl -fs http://127.0.0.1:2283/api/server/ping && echo'
   ;;
 restaure)
   arreter $n; n=garde-b; couche $n
