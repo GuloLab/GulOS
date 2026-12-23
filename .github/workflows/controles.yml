@@ -1,0 +1,39 @@
+# Contrôles rapides, sans construire d'ISO : tests/controles.sh, puis le catalogue contre les dépôts de Debian 13.
+name: Contrôles
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: controles-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  controles:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 15
+    env:
+      LANG: C.UTF-8
+    steps:
+      - name: Outils
+        run: |
+          # Mêmes dépôts que build.sh.
+          sed -i -e 's/^Components: .*/Components: main contrib non-free-firmware/' \
+            -e 's/^Suites: trixie trixie-updates$/& trixie-backports/' /etc/apt/sources.list.d/debian.sources
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates git gpg gpg-agent python3-yaml shellcheck squashfs-tools xorriso
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dépôt
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tests/controles.sh
+      - name: Catalogue
+        run: |
+          # Chaque paquet proposé par gulo setup existe-t-il encore dans Debian ?
+          mkdir -p /usr/share/gulos && cp -r packages/outils /usr/share/gulos/
+          python3 desktops/commun/config/includes.chroot/usr/lib/gulos/setup --verifier packages/catalogue.yaml editions/*/accueil.yaml
