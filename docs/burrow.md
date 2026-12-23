@@ -200,8 +200,9 @@ local seulement tant que le service est installé.
 **À qui est le dossier du service** : root possède `/srv/burrow/<service>` et l'export de la base (`dump`) ; le compte possède
 `upload`, `.local` et `.config`, et ce qui s'écrit dans `.config` l'est sous son identité. Un compte compromis ne peut donc pas
 mettre un lien que root suivrait en écrivant la sauvegarde de la nuit. `gulo-service` remet ces droits avant chaque commande, y
-compris sur un dossier créé par l'ISO 0.1.0 ; s'il trouve un lien à la place d'un de ces dossiers, il s'arrête sans rien toucher,
-et la sauvegarde de la nuit le signale. Essai : `garde.sh`, étape `compte`.
+compris sur un dossier créé par la première ISO 0.1.0, remplacée sous le même nom le 23 décembre 2026 au soir. S'il trouve un
+lien à la place d'un de ces dossiers, il s'arrête sans rien toucher, et la sauvegarde de la nuit le signale. Essai :
+`garde.sh`, étape `compte`.
 
 **Immich** (fiche `/usr/share/gulos/services/immich/`) : serveur v4.0.0, PostgreSQL 19 avec VectorChord 1.5.0, Valkey 9, images
 figées par empreinte `sha256`. Sans apprentissage automatique : `immich-machine-learning` n'est pas installé (1,5 Go de plus,

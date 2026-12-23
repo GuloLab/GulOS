@@ -25,7 +25,7 @@ prompt d'édition. Une session par édition. Pour les logiciels installés, prop
 | [61-master-logiciels.md](61-master-logiciels.md) | Master : logiciels | 6, à faire |
 | [70-burrow.md](70-burrow.md) | Burrow, serveur domestique | 8 |
 | [71-burrow-logiciels.md](71-burrow-logiciels.md) | Burrow : services | 8, à faire |
-| [72-burrow-accueil.md](72-burrow-accueil.md) | Burrow, après 71 : page d'accueil dans Cockpit, aux couleurs de l'édition | 8, faite le 23 décembre, absente de l’ISO 0.1.0 |
+| [72-burrow-accueil.md](72-burrow-accueil.md) | Burrow, après 71 : page d'accueil dans Cockpit, aux couleurs de l'édition | 8, faite le 23 décembre, dans l’ISO 0.1.0 depuis son remplacement le soir même |
 
 ## Faits vérifiés le 2026-12-18
 

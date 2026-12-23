@@ -13,7 +13,7 @@ echo   2  Den          généraliste                            2,1 Go
 echo   3  Frenzy       jeu                                    2,0 Go
 echo   4  Hunter       forensic, pentest, OSINT               3,5 Go
 echo   5  Ghost        anonymat                               4,1 Go
-echo   6  Master       toutes les éditions, à installer       3,7 Go
+echo   6  Master       Den, Frenzy et Hunter, à installer     3,7 Go
 echo   7  Burrow       serveur domestique, sans bureau        1,3 Go
 echo   8  Clé Master   cinq éditions en live sur une clé      7,7 Go
 echo.
