@@ -10,6 +10,7 @@ prompt d'édition. Une session par édition. Pour les logiciels installés, prop
 | [06-paquets.md](06-paquets.md) | Toutes : paquets de base, interface de Burrow | 1, Kit et Den faits |
 | [07-catalogue.md](07-catalogue.md) | Toutes : logiciels, noyau protégé, gestionnaire, catalogue ([liste](../catalogue-reference.md)) | 1, à faire |
 | [08-chantier-parallele.md](08-chantier-parallele.md) | Toutes : finir le reste à plusieurs agents, un par édition ; fenêtre de fin d'installation | après Ghost |
+| [09-audit-contenu.md](09-audit-contenu.md) | Toutes : audit de tout le contenu, sans rien modifier ; verdict par élément et plan | après la 0.1.0 |
 | [40-kit.md](40-kit.md) | Kit, minimaliste | 1, en cours |
 | [41-kit-logiciels.md](41-kit-logiciels.md) | Kit : logiciels | 1, à faire |
 | [50-den.md](50-den.md) | Den, généraliste | 2 |
