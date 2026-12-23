@@ -25,4 +25,5 @@ de tout modifier, pas de faire passer le résultat pour GulOS.
 Contact : [gulolab@gulolab.fr](mailto:gulolab@gulolab.fr).
 
 GulOS est fondé sur Debian, mais n'est ni produit ni approuvé par le projet Debian. Les autres noms et logos cités ou
-affichés (Debian, Windows, Steam, Brave, Whonix, Kali…) appartiennent à leurs propriétaires.
+affichés (Debian, Windows, Steam, Brave, Whonix, Kali…) appartiennent à leurs propriétaires. GulOS n'est pas affilié à
+Whonix, marque d'ENCRYPTED SUPPORT LTD.

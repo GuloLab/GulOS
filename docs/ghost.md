@@ -10,8 +10,8 @@ plus bas. « Non trouvé » veut dire cherché sans résultat.
 > l'ordinateur garde des traces. Tant qu'aucun audit externe n'a eu lieu, toute personne dont la sécurité physique
 > dépend de l'anonymat doit utiliser Tails.
 
-Ghost se construit depuis le dépôt (`./build.sh ghost`), mais **ne se publie pas tant qu'il n'a pas de mainteneur
-nommé** : une ISO construite n'est pas une version publiée.
+Ghost est publié en préversion depuis le 23 décembre 2026, par décision du responsable du projet, **sans mainteneur
+désigné** pour suivre les avis de Tor, Whonix et Debian : une correction de sécurité peut donc tarder.
 
 ## Modèle de menace
 
@@ -95,8 +95,8 @@ Ce choix tient à trois conditions :
    postes, posée au-dessus de l'image (ADR 0011) ;
 2. un essai bloquant avant toute interface : poste compromis (root), Tor tué, changement de réseau, et capture en sortie
    de machine qui ne montre que des relais Tor ;
-3. une personne nommée suit les avis de Tor, Whonix et Debian, avec un délai écrit. Sans elle, Ghost installé ne se
-   publie pas, quel que soit le choix.
+3. une personne nommée suit les avis de Tor, Whonix et Debian, avec un délai écrit. Cette
+   condition n'est pas remplie : la préversion 0.1.0 est sortie sans elle, et le dit.
 
 **Ce qui ferait changer d'avis :** l'essai bloquant échoue, l'isolation entre postes est impossible sous KVM, ou Whonix
 abandonne KVM.

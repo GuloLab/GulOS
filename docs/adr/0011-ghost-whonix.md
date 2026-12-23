@@ -84,7 +84,7 @@ OnionShare y est bloqué d'origine. Whonix livre un profil qui le permet, étein
 
 **Coût accepté.** Virtualisation obligatoire, environ 3 Go de RAM par identité, une ISO de près de 4 Go, et dépendance à un projet dont la version KVM repose sur un seul contributeur.
 
-**Encore ouvert.** Personne n'est nommé pour suivre les avis de Tor, Whonix et Debian : sans cela, Ghost ne se publie pas.
+**Encore ouvert.** Personne n'est nommé pour suivre les avis de Tor, Whonix et Debian. Le responsable du projet a décidé le 23 décembre 2026 de publier Ghost en préversion malgré cela ; le README et la page de téléchargement le disent.
 
 **Écarté.** Construire notre passerelle ; recompiler Whonix (signatures perdues, nom à changer) ; Whonix-Host, leur
 système installable, que le projet déclare encore indisponible aux utilisateurs.

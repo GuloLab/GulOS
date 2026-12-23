@@ -5,7 +5,7 @@
 ## Préparer un autre PC
 
 1. Windows : `wsl --install -d Debian --no-launch` en administrateur (fait sur un PC Intel sous 26H2, sans redémarrage), puis lancer les commandes avec `wsl -d Debian -u root`. Linux : Debian 13 directement, ou une VM.
-2. Cloner le dépôt `GuloLab/GulOS` (privé ; ShadowMazo y est collaborateur).
+2. Cloner le dépôt `GuloLab/GulOS` (public).
 3. `tools/setup-build-env.sh`, puis `./build.sh kit`. L'ISO arrive dans `out/`. Les ISO ne sont pas dans le dépôt.
 4. `tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso` vérifie le live en BIOS, UEFI et Secure Boot.
 5. `tests/vm.sh` pilote une VM d'installation ; son mode d'emploi s'affiche sans argument. Toutes ses commandes ont été essayées.
@@ -155,9 +155,9 @@ Limites connues :
 
 ## Décisions en attente
 
-- **Ghost :** un mainteneur nommé. Sans lui, Ghost ne se publie pas.
+- **Ghost :** un mainteneur nommé. La préversion 0.1.0 est sortie sans lui, par décision du responsable du projet, et le dit.
 - **Second bureau sur un système installé :** proposition dans l'[ADR 0009](adr/0009-bureaux-et-couleurs.md), rien n'est écrit.
-- **Licences, avant toute publication d'une ISO :** vérifier la trousse de Ghost, image de Whonix modifiée, au regard de leur clause de marque. Les 14 paquets de micrologiciels non libres sont redistribuables sous conditions, dont un rappel des lois d'exportation sur la page de téléchargement. Les ISO ne contiennent aucun binaire de Canonical ni de Brave. Voir [licenses.md](licenses.md).
+- **Licences :** la trousse de Ghost, image de Whonix modifiée, suit leur politique de marque telle que lue ; Whonix n'a pas été consulté. Les 14 paquets de micrologiciels non libres sont redistribuables sous conditions, dont un rappel des lois d'exportation sur la page de téléchargement. Les ISO ne contiennent aucun binaire de Canonical ni de Brave. Voir [licenses.md](licenses.md).
 
 ## Règles du projet
 

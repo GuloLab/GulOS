@@ -1,6 +1,7 @@
 # Publier et vérifier une ISO
 
-Phase 7 de [PROMPT.md](../PROMPT.md). Aucune ISO n'est publiée et aucune clé n'existe à ce jour.
+Phase 7 de [PROMPT.md](../PROMPT.md). La préversion 0.1.0, du 23 décembre 2026, est
+publiée sur GitHub avec ses sommes de contrôle et ses inventaires, mais sans signature : aucune clé n'existe à ce jour.
 
 | Élément | État |
 |---|---|
@@ -74,6 +75,13 @@ tools/publier verifier <dossier> cle-gulos.asc
 - `preparer` relit chaque ISO sur le disque, sans passer par le cache, et s'arrête si elle a changé depuis la construction.
 - `signer` contrôle de nouveau tous les fichiers avant de signer.
 - `verifier` refuse une signature d'une autre clé ou d'une clé expirée, un fichier modifié, manquant ou ajouté après coup.
+
+GitHub refuse les fichiers de 2 Gio et plus. Après `verifier`, découper les ISO concernées, puis joindre à la version les
+morceaux, les inventaires, `SHA256SUMS` et les deux fichiers de `tools/telecharger/`, où le numéro de version est écrit :
+
+```sh
+split -b 2040M -a 3 --numeric-suffixes=1 gulos-hunter-….iso gulos-hunter-….iso.
+```
 
 Aucune de ces commandes n'envoie quoi que ce soit. `tests/publier.sh` les éprouve en une seconde sur une ISO miniature et
 des clés jetables.

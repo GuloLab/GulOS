@@ -40,7 +40,7 @@ partie, GPL-2.0-or-later pour l'autre).
 | 14 paquets de `non-free-firmware` : `firmware-*`, `amd64-microcode`, `intel-microcode` | Toutes | Oui | Oui, sous conditions, voir [Micrologiciels](#micrologiciels) | Dépôt Debian, fichiers non modifiés |
 | Steam | Frenzy, Master | Non, seulement `steam-installer` (contrib) | À vérifier | Le client est téléchargé chez Valve au premier lancement |
 | Images de Whonix : passerelle en texte et poste LXQt, non modifiées (AGPL-3+ avec clauses de garantie et de marque) | Ghost, clé Master | Oui, `live/whonix.squashfs` | Copies non modifiées : oui d'après leur licence, avec accès aux sources et sans droit sur le nom | Licence, avis de Whonix et mention « non affilié » joints aux images ; voir ADR 0011 |
-| Trousse de Ghost : image du poste modifiée par GulOS | Ghost, clé Master | Oui, `live/whonix.squashfs` | À vérifier avant publication : image modifiée, donc clause de marque | Signalée comme modifiée, adresses des sources et façon de la refaire dans `LISEZMOI-gabarit.txt` |
+| Trousse de Ghost : image du poste modifiée par GulOS | Ghost, clé Master | Oui, `live/whonix.squashfs` | Oui d'après la licence et la [politique de marque](https://www.whonix.org/wiki/Trademark_Policy) lues le 23 décembre 2026 : version signalée comme modifiée, sans le nom ni le logo de Whonix pour le produit, avec la mention de non-affiliation. Whonix n'a pas été consulté | Signalée comme modifiée, adresses des sources et façon de la refaire dans `LISEZMOI-gabarit.txt` |
 | Pilote NVIDIA | Frenzy, Den | Non | À vérifier | Voir ADR 0003 |
 | Brave Origin (code MPL-2.0, binaire et marque soumis aux conditions de Brave) | Toutes sauf Ghost | Non | Non établi | Installé depuis le dépôt officiel, voir ADR 0008 |
 
