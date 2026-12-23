@@ -1,0 +1,3 @@
+#!/bin/sh
+# « Affichage minimal » (nomodeset) : sans pilote graphique, Plasma ne s'ouvre pas en Wayland ; la session X11 s'ouvre.
+! grep -qw nomodeset /proc/cmdline || sed -i 's/^Session=.*/Session=plasmax11.desktop/' /etc/sddm.conf

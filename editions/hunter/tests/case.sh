@@ -30,11 +30,15 @@ ExecStart=/bin/bash -c "exec 3<>/dev/virtio-ports/gulos.cmd; while :; do while r
 '
 cred() { echo "value=io.systemd.credential.binary:$1=$(printf %s "$2" | base64 -w0)"; }
 cmd() { # commande root dans la VM ; sa sortie, jusqu'à @@FIN <code> compris, ou rien après le délai
-  local l
+  local l vu='' k=$BASHPID-$RANDOM # marque de cette commande : ce qui la précède répond, trop tard, à une autre
   coproc C { timeout "${2:-60}" socat - "unix-connect:$d/cmd" 2>/dev/null; }
-  printf '%s\n' "$1" >&"${C[1]}"
-  while IFS= read -r l <&"${C[0]}"; do printf '%s\n' "$l"; [[ $l == @@FIN* ]] && break; done
-  kill "$C_PID" 2>/dev/null; wait "$C_PID" 2>/dev/null; true
+  printf 'echo @@DEBUT %s; %s\n' "$k" "$1" >&"${C[1]}"
+  while IFS= read -r l <&"${C[0]}"; do
+    [[ $l == "@@DEBUT $k" ]] && { vu=1; continue; }
+    [[ $vu ]] || continue
+    printf '%s\n' "$l"; [[ $l == @@FIN* ]] && break
+  done
+  kill "${C_PID:-}" 2>/dev/null; wait "${C_PID:-}" 2>/dev/null; true
 }
 ok=0
 verdict() { if [[ $2 == "$3" ]]; then echo "  OK     $1"; else echo "  ECHEC  $1 (attendu $3, obtenu ${2:-rien})"; ok=1; fi; }

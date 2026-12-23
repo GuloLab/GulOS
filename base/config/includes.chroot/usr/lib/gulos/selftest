@@ -20,6 +20,10 @@ opt() { grep -E "^$1=" "$cfg" || echo "$1=absent"; }
   opt CONFIG_NTSYNC; opt CONFIG_SCHED_CLASS_EXT
   echo "session=$(session && echo oui || echo non)"
   echo "admin=$(id -nG 1000 | grep -qw sudo && echo oui || echo non)"
+  if grep -qw boot=live /proc/cmdline; then # compte de la session live et son mot de passe (0031-gulos-motdepasse)
+    u=$(id -nu 1000); m=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^gulos-mdp=//p'); m=${m:-$VARIANT_ID}
+    echo "compte_live=$u $(perl -e 'print crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? "mdp=ok" : "mdp=faux"' "$m" "$(getent shadow "$u" | cut -d: -f2)")"
+  fi
   echo "ram_mo=$(free -m | awk '/^Mem:/ {print $3}')"
   ps -eo rss,comm --sort=-rss --no-headers | head -12 | awk '{printf "ram_top=%d %s\n", $1 / 1024, $2}'
   echo "failed=$(systemctl --failed --plain --no-legend | awk '{printf "%s ", $1}')"

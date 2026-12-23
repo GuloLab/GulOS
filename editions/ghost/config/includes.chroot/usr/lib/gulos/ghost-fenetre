@@ -4,9 +4,11 @@
 import os, re, random, subprocess, threading
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gtk, GLib
 
 ETAT, ACTION, URGENCE = "/usr/lib/gulos/ghost-etat", "/usr/lib/gulos/ghost-action", "/usr/lib/gulos/ghost-urgence"
+ICONE = "/usr/share/gulos/icone.png"  # l'emblème de Ghost
 VU = os.path.join(GLib.get_user_config_dir(), "gulos-ghost-vu")
 COULEURS = ["#3465a4", "#4e9a06", "#c4a000", "#75507b", "#ce5c00", "#06989a", "#a40000", "#5c3566"]
 
@@ -25,6 +27,7 @@ def plus_tard(args, fin=None, entree=None):  # pkexec dans un fil : la fenêtre 
 
 class Ghost(Gtk.Window):
     def __init__(self):
+        GLib.set_prgname("gulos-ghost")  # relie la fenêtre à son icône sous Wayland
         super().__init__(title="Ghost")
         self.set_default_size(560, 520)
         self.set_border_width(12)
@@ -32,7 +35,12 @@ class Ghost(Gtk.Window):
         self.add(b)
 
         self.etat = Gtk.Label(xalign=0, wrap=True)
-        b.pack_start(self.etat, False, False, 0)
+        tete = Gtk.Box(spacing=12)
+        if os.path.exists(ICONE):
+            self.set_icon(GdkPixbuf.Pixbuf.new_from_file_at_size(ICONE, 128, 128))  # 512 px : trop grand pour GTK, icône vide dans la barre
+            tete.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(ICONE, 40, 40)), False, False, 0)
+        tete.pack_start(self.etat, True, True, 0)
+        b.pack_start(tete, False, False, 0)
 
         # réseau
         r = Gtk.Box(spacing=6)
@@ -87,8 +95,10 @@ class Ghost(Gtk.Window):
     def vu_etat(self, code, t):
         t = t.removeprefix("Réseau : ") if code == 0 else "état illisible : " + t
         protege = code == 0 and t.endswith(", connecté")
-        self.etat.set_markup('<span size="x-large" weight="bold" foreground="%s">%s</span>' % ("#4e9a06" if protege else "#c4a000",
-                             GLib.markup_escape_text(("Protégé : " if protege else "Non connecté : ") + t)))
+        style = self.etat.get_style_context()  # couleurs d'état du thème de Ghost, en clair comme en sombre
+        style.remove_class("attention" if protege else "bon")
+        style.add_class("bon" if protege else "attention")
+        self.etat.set_markup('<span size="x-large" weight="bold">%s</span>' % (GLib.markup_escape_text(("Protégé : " if protege else "Non connecté : ") + t)))
 
     def vu_liste(self, code, t):
         for e in self.liste.get_children(): self.liste.remove(e)
@@ -176,9 +186,13 @@ class Ghost(Gtk.Window):
     def premiere_fois(self):  # trois questions, une fois par compte
         os.makedirs(os.path.dirname(VU), exist_ok=True)
         open(VU, "w").close()
-        d = self.dialogue("Bienvenue dans Ghost", "1. Connexion : choisissez en haut Tor, un pont ou votre VPN, puis « Changer de réseau ».\n"
-                          "2. Image : une identité a besoin de l'image Whonix (environ 2 Go, par Tor). La télécharger maintenant ?")
-        d.add_buttons("Plus tard", Gtk.ResponseType.NO, "Télécharger", Gtk.ResponseType.YES)
+        images = os.path.exists("/var/lib/gulos/ghost/images/Whonix-Gateway.xml")  # livrées avec Ghost
+        d = self.dialogue("Bienvenue dans Ghost", "1. Connexion : choisissez en haut Tor, un pont ou votre VPN, puis « Changer de réseau ».\n" + (
+                          "2. Image : celles de Whonix sont déjà là, une identité s'ouvre sans rien télécharger." if images else
+                          "2. Image : une identité a besoin de l'image Whonix (environ 2 Go, par Tor). La télécharger maintenant ?") +
+                          "\nGulOS n'est pas affilié à Whonix.")
+        if images: d.add_buttons("Continuer", Gtk.ResponseType.NO)
+        else: d.add_buttons("Plus tard", Gtk.ResponseType.NO, "Télécharger", Gtk.ResponseType.YES)
         d.show_all()
         r = d.run()
         d.destroy()
@@ -192,5 +206,8 @@ class Ghost(Gtk.Window):
 
 
 if __name__ == "__main__":
+    css = Gtk.CssProvider()
+    css.load_from_data(b".bon { color: @success_color; } .attention { color: @warning_color; }")
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     Ghost()
     Gtk.main()

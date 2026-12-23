@@ -1,6 +1,6 @@
 # ADR 0011 : Ghost installé repose sur Whonix
 
-**Statut :** accepté (2026-12-20), pour Ghost installé ; Ghost live n'est pas concerné
+**Statut :** accepté (2026-12-20), pour Ghost installé ; étendu à Ghost live le 2026-12-22, avec les images dans l'ISO
 
 **Décision.** Ghost s'installe sur le disque et fait tourner dans KVM les deux machines virtuelles officielles de
 Whonix, **non modifiées** : une passerelle, seule reliée à Internet et uniquement par Tor, et un poste qui ne connaît
@@ -11,8 +11,10 @@ publique, utilisée depuis des années et corrigée par son équipe ; la nôtre 
 complète et modèle de menace : [ghost.md](../ghost.md).
 
 **Règles qui en découlent.**
-- Les images ne sont pas dans l'ISO : aucun droit de les redistribuer n'a été trouvé. Ghost les télécharge par Tor et
-  les refuse sans signature valide.
+- Les images sont dans l'ISO depuis le 2026-12-22, signatures vérifiées à la construction (`tools/ghost-images`). Leur
+  licence (AGPL-3+ et clauses de marque) permet de redistribuer des copies non modifiées en donnant accès aux sources ;
+  jusque-là, ce droit n'avait pas été trouvé et Ghost les téléchargeait au premier lancement. Les mises à jour passent
+  toujours par Tor et sont refusées sans signature valide.
 - Nos réglages restent dans l'hôte, jamais dans les images. Deux exceptions, la trousse et OnionShare,
   ci-dessous.
 - Le nom « Whonix » et son logo n'entrent pas dans la marque ; l'interface dit que GulOS n'est pas affilié à Whonix.
@@ -38,20 +40,30 @@ couche `qcow2` posée sur l'image du poste, le « gabarit », d'où naissent les
     Tor**. Même capture rejugée : 0 fuite sur 90 036 paquets. La construction n'a pas été rejouée depuis.
   - Essais habituels, 5 paquets DHCP et ARP au démarrage : le disque était resté en mode « tor » après la construction. La
     suite a été rejouée en entier depuis un démarrage hors ligne ; c'est le résultat ci-dessus.
-- Limite connue : **le poste de construction redémarre parfois en route**, même seul sur la machine. Trois fois en
-  pleine installation : deux pendant d'autres essais lourds, une seule sur la machine, juste après le téléchargement des
-  images. Quatre constructions seules ont réussi, dont une où Whonix ne pouvait plus redémarrer sur une alerte du noyau :
-  aucune alerte n'y est apparue. Whonix redémarre à la première alerte du noyau, sans laisser de trace
-  (`panic-on-oops.service`, `kernel.panic=-1`). La cause n'est pas établie.
-  - Piste principale : la virtualisation imbriquée des essais, où les postes tournent trois étages sous Windows au lieu
-    d'un. Un processeur du poste y a été vu bloqué 21 s. Sur un vrai PC, les postes tournent juste au-dessus de Ghost.
+- Limite connue : **le poste de construction s'arrête parfois en route**. Vu cinq fois, toujours à trois étages de machines
+  virtuelles (WSL, Ghost, le poste), jamais à deux. La cause exacte n'est pas établie.
+  - Audit du 2026-12-23, à deux étages (Whonix lancé directement dans la Debian des essais), mêmes 39 paquets mis à jour et
+    334 installés, par un miroir et non par Tor : 6 machines sur 6 vont au bout, dont une au processeur freiné et trois avec
+    l'horloge que Whonix impose. Aucune alerte du noyau dans les cinq où ses messages étaient relevés. Sur un vrai PC, un
+    poste n'est qu'à un étage.
+  - À trois étages, le noyau du poste ne parvient pas à mesurer la fréquence du processeur et prend une horloge de secours :
+    environ 100 µs par lecture de l'heure, mises à jour trois à quatre fois plus lentes. Un processeur du poste y a été vu
+    bloqué 21 s. Deux machines y ont tenu 700 s sans s'arrêter, installation non terminée.
+  - Trois mécanismes de Whonix peuvent arrêter la machine sans rien dire : redémarrage à la première alerte du noyau
+    (`warn_limit=1`), redémarrage ordinaire, et `emerg-shutdown`, qui éteint dès qu'il perd un message du matériel (essayé
+    en le gelant : 2 122 messages perdus, machine éteinte). libvirt note la même chose dans les trois cas,
+    « reason=shutdown » : les arrêts passés ne disent donc pas lequel a joué. La mémoire abîmée du PC d'essai
+    (`docs/REPRISE.md`) peut aussi provoquer une alerte du noyau.
+  - `emerg-shutdown` est éteint dans cette seule machine, qui n'a ni disque amovible ni session. C'est une précaution, pas
+    la correction d'une cause prouvée. Le redémarrage sur alerte reste : un noyau douteux ne doit pas produire de gabarit.
   - Un redémarrage arrête la construction : `on_reboot destroy`, c'est éprouvé. `gulo-ghost trousse` la reprend alors de
     zéro, une fois, puis abandonne sans rien changer. Chaque reprise repart de l'image officielle, rien d'une construction
-    interrompue n'est gardé.
-  - À faire avant publication : la construction sur un vrai PC, et la même construction à deux étages seulement (Whonix
-    lancé directement dans la Debian des essais) pour confirmer ou écarter la piste de l'imbrication.
+    interrompue n'est gardé. L'ISO livre déjà un gabarit : un échec laisse donc la trousse en place.
+  - `SUITE=trousse` essaie ces reprises en quelques minutes, avec une construction factice, puis ouvre une identité avec le
+    gabarit livré. La vraie construction par Tor est à part, `SUITE=trousse-reelle`, **à lancer avant une publication** ;
+    il reste à la faire sur un vrai PC.
 - Autres limites : réseau simulé ; logiciels pas encore capturés 24 heures ; interface en anglais ; enchaînement
-  automatique après le téléchargement des images essayé une fois, interrompu par le redémarrage décrit ci-dessus. Un poste déjà gardé ne reçoit pas le nouveau gabarit. Les dates du gabarit
+  automatique après le téléchargement des images essayé une fois, interrompu par l'arrêt décrit ci-dessus. Un poste déjà gardé ne reçoit pas le nouveau gabarit. Les dates du gabarit
   sont communes aux postes d'un même Ghost : qui en compromet deux peut les relier.
 
 Contenu : [32-ghost-logiciels.md](../prompts/32-ghost-logiciels.md).
@@ -70,8 +82,7 @@ OnionShare y est bloqué d'origine. Whonix livre un profil qui le permet, étein
 
 **Preuve de départ, sans la trousse.** `tests/ghost.sh` : 74 essais conformes sur 74 et aucune fuite, en machine virtuelle seulement.
 
-**Coût accepté.** Virtualisation obligatoire, environ 3 Go de RAM par identité, 1 à 2 Go à télécharger au premier
-lancement, et dépendance à un projet dont la version KVM repose sur un seul contributeur.
+**Coût accepté.** Virtualisation obligatoire, environ 3 Go de RAM par identité, une ISO de près de 4 Go, et dépendance à un projet dont la version KVM repose sur un seul contributeur.
 
 **Encore ouvert.** Personne n'est nommé pour suivre les avis de Tor, Whonix et Debian : sans cela, Ghost ne se publie pas.
 

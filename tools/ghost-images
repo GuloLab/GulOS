@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Prépare dans <sortie> les images de Whonix que contient l'ISO de Ghost (build.sh en fait live/whonix.squashfs).
+# Usage : tools/ghost-images <dossier des archives de Whonix> <gabarit.qcow2> <sortie>
+# Archives : Whonix-{CLI,LXQt}-<version>.Intel_AMD64.qcow2.libvirt.xz et leurs .asc, de download.whonix.org. Passerelle en
+# mode texte, poste LXQt ; les images officielles ne sont pas modifiées. Gabarit : la couche « trousse », faite par
+# « gulo-ghost trousse » dans un Ghost, posée sur l'image officielle du poste.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+src=${1:?archives} gabarit=${2:?gabarit} sortie=${3:?sortie}
+g=$root/editions/ghost/config/includes.chroot/usr
+version=$(sed -n 's/^version=\([0-9.]*\).*/\1/p' "$g/bin/gulo-ghost") empreinte=$(sed -n 's/^empreinte=\([0-9A-F]*\).*/\1/p' "$g/bin/gulo-ghost")
+[[ -n $version && ${#empreinte} == 40 ]]
+[[ ! -e $sortie ]] || { echo "$sortie existe déjà" >&2; exit 1; }
+mkdir -p "$(dirname "$sortie")"; t=$(mktemp -d -p "$(dirname "$sortie")"); trap 'rm -rf "$t"' EXIT
+d=$t/sortie # n'arrive à sa place qu'une fois complet : build.sh prend le dossier dès qu'il existe
+mkdir -p "$d"; gpg --homedir "$t" --batch -q --import "$g/share/gulos/ghost/whonix.asc"
+extraire() { # <CLI|LXQt> <Gateway|Workstation> : mêmes contrôles que « gulo-ghost importer »
+  local f=$src/Whonix-$1-$version.Intel_AMD64.qcow2.libvirt.xz s
+  s=$(gpg --homedir "$t" --batch --status-fd 1 --verify "$f.asc" "$f" 2> /dev/null)
+  grep -q "^\[GNUPG:\] VALIDSIG .* $empreinte\$" <<< "$s"; grep -qxF "[GNUPG:] NOTATION_DATA ${f##*/}" <<< "$s"
+  mkdir "$t/$1"; tar -C "$t/$1" -I 'xz -T0' -xSf "$f"
+  mv "$t/$1"/Whonix-"$2"-*.qcow2 "$d/$2-$version.qcow2"; mv "$t/$1/Whonix-$2.xml" "$d/"
+  echo "$2 $1 : signature de Whonix vérifiée"
+}
+extraire CLI Gateway; extraire LXQt Workstation
+find "$t/LXQt" -maxdepth 1 -type f ! -name '*.xml' ! -name '*.qcow2' -exec mv -t "$d" {} + # licence et avis de Whonix
+[[ -s $d/WHONIX_BINARY_LICENSE_AGREEMENT ]]
+n=$(basename "$gabarit"); [[ $n =~ ^gabarit-$version-[0-9]+\.qcow2$ ]]
+[[ $(qemu-img info -U --output=json "$gabarit" | python3 -c 'import json,sys; print(json.load(sys.stdin)["backing-filename"])') == */Workstation-$version.qcow2 ]]
+cp --sparse=always "$gabarit" "$d/gabarit-$version-1.qcow2"
+cat > "$d/LISEZMOI-gabarit.txt" <<X
+gabarit-$version-1.qcow2 est une version MODIFIÉE par GulOS de l'image Whonix-Workstation $version : des paquets de Debian et
+de Whonix y sont mis à jour, et ceux de /usr/share/gulos/ghost/trousse ajoutés. Workstation-$version.qcow2 et
+Gateway-$version.qcow2 sont les images officielles, non modifiées. GulOS n'est pas affilié à Whonix.
+Sources : https://snapshot.debian.org (Debian) et https://github.com/Whonix, https://github.com/Kicksecure (Whonix).
+La refaire soi-même : sudo gulo-ghost trousse. Licences : WHONIX_BINARY_LICENSE_AGREEMENT, et /usr/share/doc dans l'image.
+
+gabarit-$version-1.qcow2 is a version of Whonix-Workstation $version MODIFIED by GulOS: Debian and Whonix packages are updated
+and those listed in /usr/share/gulos/ghost/trousse are added. The two other images are the official ones, unmodified. GulOS is
+not affiliated with Whonix. Sources: the addresses above. To rebuild it: sudo gulo-ghost trousse.
+X
+chown -R root: "$d"; chmod 444 "$d"/*.qcow2; mv "$d" "$sortie"; ls -la "$sortie"

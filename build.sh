@@ -45,7 +45,7 @@ cd "$work"
 
 # Le cache de paquets est conservé d'une construction à l'autre.
 [[ -d config ]] && lb clean
-rm -rf config auto
+rm -rf config auto arsenal
 
 lb config \
   --mode debian --distribution trixie --architectures amd64 \
@@ -54,7 +54,7 @@ lb config \
   --mirror-bootstrap "$mirror" --mirror-chroot "$mirror" \
   --mirror-binary http://deb.debian.org/debian/ \
   --linux-packages linux-image --linux-flavours "$FLAVOUR" \
-  --firmware-chroot false --firmware-binary false \
+  --firmware-chroot false --firmware-binary false --apt-source-archives false \
   --binary-images iso-hybrid --bootloaders "grub-pc,grub-efi" \
   --uefi-secure-boot enable --memtest memtest86+ \
   --debian-installer none --apt-recommends false \
@@ -62,7 +62,12 @@ lb config \
   --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level "$zstd" \
   --iso-application "$NAME" --iso-publisher "GulOS" \
   --iso-volume "GULOS_${edition^^}" --image-name "gulos-$edition" \
-  --bootappend-live "boot=live components quiet splash username=gulo hostname=gulos"
+  --bootappend-live "boot=live components quiet splash username=GulOS user-fullname=GulOS hostname=gulos"
+
+# Dans l'ISO, l'initrd n'est que dans /live : l'installateur l'y reprend (crochet 9910-initrd-unique). Caches d'APT : refaits seuls.
+mkdir -p config/rootfs
+printf '%s\n' 'boot/initrd.img*' 'var/cache/apt/*.bin' > config/rootfs/excludes
+export MKSQUASHFS_OPTIONS="-b 1M"
 
 layers=("$root/base/config" "$root/kernels/$kernel/config")
 if [[ $DESKTOP != none ]]; then
@@ -86,6 +91,53 @@ if [[ " $edition ${EDITIONS:-} " == *" hunter "* ]]; then
   gt=${GULO_TOOLS:-/srv/gulos-work/gulo-tools/hunter}
   if compgen -G "$gt/*.deb" > /dev/null; then mkdir -p config/packages.chroot && cp "$gt"/*.deb config/packages.chroot/
   else echo "Attention : $gt est vide, Hunter sera construit sans gulo-tools (tools/gulo-tools/construire)." >&2; fi
+  # Domaines et espaces de l'arsenal, pour gulo arsenal et le menu : une seule source, les listes de paquets.
+  mkdir -p config/includes.chroot/usr/share/gulos
+  cat "$root/editions/hunter/config/package-lists/hunter.list.chroot" "$root/tools/gulo-tools/paquets" \
+    > config/includes.chroot/usr/share/gulos/arsenal
+  printf '  - source: "/run/live/medium/live/arsenal.squashfs"\n    sourcefs: "squashfs"\n    destination: ""\n' \
+    >> config/includes.chroot/etc/calamares/modules/unpackfs.conf
+  # Installateur : page « Outils », un élément par domaine, tous cochés ; gulosdomaines retire ceux qui sont décochés.
+  python3 - config/includes.chroot << 'EOF'
+import json, sys
+c = sys.argv[1]
+espaces, vus = {"labo": "Labo", "attaque": "Attaque", "enquete": "Enquête"}, {}
+for l in open(c + "/usr/share/gulos/arsenal", encoding="utf-8"):
+    p = [x.strip() for x in l[3:].split("|")] if l.startswith("#@ ") else []
+    if len(p) == 3 and p[0].split()[1] in espaces:
+        ident, esp = p[0].split()
+        nom, _, detail = p[1].partition(" : ")
+        vus.setdefault(esp, []).append({"name": nom, "description": detail, "selected": True, "packages": [ident]})
+groupes = [{"name": "page", "hidden": True, "selected": True, "packages": ["page"]}] + [
+    {"name": espaces[e], "description": "", "selected": True, "expanded": True, "subgroups": vus[e]} for e in espaces]
+# JSON : du YAML valable
+json.dump({"groupsUrl": "local", "required": False, "groups": groupes, "label": {
+    "sidebar": "Tools", "sidebar[fr]": "Outils", "title": "Tools to keep: untick a field to leave it out",
+    "title[fr]": "Outils à garder : décocher un domaine pour ne pas l'installer"}},
+    open(c + "/etc/calamares/modules/netinstall-domaines.conf", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+json.dump({"domaines": [d["packages"][0] for e in espaces for d in vus[e]]},
+    open(c + "/etc/calamares/modules/gulosdomaines.conf", "w", encoding="utf-8"))
+s = open(c + "/etc/calamares/settings.conf", encoding="utf-8").read()
+for o, n in (("instances:\n", "instances:\n  - id: domaines\n    module: netinstall\n    config: netinstall-domaines.conf\n"),
+             ("partition, users, summary", "partition, users, netinstall@domaines, summary"),
+             ("      - packages\n", "      - gulosdomaines\n      - packages\n")):
+    assert s.count(o) == 1, o
+    s = s.replace(o, n)
+open(c + "/etc/calamares/settings.conf", "w", encoding="utf-8").write(s)
+EOF
+fi
+
+# Ghost : images de Whonix préparées par tools/ghost-images, dans leur propre SquashFS, que l'installateur copie.
+if [[ $edition == ghost ]]; then
+  gi=${GHOST_IMAGES:-/srv/gulos-work/ghost-images}
+  if [[ -d $gi ]]; then
+    [[ $gi.$zstd.squashfs -nt $gi ]] || { rm -f "$gi.neuf" # interrompu, il ne doit pas servir à la construction suivante
+      mksquashfs "$gi" "$gi.neuf" -comp zstd -Xcompression-level "$zstd" -b 256K -no-progress > /dev/null; mv "$gi.neuf" "$gi.$zstd.squashfs"; }
+    mkdir -p config/includes.binary/live && cp "$gi.$zstd.squashfs" config/includes.binary/live/whonix.squashfs
+    echo filesystem.squashfs > config/includes.binary/live/filesystem.module
+    printf '  - source: "/run/live/medium/live/whonix.squashfs"\n    sourcefs: "squashfs"\n    destination: "/var/lib/gulos/ghost/images"\n' \
+      >> config/includes.chroot/etc/calamares/modules/unpackfs.conf
+  else echo "Attention : $gi absent, Ghost sera construit sans les images de Whonix (tools/ghost-images)." >&2; fi
 fi
 
 ed_brand="$root/branding"
@@ -107,6 +159,23 @@ for grub_dest in config/bootloaders/grub-pc/live-theme config/includes.chroot/bo
   cp "$root/branding/grub/theme/theme.txt.in" "$grub_dest/theme.txt"
   rm -f "$grub_dest/theme.txt.in"
 done
+
+# GNOME n'a ici que Wayland, qui ne s'ouvre pas sans pilote graphique : Ghost n'a pas d'« Affichage minimal ».
+[[ $edition != ghost ]] || sed -i '/Affichage minimal/,/^}/d' config/bootloaders/grub-pc/grub.cfg
+
+# Burrow, sans bureau : installateur parlé. Un son annonce le menu ; « p » (parlé) ou « r » (anglais) le lance ; « s » est
+# l'affichage minimal, « v » et « e » sont pris par GRUB.
+if [[ $edition == burrow ]]; then
+  { echo 'play 600 440 1 660 1'
+    while IFS='|' read -r titre touche langue; do
+      printf 'menuentry "@GULOS_NAME@ - %s" --class gulos-@GULOS_EDITION@ --class gulos --hotkey=%s {\n\tlinux\t@KERNEL_LIVE@ @APPEND_LIVE@ %s gulos.voix\n\tinitrd\t@INITRD_LIVE@\n}\n' \
+        "$titre" "$touche" "$langue"
+    done << 'EOF'
+Français, avec la voix|p|locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris
+English, screen reader|r|locales=en_US.UTF-8 keyboard-layouts=us
+EOF
+  } >> config/bootloaders/grub-pc/grub.cfg
+fi
 
 inc=(config/includes.chroot config/includes.chroot_before_packages config/hooks/normal)
 find "${inc[@]}" -type d -exec chmod 755 {} +
@@ -144,13 +213,42 @@ cp -r "$root/packages/outils" "$share/" # versions et sommes des outils Python t
 [[ ! -f $root/editions/$edition/accueil.yaml ]] || cp "$root/editions/$edition/accueil.yaml" "$share/"
 cp "$share/logo.png" "$share/icone.png" config/includes.chroot/etc/calamares/branding/gulos/
 
+# Hunter et Master : l'arsenal dans un second SquashFS, pour qu'aucun fichier de l'ISO n'atteigne 4 Gio (clés en FAT32). Les
+# deux ne partagent aucun fichier : live-boot les empile et l'installateur les déroule l'un après l'autre.
+separer_arsenal() {
+  [[ -f chroot/usr/share/gulos/arsenal ]] || return 0
+  local p f lot=()
+  mapfile -t lot < <(comm -12 <(grep -v '^#' chroot/usr/share/gulos/arsenal | tr -s ' \t' '\n' | sort -u) \
+    <(dpkg-query --admindir=chroot/var/lib/dpkg -W -f '${Package}\n' | sort -u))
+  # Leurs dépendances aussi : tout ce qui partirait avec eux.
+  mapfile -t lot < <({ printf '%s\n' "${lot[@]}"; chroot chroot apt-get -s --auto-remove remove "${lot[@]}" |
+    awk '/^Remv/ { print $2 }'; } | sort -u)
+  for p in "${lot[@]}"; do for f in chroot/var/lib/dpkg/info/"$p"{,:amd64}.list; do [[ ! -f $f ]] || cat "$f"; done; done |
+    sed -n 's|^/\(usr/.*\)|\1|p; s|^/\(opt/.*\)|\1|p' | sort -u | while IFS= read -r f; do
+      if [[ -L chroot/$f || -f chroot/$f ]]; then printf '%s\n' "$f"; fi; done > arsenal.fichiers
+  mkdir arsenal config/includes.binary/live -p
+  # Les dossiers traversés gardent leurs droits : l'installateur les repose après ceux du système.
+  { awk -F/ '{ d = $1; for (i = 2; i <= NF; i++) { print d; d = d "/" $i } }' arsenal.fichiers | sort -u; cat arsenal.fichiers; } |
+    tar -C chroot --xattrs --xattrs-include='*' --no-recursion --verbatim-files-from -T - -cf - | tar -C arsenal --xattrs --xattrs-include='*' -xpf -
+  (cd chroot && xargs -d '\n' rm -f --) < arsenal.fichiers
+  chown --reference=chroot arsenal; chmod --reference=chroot arsenal
+  mksquashfs arsenal config/includes.binary/live/arsenal.squashfs -comp zstd -Xcompression-level "$zstd" -b 1M -xattrs -no-progress
+  printf 'filesystem.squashfs\narsenal.squashfs\n' > config/includes.binary/live/filesystem.module
+}
+
+export -f separer_arsenal; export zstd # bash à part : « set -e » n'agit pas dans une condition
+
 echo "Construction de $NAME $version ; journal : $work/build.log"
-if ! lb build > build.log 2>&1; then
+if ! { lb bootstrap && lb chroot && bash -euo pipefail -c separer_arsenal && lb installer && lb binary && lb source; } > build.log 2>&1; then
   tail -n 40 build.log >&2
   exit 1
 fi
 
 "$root/tools/check-image.sh" chroot "$kernel"
+
+# Clés en FAT32 (Rufus…) : aucun fichier de 4 Gio ou plus.
+gros=$(find binary/live -size +4194303k)
+[[ -z $gros ]] || { echo "ECHEC fichier de 4 Gio ou plus dans l'ISO : $gros" >&2; exit 1; }
 
 iso="gulos-$edition-$version-$kernel-amd64.iso"
 mv "gulos-$edition-amd64.hybrid.iso" "$iso"

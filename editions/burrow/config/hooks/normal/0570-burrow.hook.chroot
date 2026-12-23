@@ -14,3 +14,6 @@ systemctl enable gulos-veille.timer gulos-nuit.timer gulos-mensuel.timer gulos-d
 systemctl disable apt-daily-upgrade.timer
 # Alertes SMART : locales seulement (run.d/50gulos). Le courriel de smartd est coupé : rien ne part par défaut.
 chmod -x /etc/smartmontools/run.d/10mail
+# Voix de l'installateur : aucun serveur de son ici, la synthèse parle directement à ALSA.
+sed -i 's/^# *AudioOutputMethod .*/AudioOutputMethod "alsa"/' /etc/speech-dispatcher/speechd.conf
+grep -qx 'AudioOutputMethod "alsa"' /etc/speech-dispatcher/speechd.conf

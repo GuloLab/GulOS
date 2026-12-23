@@ -16,4 +16,43 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/gulo</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">setup</annotate>
   </action>
+  <action id="org.gulos.update">
+    <description>GulOS maintenance: update the system</description>
+    <description xml:lang="fr">Entretien de GulOS : mettre à jour le système</description>
+    <message>Your password is needed to update the system.</message>
+    <message xml:lang="fr">Ton mot de passe est nécessaire pour mettre à jour le système.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/gulo</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">update</annotate>
+  </action>
+  <action id="org.gulos.list">
+    <description>GulOS maintenance: see the states you can go back to</description>
+    <description xml:lang="fr">Entretien de GulOS : voir les états auxquels revenir</description>
+    <message>Your password is needed to see the states you can go back to.</message>
+    <message xml:lang="fr">Ton mot de passe est nécessaire pour voir les états auxquels revenir.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/gulo</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">list</annotate>
+  </action>
+  <action id="org.gulos.rollback">
+    <description>GulOS maintenance: go back to a previous state</description>
+    <description xml:lang="fr">Entretien de GulOS : revenir à un état précédent</description>
+    <message>Your password is needed to go back to a previous state.</message>
+    <message xml:lang="fr">Ton mot de passe est nécessaire pour revenir à un état précédent.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/gulo</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">rollback</annotate>
+  </action>
 </policyconfig>

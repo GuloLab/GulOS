@@ -1,2 +1,8 @@
 #!/bin/sh
-exec sudo --preserve-env=DISPLAY,XAUTHORITY,LANG calamares
+# Lecteur d'écran ouvert : le bus de session refuse root, donc l'installateur reçoit directement l'adresse du bus
+# d'accessibilité, sans quoi Orca ne lit pas sa fenêtre.
+if pgrep -x orca > /dev/null; then
+  AT_SPI_BUS_ADDRESS=$(busctl --user call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress | cut -d'"' -f2)
+  export AT_SPI_BUS_ADDRESS
+fi
+exec sudo --preserve-env=DISPLAY,XAUTHORITY,LANG,AT_SPI_BUS_ADDRESS calamares

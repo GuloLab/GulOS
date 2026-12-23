@@ -31,7 +31,7 @@ for e in "$@"; do
     -smbios type=11,$(cred systemd.extra-unit.gulos-sonde.service "$unite"),$(cred systemd.unit-dropin.graphical.target $'[Unit]\nWants=gulos-sonde.service\n')" \
     bash tests/vm.sh start "$v" "$iso"
   bash tests/master-touche.sh "$d/mon" "${touche[$e]}" || echo "$e : menu GRUB non vu"
-  for ((i = 0; i < 300; i++)); do grep -qa '^M|' "$d/serial.log" 2> /dev/null && break; sleep 1; done
+  for ((i = 0; i < 300; i++)); do grep -qa $'^\r*M|' "$d/serial.log" 2> /dev/null && break; sleep 1; done
   bash tests/vm.sh stop "$v"; sleep 2
   l=$(tr -d '\r' < "$d/serial.log" | grep -a '^M|' | head -1)
   intact=oui; [[ $(sha256sum < "$d/temoin.img") == "$avant" ]] || intact=non

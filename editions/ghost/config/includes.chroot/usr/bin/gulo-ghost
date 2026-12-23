@@ -355,8 +355,11 @@ vpn_importer() { # fichier
   echo "VPN importé, serveur : $(paste -sd, "$vpn/serveurs")"
 }
 
+# Session live : les images sont lues sur la clé (var-lib-gulos-ghost-images.mount).
+inscriptible() { [[ ! -e $images || -w $images ]] || fin "session live : les images de la clé ne se modifient pas. Installer Ghost pour les mettre à jour"; }
+
 importer() { # La signature porte le nom du fichier : une vieille version renommée est refusée.
-  local f=$1 s; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale : le piège s'exécute hors de la fonction
+  inscriptible; local f=$1 s; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale : le piège s'exécute hors de la fonction
   gpg --homedir "$t" --batch -q --import "$cle"
   s=$(gpg --homedir "$t" --batch --status-fd 1 --verify "$f.asc" "$f" 2> /dev/null) || fin "signature refusée : $f"
   grep -q "^\[GNUPG:\] VALIDSIG .* $empreinte\$" <<< "$s" || fin "signature d'une autre clé : $f"
@@ -370,7 +373,7 @@ importer() { # La signature porte le nom du fichier : une vieille version renomm
 }
 
 telecharger() {
-  [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
+  inscriptible; [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
   local n=Whonix-${1:-LXQt}-$version.Intel_AMD64.qcow2.libvirt.xz d=/var/cache/gulos-ghost s
   mkdir -p "$d"; chown _apt "$d"
   for s in .asc ''; do /usr/lib/apt/apt-helper download-file "$source/$n$s" "$d/$n$s"; done
@@ -404,7 +407,7 @@ A
 }
 
 trousse() {
-  local d=$vif/trousse neuf n f e; [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
+  inscriptible; local d=$vif/trousse neuf n f e; [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
   [[ ! -e $vif/trousse ]] || fin "déjà en cours"
   trap 'fermer trousse; rm -f "$images/gabarit.neuf.qcow2"' EXIT
   # Le poste redémarre parfois en route, cause non établie (ADR 0011) : un redémarrage arrête tout, on repart alors de zéro, une fois.
@@ -435,24 +438,30 @@ onionshare() { # Gateway|Workstation : lignes tmpfiles.d
   [[ $c == oui ]] && printf 'd %s 0755 root root -\n%s\n' "${f%/*}" "$v" || echo "r $f"
 }
 
-# Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte et la RAM changent.
-definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement] [sans-reseau] [socket de l'écran]
-  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 regle cred=io.systemd.credential.binary disque='' src="<source file='$3'/>"
+# Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte,
+# la RAM et les cœurs changent : deux au poste, dont le bureau occupe seul celui que Whonix prévoit.
+definir() { # Gateway|Workstation nom disque compte cœurs [secret de chiffrement] [sans-reseau] [socket de l'écran]
+  local role=$1 xml=$images/Whonix-$1.xml uid gid plus='' os='' go=2 nb=2 regle cred=io.systemd.credential.binary disque='' src="<source file='$3'/>"
   [[ -z ${6:-} ]] || src="<source file='$3'><encryption format='luks'><secret type='passphrase' uuid='$6'/></encryption></source>"
   local nul; nul=$(printf '[Unit]\nConditionPathExists=/nulle-part\n' | base64 -w0)
   uid=$(id -u "$4") gid=$(id -g "$4")
   regle=$(onionshare "$role")
   if [[ $role == Gateway ]]; then # 0,5 Go utilisé sur les 2 prévus. Tor y attend un choix : c'est celui de l'hôte.
-    regle="f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - $(sed ':a;N;$!ba;s/\n/\\n/g' "$d/torrc")\\n"${regle:+$'\n'$regle} go=1
+    regle="f+ /usr/local/etc/torrc.d/40_tor_control_panel.conf 0644 root root - $(sed ':a;N;$!ba;s/\n/\\n/g' "$d/torrc")\\n"${regle:+$'\n'$regle} go=1 nb=1
   elif [[ -n $regle ]]; then # le pare-feu du poste démarre très tôt : lui faire attendre le fichier des ports
     plus="<entry>$cred:systemd.unit-dropin.whonix-firewall.service=$(printf '[Unit]\nAfter=systemd-tmpfiles-setup.service\n' | base64 -w0)</entry>"
   fi
+  # Extinction : kloak (Whonix, rythme de frappe masqué) accapare la touche d'alimentation du poste, que ni logind ni LXQt ne
+  # voient. acpid la reçoit du noyau ; sans cette ligne, l'ordre d'arrêt est ignoré et le poste finit coupé de force.
+  [[ $role == Gateway ]] || regle="f+ /etc/acpi/events/40_power 0644 root root - event=button/power.*\\naction=/usr/bin/systemctl poweroff\\n"${regle:+$'\n'$regle}
   if [[ $2 == poste-trousse ]]; then # un service de ce seul démarrage, ni écran de connexion, ni graine aléatoire gardée
     # Un redémarrage en pleine installation l'arrête : reprendre sur un disque abîmé ne donnerait rien de sûr.
+    # emerg-shutdown (Whonix) éteint net si le disque de démarrage disparaît, mais aussi s'il prend du retard sur les messages
+    # du matériel (essayé en le gelant ; jamais vu pendant une mise à jour). Inutile ici : ni disque amovible, ni session.
     disque="discard='unmap'"; plus=$(printf "<entry>$cred:systemd.%s=%s</entry>" \
       extra-unit.gulos-trousse.service "$(printf '[Service]\nStandardInput=data\nStandardInputData=%s\nExecStart=/bin/bash\n' "$(pose | base64 -w0)" | base64 -w0)" \
       unit-dropin.multi-user.target "$(printf '[Unit]\nWants=gulos-trousse.service\n' | base64 -w0)" \
-      unit-dropin.greetd.service "$nul" unit-dropin.systemd-random-seed.service "$nul")
+      unit-dropin.greetd.service "$nul" unit-dropin.systemd-random-seed.service "$nul" unit-dropin.emerg-shutdown.service "$nul")
   fi
   [[ -z $regle ]] || plus="<entry>$cred:tmpfiles.extra=$(echo "$regle" | base64 -w0)</entry>$plus"
   [[ -z $plus ]] || plus="<sysinfo type='smbios'><oemStrings>$plus</oemStrings></sysinfo>" os="<smbios mode='sysinfo'/>"
@@ -461,8 +470,8 @@ definir() { # Gateway|Workstation nom disque compte cœur [secret de chiffrement
     s|<source pool=\"default\" volume=\"Whonix-$role.qcow2\"/>|$src|
     ${7:+/<interface type=/,/<\/interface>/d}
     s|(['\"])5577\1|'$((20000 + 2 * n))'|; s|(['\"])6688\1|'$((20001 + 2 * n))'|
-    s|cpuset='[01]'|cpuset='$5'|; s|unit='GB'>2<|unit='GB'>$go<|
-    ${disque:+s|(<driver name=\"qemu\" type=\"qcow2\")/>|\1 $disque/>|; s|(<on_reboot>)restart|\1destroy|; s|<vcpu (.*) cpuset=.*>1<|<vcpu \1>2<|}
+    s|cpuset='[01]'>1<|cpuset='$5'>$nb<|; s|unit='GB'>2<|unit='GB'>$go<|
+    ${disque:+s|(<driver name=\"qemu\" type=\"qcow2\")/>|\1 $disque/>|; s|(<on_reboot>)restart|\1destroy|; s|<vcpu (.*) cpuset='[0-9,]+'|<vcpu \1|}
     s|</os>|$os</os>$plus|
     ${8:+s|<listen type='none'/>|<listen type='socket' socket='$8'/>|}
     s|</domain>|<seclabel type='static' model='dac' relabel='yes'><label>+$uid:+$gid</label></seclabel></domain>|" "$xml"
@@ -488,10 +497,11 @@ chiffre() { # base disque : crée une couche chiffrée, ou vérifie la phrase d'
   else qemu-img create -q -f qcow2 "${o[@]}" -o encrypt.format=luks,encrypt.key-secret=k -F qcow2 -b "$1" "$2"; fi
 }
 
-place() { # Mo demandés : refuse plutôt que de faire échanger l'hôte, qui n'a pas d'espace d'échange
+place() { # Mo demandés : refuse plutôt que de faire échanger l'hôte, qui n'a pas d'espace d'échange. 2 Go lui restent :
+  # avec 1 Go, deux identités dans 8 Go ne lui en laissaient que 0,6 avant même l'ouverture de sa session.
   local t pris=0 v; t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
   for v in $(virsh -q list --name); do pris=$((pris + $(virsh dominfo "$v" | awk '/^Max memory/ {print int($3 / 1024)}'))); done
-  ((t - 1024 - pris >= $1)) || non "mémoire insuffisante : $1 Mo demandés, $((t - 1024 - pris)) Mo libres ; fermer d'abord une identité"
+  t=$((t - 2048 - pris)); ((t >= $1)) || non "mémoire insuffisante : $1 Mo demandés, $((t > 0 ? t : 0)) Mo libres ; fermer d'abord une identité"
 }
 
 ouvrir() { # identité [persistant|coffre|suspect]
@@ -526,10 +536,10 @@ ouvrir() { # identité [persistant|coffre|suspect]
   esac
   c=$(nproc); (umask 077; torrc "$(lire_mode)" > "$d/torrc")
   if [[ $e == coffre || $e == suspect ]]; then x=sans-reseau
-  else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$k")/passerelle.qcow2" ghost-passerelle $((2 * n % c)) "$u" > "$d/passerelle.xml"; fi
+  else definir Gateway "passerelle-$id" "$([[ $e == persistant ]] && echo "$g" || echo "$k")/passerelle.qcow2" ghost-passerelle $((3 * n % c)) "$u" > "$d/passerelle.xml"; fi
   # écran du poste : socket SPICE par numéro, remise à l'utilisateur qui a ouvert (remote-viewer, sans droit sur libvirt)
   install -d -m 711 "$vif/ecrans"; rm -rf "$vif/ecrans/$n"; install -d -m 711 -o ghost-poste -g ghost-poste "$vif/ecrans/$n"
-  definir Workstation "poste-$id" "$poste" ghost-poste $(((2 * n + 1) % c)) "$u" "$x" "$vif/ecrans/$n/poste.sock" > "$d/poste.xml"
+  definir Workstation "poste-$id" "$poste" ghost-poste "$(((3 * n + 1) % c)),$(((3 * n + 2) % c))" "$u" "$x" "$vif/ecrans/$n/poste.sock" > "$d/poste.xml"
   # Si Whonix change ses fichiers, mieux vaut refuser que de démarrer une VM à moitié adaptée.
   ! grep -qE '5577|6688|pool=' "$d"/*.xml || non "définitions de Whonix inattendues"
   ! grep -qE "copypaste='yes'|filetransfer enable='yes'" "$d"/*.xml || non "presse-papiers ou transfert de fichiers SPICE activé par Whonix : refusé"

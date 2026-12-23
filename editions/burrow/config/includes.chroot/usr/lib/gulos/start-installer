@@ -1,3 +1,15 @@
 #!/bin/sh
-# Burrow : l'installateur tourne sous cage (Wayland), sans bureau ; sudo garde la session de l'utilisateur.
-exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE,QT_QPA_PLATFORM,LANG calamares
+# Lancé par gulos-installateur.service, puis par cage. En affichage minimal (nomodeset), le noyau de Debian n'offre pas de
+# carte à cage : l'installateur dessine alors lui-même dans l'image de l'écran (linuxfb).
+if grep -qw nomodeset /proc/cmdline; then export QT_QPA_PLATFORM=linuxfb QT_QUICK_BACKEND=software
+elif [ -z "$WAYLAND_DISPLAY" ]; then exec cage -s -- "$0"; fi
+# Burrow n'a pas de bureau, donc pas de raccourci pour le lecteur d'écran : l'entrée « avec la voix » du menu de démarrage
+# ajoute gulos.voix à la ligne du noyau.
+if grep -qw gulos.voix /proc/cmdline; then
+  orca > /dev/null 2>&1 &
+  # Le bus de session refuse root : l'installateur reçoit directement l'adresse du bus d'accessibilité, sans quoi Orca se tait.
+  AT_SPI_BUS_ADDRESS=$(busctl --user call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress | cut -d'"' -f2)
+  export AT_SPI_BUS_ADDRESS
+fi
+# L'installateur tourne sous cage (Wayland) : sudo garde la session de l'utilisateur.
+exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE,QT_QPA_PLATFORM,QT_QUICK_BACKEND,LANG,AT_SPI_BUS_ADDRESS,XKB_DEFAULT_LAYOUT,XKB_DEFAULT_VARIANT,XKB_DEFAULT_OPTIONS calamares

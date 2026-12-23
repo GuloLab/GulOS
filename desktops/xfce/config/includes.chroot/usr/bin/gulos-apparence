@@ -11,3 +11,5 @@ regle xsettings /Net/ThemeName
 regle xsettings /Net/IconThemeName
 regle xfwm4 /general/theme
 gsettings set org.gnome.desktop.interface color-scheme "$s"
+# Applications Qt ouvertes ensuite
+install -Dm644 "/usr/share/gulos/qt/${t#GulOS-}" "${XDG_CONFIG_HOME:-$HOME/.config}/kdeglobals"

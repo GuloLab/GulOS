@@ -14,6 +14,10 @@ Famille de systèmes Linux basés sur Debian 13, démarrables en live et install
 | Master | Toutes les éditions | 6 |
 | Burrow | Serveur domestique, sans bureau | 8 |
 
+**Session live :** identifiant `GulOS`, mot de passe le nom de l'édition en minuscules (`kit`, `den`, `frenzy`,
+`hunter`, `ghost`, `burrow`) ; `master` pour toutes les éditions lancées depuis la clé Master. La session s'ouvre seule ;
+le mot de passe sert au verrouillage de l'écran et à une reconnexion.
+
 - Cahier des charges : [PROMPT.md](PROMPT.md)
 - Décisions : [docs/adr/](docs/adr/)
 - Versions vérifiées : [docs/versions.md](docs/versions.md)

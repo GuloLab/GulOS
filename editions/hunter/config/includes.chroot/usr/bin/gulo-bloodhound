@@ -1,0 +1,60 @@
+#!/bin/bash
+# gulo-bloodhound : BloodHound CE dans Podman, sous le compte de l'utilisateur, le temps d'une fenêtre.
+# GulOS n'en distribue rien : trois images prises chez leurs éditeurs au premier lancement, figées par empreinte.
+# Elles partagent le réseau de la première : seul 127.0.0.1:8080 est ouvert, donc visible de ce PC seulement.
+set -euo pipefail
+PG=docker.io/library/postgres@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579   # 18
+N4=docker.io/library/neo4j@sha256:73b5a47eb9952f47fcc42fcc80bdd6bd0d6b71eea9a1a345c216675498c790e4      # 4.4.42
+BH=docker.io/specterops/bloodhound@sha256:6e39fbe7b81a5767f9c9779c452c1ca53978b31840d4a05218593baf3fff580f # 9.11.2
+CT=(gulos-bh-db gulos-bh-graphe gulos-bh) VOL=(gulos-bh-pg gulos-bh-neo4j) URL=http://127.0.0.1:8080/ui/login
+t() { if [[ ${LANG:-} == fr* ]]; then echo "$1"; else echo "$2"; fi; }
+finir() { t "$@" >&2; [[ ! -t 0 ]] || read -rsp "↵ " _; exit 1; }
+attendre() { local n=$1; shift; until "$@" > /dev/null 2>&1; do ((n-- > 0)) || return 1; sleep 2; done; }
+
+case ${1:-} in
+  "") ;;
+  effacer | erase)
+    t "Efface BloodHound : comptes, données importées et images téléchargées." "Erases BloodHound: accounts, imported data and downloaded images."
+    read -rp "$(t 'Taper OUI pour confirmer : ' 'Type YES to confirm: ')" r; [[ $r == OUI || $r == YES ]] || exit 1
+    podman rm -f -v -i "${CT[@]}"; podman volume rm -f "${VOL[@]}"; podman rmi -f -i "$PG" "$N4" "$BH"; exit ;;
+  *) t "gulo-bloodhound            ouvre BloodHound (le premier lancement télécharge 560 Mo)
+gulo-bloodhound effacer    efface ses comptes, ses données et ses images" "gulo-bloodhound            opens BloodHound (the first launch downloads 560 MB)
+gulo-bloodhound erase      erases its accounts, data and images"; exit 64 ;;
+esac
+
+((EUID)) || finir "À lancer sous votre compte, sans sudo." "Run it from your own account, without sudo."
+[[ $(findmnt -no FSTYPE -T "$HOME") != overlay ]] || finir "BloodHound demande un GulOS installé : en session live, ses images rempliraient la mémoire." \
+  "BloodHound needs an installed GulOS: in a live session its images would fill the memory."
+if ! podman container exists gulos-bh; then
+  t "Premier lancement : téléchargement de BloodHound, PostgreSQL et Neo4j chez leurs éditeurs (560 Mo)." \
+    "First launch: downloading BloodHound, PostgreSQL and Neo4j from their publishers (560 MB)."
+  for i in "$PG" "$N4" "$BH"; do podman pull -q "$i" > /dev/null || finir "Téléchargement impossible : vérifiez le réseau, puis relancez." "Download failed: check the network, then try again."; done
+  podman rm -f -i "${CT[@]}" > /dev/null
+  # Mots de passe de l'éditeur : les deux bases ne sont joignables que depuis BloodHound.
+  podman create -q --name gulos-bh-db -p 127.0.0.1:8080:8080 -v gulos-bh-pg:/var/lib/postgresql \
+    -e POSTGRES_USER=bloodhound -e POSTGRES_PASSWORD=bloodhoundcommunityedition -e POSTGRES_DB=bloodhound "$PG" > /dev/null
+  podman create -q --name gulos-bh-graphe --network container:gulos-bh-db -v gulos-bh-neo4j:/data \
+    -e NEO4J_AUTH=neo4j/bloodhoundcommunityedition -e NEO4J_dbms_allow__upgrade=true "$N4" > /dev/null
+  podman create -q --name gulos-bh --network container:gulos-bh-db \
+    -e bhe_database_connection='user=bloodhound password=bloodhoundcommunityedition dbname=bloodhound host=127.0.0.1' \
+    -e bhe_neo4j_connection=neo4j://neo4j:bloodhoundcommunityedition@127.0.0.1:7687/ -e bhe_graph_driver=neo4j "$BH" > /dev/null
+fi
+trap 'podman stop -t 20 gulos-bh gulos-bh-graphe gulos-bh-db > /dev/null 2>&1 || true' EXIT
+t "Démarrage..." "Starting..."
+podman start gulos-bh-db > /dev/null || finir "Le port 8080 est déjà pris (mitmproxy, ZAP ?) ou Podman a échoué." "Port 8080 is already in use (mitmproxy, ZAP?) or Podman failed."
+podman start gulos-bh-graphe > /dev/null
+attendre 60 podman exec gulos-bh-db pg_isready -q -h 127.0.0.1 -U bloodhound || finir "PostgreSQL ne répond pas : podman logs gulos-bh-db" "PostgreSQL does not answer: podman logs gulos-bh-db"
+attendre 90 podman exec gulos-bh-graphe wget -qO /dev/null http://127.0.0.1:7474 || finir "Neo4j ne répond pas : podman logs gulos-bh-graphe" "Neo4j does not answer: podman logs gulos-bh-graphe"
+podman start gulos-bh > /dev/null
+attendre 90 curl -fs "$URL" || finir "BloodHound ne répond pas : podman logs gulos-bh" "BloodHound does not answer: podman logs gulos-bh"
+mdp=$(podman logs gulos-bh 2>&1 | sed -n 's/.*Initial Password Set To: *\([^ #"]*\).*/\1/p' | tail -n 1)
+t "BloodHound : $URL
+Premier accès : admin / ${mdp:-?} (à changer aussitôt, ce mot de passe ne sert qu'une fois).
+Collecte : bloodhound-ce-python, sur un domaine du périmètre autorisé seulement.
+Les données importées restent dans ~/.local/share/containers, hors du dossier d'affaire : gulo-bloodhound effacer." \
+  "BloodHound: $URL
+First access: admin / ${mdp:-?} (to be changed at once, this password works only once).
+Collection: bloodhound-ce-python, only on a domain within the authorised scope.
+Imported data stays in ~/.local/share/containers, outside the case folder: gulo-bloodhound erase."
+[[ -z ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] || xdg-open "$URL" > /dev/null 2>&1 &
+read -rsp "$(t 'Entrée pour arrêter BloodHound.' 'Enter to stop BloodHound.')" _ || true; echo

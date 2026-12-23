@@ -114,6 +114,11 @@ un balayage depuis Internet ne voit pas le port.
 - **Pas de bureau** (`DESKTOP=none`). L'installateur (Calamares) tourne sous `cage` en live ; installé, `gulo-burrow ecran`
   ouvre la page d'administration en plein écran (cage et Firefox ESR), fermée ensuite. Aucun navigateur n'est installé par
   l'installateur (la séquence de Calamares est celle du socle, sans Brave ni gestionnaire d'affichage).
+- **Installateur parlé** : un son annonce le menu de démarrage, « p » lance l'installateur en français avec Orca et
+  eSpeak NG, « r » en anglais (« v » veut déjà dire « descendre » dans GRUB). Essayé en VM le 2026-12-22, Secure Boot
+  actif, son enregistré : Orca s'annonce, puis parle à chaque appui sur Tab dans l'installateur.
+- **Affichage minimal** (`nomodeset`) : `cage` n'a pas de carte graphique à ouvrir ; l'installateur dessine alors lui-même
+  dans l'image de l'écran (`linuxfb`). Vu en VM le 2026-12-22, clavier AZERTY compris.
 - **Page d'administration : Cockpit**, sur HTTPS, port 9090.
 - **Services : `gulo-service`**, un compte système, un dossier de données, une sauvegarde et un port par service.
   Seul Immich a une fiche (`/usr/share/gulos/services/immich/`).

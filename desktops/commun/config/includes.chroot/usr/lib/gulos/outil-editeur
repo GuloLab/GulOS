@@ -69,6 +69,8 @@ def telecharger(url, somme, cible):
             if total and lu * 100 // total != dit:
                 dit = lu * 100 // total
                 print(f"{dit}%", flush=True)
+    if total and lu < total:
+        raise OSError("connexion coupée")
     if h.hexdigest() != somme:
         cible.unlink()
         finir(f"somme SHA-256 différente de celle du catalogue : {url.rsplit('/', 1)[1]} effacé, rien n'est installé")

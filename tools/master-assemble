@@ -25,6 +25,7 @@ TOUCHES = {'kit': 'k', 'den': 'd', 'frenzy': 'f', 'hunter': 'h', 'ghost': 'g'}  
 UNPACKFS = 'etc/calamares/modules/unpackfs.conf'
 DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINIMUM_GO = 60
+WHONIX = 'whonix.squashfs'  # Ghost : images montées à part, jamais empilées ; reprises telles quelles
 
 
 def dire(*a):
@@ -49,14 +50,21 @@ def place(w):
         sys.exit(f'{libre} Go libres sous {w}, moins de {MINIMUM_GO} : arrêt')
 
 
-def decalage(iso):
-    """Position de /live/filesystem.squashfs dans l'ISO, pour la lire sans la copier."""
-    out = run('xorriso', '-indev', iso, '-find', '/live/filesystem.squashfs', '-exec', 'report_lba',
+def squashfs_de(iso):
+    """Les squashfs de l'ISO, de bas en haut : Hunter a la sienne et celle de l'arsenal."""
+    out = run('xorriso', '-indev', iso, '-find', '/live', '-name', '*.squashfs', capture_output=True, text=True).stdout
+    noms = {os.path.basename(l.strip("'")) for l in out.splitlines()} - {WHONIX}
+    return sorted(noms, key=lambda n: (n != 'filesystem.squashfs', n))
+
+
+def decalage(iso, nom):
+    """Position d'une squashfs dans l'ISO, pour la lire sans la copier."""
+    out = run('xorriso', '-indev', iso, '-find', f'/live/{nom}', '-exec', 'report_lba',
               capture_output=True, text=True).stdout
     for l in out.splitlines():
         if 'File data lba' in l:
             return int(l.split(':', 1)[1].split(',')[1]) * 2048
-    sys.exit(f'{iso} : pas de /live/filesystem.squashfs')
+    sys.exit(f'{iso} : pas de /live/{nom}')
 
 
 def empreinte(chemin):
@@ -209,6 +217,10 @@ def copier_couches(w, rel, place_):
         marquer(w, f'copie-{n}')
 
 
+def version_noyau(rel_ed):
+    return [r for r in rel_ed if r.startswith('boot/vmlinuz-')][0][len('boot/vmlinuz-'):]
+
+
 def installation(w, rel, ed):
     """Couche d'une ligne : l'installateur déroule les couches de l'entrée, de bas en haut, sans whiteout à gérer."""
     d = f'{w}/couches/{ed}-installation'; shutil.rmtree(d, ignore_errors=True)
@@ -216,7 +228,11 @@ def installation(w, rel, ed):
     open(f'{d}/{r}', 'w').write(
         f'# GulOS Master : {NOMS[ed]} s\'installe depuis ses couches, de bas en haut (tools/master-assemble).\n'
         'unpack:\n' + ''.join(f'  - source: "/run/live/medium/live/{n}.squashfs"\n    sourcefs: "squashfs"\n'
-                              '    destination: ""\n' for n in empiler(ed)[:-1]))
+                              '    destination: ""\n' for n in empiler(ed)[:-1]) +
+        (f'  - source: "/run/live/medium/live/{WHONIX}"\n    sourcefs: "squashfs"\n'
+         '    destination: "/var/lib/gulos/ghost/images"\n' if os.path.exists(f'{w}/live/{WHONIX}') and ed == 'ghost' else '') +
+        f'  - source: "/run/live/medium/live/initrd-{ed}.img"\n    sourcefs: "file"\n'
+        f'    destination: "/boot/initrd.img-{version_noyau(rel[ed])}"\n')
     poser_meta(rel[ed][r][9], f'{d}/{r}'); os.utime(f'{d}/{r}')
     p = os.path.dirname(r)
     while p:
@@ -227,7 +243,7 @@ def installation(w, rel, ed):
 def squashfs(w, rel, sortis, orig):
     niveau = '3' if os.environ.get('GULOS_ESSAI') == '1' else '19'
     os.makedirs(f'{w}/live', exist_ok=True)
-    opts = ['-comp', 'zstd', '-Xcompression-level', niveau, '-b', '131072', '-noappend', '-xattrs', '-no-progress',
+    opts = ['-comp', 'zstd', '-Xcompression-level', niveau, '-b', '1048576', '-noappend', '-xattrs', '-no-progress',
             '-quiet']
     for n in [n for n, _ in COUCHES] + EDITIONS + [f'{ed}-installation' for ed in EDITIONS]:
         if fait(w, f'sq-{n}'):
@@ -299,7 +315,7 @@ def cpio_newc(entrees):
     return out + b'\0' * (-len(out) % 512)
 
 
-def initrds(w, orig):
+def initrds(w, isos):
     """L'initrd de chaque édition, tel quel, suivi d'une archive qui ajoute le garde-fou des couches."""
     garde = open(f'{DEPOT}/editions/master/garde-couches', 'rb').read().replace(b'\r\n', b'\n')
     ajout = cpio_newc([('scripts', 0o40755, None), ('scripts/live-realpremount', 0o40755, None),
@@ -308,8 +324,11 @@ def initrds(w, orig):
                        ('scripts/live-realpremount/ORDER', 0o100644,
                         b'/scripts/live-realpremount/gulos-couches "$@"\n[ -e /conf/param.conf ] && . /conf/param.conf\n')])
     for ed in EDITIONS:
-        src = [f'{orig[ed]}/boot/{n}' for n in os.listdir(f'{orig[ed]}/boot') if n.startswith('initrd.img-')][0]
+        src = f'{w}/initrd-{ed}'
+        out = run('xorriso', '-indev', isos[ed], '-find', '/live', '-name', 'initrd.img-*', capture_output=True, text=True).stdout
+        run('xorriso', '-osirrox', 'on', '-indev', isos[ed], '-extract', out.strip().strip("'"), src, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         data = open(src, 'rb').read()
+        os.unlink(src)
         open(f'{w}/live/initrd-{ed}.img', 'wb').write(data + b'\0' * (-len(data) % 4) + ajout)
 
 
@@ -317,7 +336,7 @@ def menu(w, noyau):
     def entree(ed, titre, extra, touche=None):
         hk = f' --hotkey={touche}' if touche else ''
         return (f'menuentry "{titre}" --class gulos-{ed} --class gulos{hk} {{\n'
-                f'\tlinux\t/live/{noyau} boot=live module={ed} components quiet splash username=gulo hostname=gulos '
+                f'\tlinux\t/live/{noyau} boot=live module={ed} components quiet splash username=GulOS user-fullname=GulOS gulos-mdp=master hostname=gulos '
                 f'findiso=${{iso_path}} {extra}\n\tinitrd\t/live/initrd-{ed}.img\n}}\n')
     fr = 'locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris'
     en = 'locales=en_US.UTF-8 keyboard-layouts=us'
@@ -327,11 +346,11 @@ def menu(w, noyau):
     c += ['\t' + entree(ed, f'GulOS {NOMS[ed]} - English', en).replace('\n', '\n\t') + '\n' for ed in EDITIONS]
     c.append('}\nsubmenu "Affichage minimal / Safe graphics" --class gulos-safe --hotkey=s {\n\tsource /boot/grub/theme.cfg\n')
     c += ['\t' + entree(ed, f'GulOS {NOMS[ed]} - Affichage minimal', fr + ' nomodeset').replace('\n', '\n\t') + '\n'
-          for ed in EDITIONS]
+          for ed in EDITIONS if ed != 'ghost']  # GNOME n'a que Wayland, qui ne s'ouvre pas sans pilote graphique
     c.append('}\nsubmenu "Outils / Tools" --class tools --hotkey=o {\n\tsource /boot/grub/theme.cfg\n'
              '\tsource /boot/grub/memtest.cfg\n'
              '\tmenuentry "Vérifier le support / Verify medium" --class verify {\n'
-             f'\t\tlinux\t/live/{noyau} boot=live module=kit components username=gulo hostname=gulos '
+             f'\t\tlinux\t/live/{noyau} boot=live module=kit components username=GulOS user-fullname=GulOS gulos-mdp=master hostname=gulos '
              'findiso=${iso_path} verify-checksums\n\t\tinitrd\t/live/initrd-kit.img\n\t}\n'
              '\tif [ "${grub_platform}" = "efi" ]; then\n\t\tmenuentry "UEFI" --class efi {\n\t\t\tfwsetup\n\t\t}\n\tfi\n}\n')
     open(f'{w}/grub.cfg', 'w').write(''.join(c))
@@ -351,7 +370,7 @@ def iso(w, isos, orig):
     for ed in EDITIONS:  # un seul noyau pour toutes les entrées
         if empreinte(f'{orig[ed]}/boot/{noyau}') != empreinte(f'{orig["den"]}/boot/{noyau}'):
             sys.exit(f'{ed} : noyau différent de celui de Den')
-    initrds(w, orig); menu(w, noyau)
+    initrds(w, isos); menu(w, noyau)
     splash = f'{DEPOT}/branding/editions/master/grub-bg-800x600.png'
     # « Vérifier le support » : la liste de live-build pour ce qui reste de l'ISO de base, refaite pour le reste.
     run('xorriso', '-osirrox', 'on', '-indev', base, '-extract', '/sha256sum.txt', f'{w}/sha256sum.orig',
@@ -403,7 +422,17 @@ def main():
     m = Montages(); orig = {ed: f'{w}/mnt/orig-{ed}' for ed in EDITIONS}
     try:
         for ed in EDITIONS:
-            m.squashfs(isos[ed], orig[ed], decalage(isos[ed]))
+            noms = squashfs_de(isos[ed])
+            for n in noms:
+                m.squashfs(isos[ed], f'{w}/mnt/iso-{ed}-{n}' if len(noms) > 1 else orig[ed], decalage(isos[ed], n))
+            if len(noms) > 1:
+                m.overlay([f'{w}/mnt/iso-{ed}-{n}' for n in noms], orig[ed])
+        if not fait(w, 'whonix'):
+            os.makedirs(f'{w}/live', exist_ok=True)
+            if WHONIX in run('xorriso', '-indev', isos['ghost'], '-find', '/live', '-name', WHONIX, capture_output=True, text=True).stdout:
+                run('xorriso', '-osirrox', 'on', '-indev', isos['ghost'], '-extract', f'/live/{WHONIX}', f'{w}/live/{WHONIX}',
+                    stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+            marquer(w, 'whonix')
         rel, h = indexer(w, orig)
         place_, sortis = repartir(rel, h)
         copier_couches(w, rel, place_)

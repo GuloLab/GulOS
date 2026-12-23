@@ -272,6 +272,8 @@ case ${1:-} in
     exec google-authenticator "$@" -t -d -f -r 3 -R 30 -w 3 -Q UTF8 ;;
   ecran)
     export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBSEAT_BACKEND=logind MOZ_ENABLE_WAYLAND=1
+    # Disposition du clavier du système (cage resterait en QWERTY)
+    . /etc/default/keyboard 2> /dev/null; export XKB_DEFAULT_LAYOUT=${XKBLAYOUT:-} XKB_DEFAULT_VARIANT=${XKBVARIANT:-} XKB_DEFAULT_OPTIONS=${XKBOPTIONS:-}
     exec cage -s -- firefox-esr --kiosk --no-remote https://localhost:9090 ;;
   ports) ss -Hltun | awk '{print $1, $5}' ;;
   etat) etat ;;

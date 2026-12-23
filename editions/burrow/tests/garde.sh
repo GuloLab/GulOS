@@ -88,7 +88,7 @@ disques() { # [sans D2]
 par_id() { echo "/dev/disk/by-id/$1"; }
 
 cp "$ici/canal.py" "$W/"; pkill -f "canal.py $W/canal" 2> /dev/null; fuser -k 8461/tcp 2> /dev/null; sleep 1
-setsid python3 "$W/canal.py" "$W/canal" 8461 > /dev/null 2>&1 < /dev/null &
+setsid python3 "$W/canal.py" "$W/canal" 8461 > /dev/null 2>&1 < /dev/null & trap 'pkill -f "canal.py $W/canal"' EXIT
 n=garde-a
 if [[ ! -f $W/vm-$n/disk.qcow2 || $etapes == miroir* ]]; then rm -f "$W"/{d1,d2,d3,d4,usb,smart}.qcow2 "$W/second"; couche $n; fi
 mapfile -t opt < <(disques); demarrer $n "${opt[@]}"
@@ -235,9 +235,11 @@ restaure)
   photo=$racine/branding/editions/burrow/wallpaper-sans-logo.jpg; attendu=$(sha256sum "$photo" | cut -c1-64)
   d="autre machine : Immich restauré depuis le disque hors site"
   t0=$SECONDS
-  ok vmx "printf %s $(cat "$W/cle.txt") > /root/cle.txt; mkdir -p /mnt/hors; mount $(par_id usb-QEMU_QEMU_HARDDISK_USB1-0:0) /mnt/hors && gulo-service restaurer immich --depot /mnt/hors/burrow --cle /root/cle.txt 2>&1 | tail -2"
+  ok vmx "printf %s $(cat "$W/cle.txt") > /root/cle.txt; set -o pipefail; mkdir -p /mnt/hors; mount $(par_id usb-QEMU_QEMU_HARDDISK_USB1-0:0) /mnt/hors && gulo-service restaurer immich --depot /mnt/hors/burrow --cle /root/cle.txt 2>&1 | tail -2"
   echo "      restauration : $((SECONDS - t0)) s, images comprises"
-  d="photo retrouvée à l'identique"; ok test "$(api empreinte $courriel "$mdpi" "$id")" = "$attendu"
+  # Immich peut couper une connexion juste après avoir répondu au ping (redémarrage de ses tâches) : jusqu'à 5 essais.
+  for i in 1 2 3 4 5; do e=$(api empreinte $courriel "$mdpi" "$id" 2> "$W/api.err") && break; echo "      essai $i : $(tail -n 1 "$W/api.err")"; sleep 15; done
+  d="photo retrouvée à l'identique"; ok test "$e" = "$attendu"
   ;;
 esac; done
 [[ -n ${GARDE_GARDER:-} ]] || arreter $n  # GARDE_GARDER=1 : VM laissée allumée (mise au point)

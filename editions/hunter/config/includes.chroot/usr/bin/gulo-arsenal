@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # gulo-arsenal : l'arsenal de GulOS Hunter.
+#   gulo-arsenal liste [mots...]     outils par domaine et par espace : version, installé ou non, version gelée
 #   gulo-arsenal doctor [outil...]   lance chaque outil sur un échantillon connu, fabriqué ici, sans réseau
+#   gulo-arsenal geler <affaire>     inscrit au dossier les versions exactes et refuse leur mise à jour
+#   gulo-arsenal degeler <affaire>   rend les mises à jour, sauf ce qu'une autre affaire gèle encore
+#   gulo-arsenal retirer <domaine>   retire tout un domaine ; remettre <domaine> le réinstalle
+# Domaines et espaces : /usr/share/gulos/arsenal, tiré des listes de paquets par build.sh.
 # Un outil qui ne traite pas son échantillon est un outil mort : il sort du catalogue ou l'échec est écrit.
 set -uo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin # john et mkfs.ext4 sont dans /usr/sbin, hors du PATH d'un compte ordinaire
 case ${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}} in fr*) fr=1 ;; *) fr= ;; esac
 t() { if [[ -n $fr ]]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
 
@@ -11,8 +17,10 @@ declare -A domaine=(
   [sleuthkit]=disques [mactime]=disques [ewf-tools]=acquisition [foremost]=disques [yara]="logiciels malveillants"
   [binwalk]="logiciels malveillants" [capstone]="logiciels malveillants" [gdb]="logiciels malveillants"
   [john]="mots de passe" [hashcat]="mots de passe" [nmap]="pentest réseau" [scapy-tshark]=réseau [exiftool]=osint
+  [bulk-extractor]=disques [radare2]="logiciels malveillants" [rizin]="logiciels malveillants" [detect-it-easy]="logiciels malveillants"
 )
-ordre=(ewf-tools sleuthkit mactime foremost yara binwalk capstone gdb john hashcat nmap scapy-tshark exiftool)
+declare -A paquet=([mactime]=sleuthkit [capstone]=python3-capstone [scapy-tshark]=tshark [exiftool]=libimage-exiftool-perl) # sinon, le nom de l'essai
+ordre=(ewf-tools sleuthkit mactime foremost bulk-extractor yara binwalk capstone radare2 rizin detect-it-easy gdb john hashcat nmap scapy-tshark exiftool)
 
 disque() { # image ext4 de 8 Mo portant preuve.txt, fabriquée sans droits root
   [[ -f $e/disque.img ]] && return
@@ -43,6 +51,13 @@ essai_capstone() {
   python3 -c 'import capstone; m = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
 print(" ; ".join(i.mnemonic + " " + i.op_str for i in m.disasm(bytes.fromhex("554889e5c3"), 0)))' | grep -q '^push rbp ; mov rbp, rsp ; ret'
 }
+essai_bulk-extractor() {
+  { head -c 4096 /dev/zero; echo "contact : temoin@example.com"; head -c 4096 /dev/zero; } > "$e/courriel.img"
+  bulk_extractor -q -o "$e/bulk" "$e/courriel.img" > /dev/null 2>&1; grep -q 'temoin@example.com' "$e/bulk/email.txt"
+}
+essai_radare2() { r2 -e scr.color=0 -a x86 -b 64 -q -c 'wx 554889e5c3; pi 3' malloc://16 2> /dev/null | tr '\n' ';' | grep -q 'push rbp;mov rbp, rsp;ret'; }
+essai_rizin() { rizin -e scr.color=0 -a x86 -b 64 -q -c 'wx 554889e5c3; pi 3' malloc://16 2> /dev/null | tr '\n' ';' | grep -q 'push rbp;mov rbp, rsp;ret'; }
+essai_detect-it-easy() { diec /bin/true 2> /dev/null | grep -q ELF; }
 essai_gdb() { gdb -q -batch -ex run --args /bin/true 2>&1 | grep -q 'exited normally'; }
 essai_john() { # john de Debian : version de base (md5crypt, pas raw-md5) ; son fichier pot va dans $HOME/.john
   echo 'enqueteur:$1$gulos$bNKMVUl142XsyNHsQyMcs.' > "$e/empreinte"; printf 'azerty\nsecret\n' > "$e/mots"
@@ -63,20 +78,195 @@ wrpcap('$e/dns.pcap', IP(dst='10.0.0.1')/UDP(dport=53)/DNS(qd=DNSQR(qname='gulos
 essai_exiftool() { jpeg; exiftool -q -overwrite_original -Artist=GulOS "$e/photo.jpg" && exiftool -s3 -Artist "$e/photo.jpg" | grep -qx GulOS; }
 
 doctor() {
-  local o r=0 rate=0
+  local o r=0 rate=0 retires=0
   (($#)) || set -- "${ordre[@]}"
   e=$(mktemp -d -t gulo-arsenal.XXXXXX); trap 'rm -rf -- "$e"' EXIT
   for o in "$@"; do
     [[ -n ${domaine[$o]:-} ]] || { t "Outil inconnu : $o" "Unknown tool: $o" >&2; r=1; continue; }
+    if ! dpkg-query -W -f '${db:Status-Abbrev}' "${paquet[$o]:-$o}" 2> /dev/null | grep -q '^.i'; then # parti avec son domaine : pas un échec
+      printf '%-14s %-24s %s\n' "$o" "${domaine[$o]}" "$(t retiré removed)"; retires=$((retires + 1)); continue; fi
     if (cd "$e" && "essai_$o"); then printf '%-14s %-24s OK\n' "$o" "${domaine[$o]}"
     else printf '%-14s %-24s %s\n' "$o" "${domaine[$o]}" "$(t ÉCHEC FAILED)"; r=1 rate=$((rate + 1)); fi
   done
-  t "$(($# - rate)) sur $# outils ont traité leur échantillon." "$(($# - rate)) of $# tools processed their sample."
+  o=$(($# - retires)); t "$((o - rate)) sur $o outils ont traité leur échantillon." "$((o - rate)) of $o tools processed their sample."
+  ((retires == 0)) || t "Retirés, donc pas essayés : $retires. Un domaine se réinstalle par : gulo arsenal remettre <domaine>" \
+    "Removed, so not tested: $retires. To reinstall a domain: gulo arsenal remettre <domain>"
   return $r
 }
 
-case ${1:-} in
+# --- Domaines
+source_=${GULOS_ARSENAL:-/usr/share/gulos/arsenal}
+gels=/var/lib/gulos/arsenal/gels
+# Ce dont gulo-case, le bloqueur et les espaces ont besoin : jamais retiré avec un domaine.
+garde=" ewf-tools dc3dd hdparm nvme-cli cryptsetup weasyprint bpftool konsole "
+erreur() { t "gulo-arsenal : $1" "gulo-arsenal: $2" >&2; exit 1; }
+
+domaines() { # une ligne par domaine : identifiant, espace, titre, title, paquets
+  awk 'BEGIN { OFS = "\t" }
+    /^#@ / { sub(/^#@ /, ""); split($0, c, / *\| */); split(c[1], i, " "); d = i[1]
+      if (!(d in e)) { ordre[++n] = d; e[d] = i[2]; f[d] = c[2]; a[d] = c[3] } next }
+    /^#/ || !NF { next }
+    d { p[d] = p[d] (p[d] ? " " : "") $0 }
+    END { for (k = 1; k <= n; k++) { d = ordre[k]; print d, e[d], f[d], a[d], p[d] } }' "$source_"
+}
+paquets() { # domaine
+  local l; l=$(domaines | awk -F'\t' -v d="$1" '$1 == d') && [[ -n $l ]] ||
+    erreur "domaine inconnu : $1 (voir gulo arsenal liste)" "unknown domain: $1 (see gulo arsenal liste)"
+  [[ $(cut -f2 <<< "$l") != - ]] || erreur "ce domaine ne se retire pas : $(cut -f3 <<< "$l")" "this domain cannot be removed: $(cut -f4 <<< "$l")"
+  cut -f5 <<< "$l" | tr ' ' '\n'
+}
+installes() { xargs -r dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 2> /dev/null | sed -n 's/^.i  *//p' | sort -u; }
+
+liste() {
+  local id e f a p titre l
+  declare -A gele=(); while read -r l; do gele[$l]=1; done < <(cat "$gels"/* 2> /dev/null)
+  domaines | while IFS=$'\t' read -r id e f a p; do
+    titre=$a; [[ -z $fr ]] || titre=$f
+    # shellcheck disable=SC2086
+    { dpkg-query -W -f '${Package}\t${db:Status-Abbrev}\t${Version}\t${binary:Summary}\n' $p 2> /dev/null; printf '%s\n' $p; } |
+      awk -F'\t' 'NF > 1 && $2 ~ /^.i/ { vu[$1] = 1; print; next } NF == 1 && !($1 in vu) { vu[$1] = 1; print $1 "\t-\t-\t" }' | sort |
+      while IFS=$'\t' read -r n s v d; do
+        [[ $s != - ]] || v=$(t "absent" "not installed"); [[ -z ${gele[$n]:-} ]] || v+=" ($(t gelé frozen))"
+        l="$id $titre $n $v $d"; for m in "$@"; do [[ ${l,,} == *"${m,,}"* ]] || continue 2; done
+        printf '%-13s %-8s %-28s %-30s %s\n' "$id" "$e" "$n" "$v" "$d"
+      done
+  done
+}
+
+# --- Versions figées le temps d'une affaire : les correctifs du reste du système continuent.
+compte=${SUDO_USER:-$(id -un)}
+dossier() { # affaire ouverte
+  [[ ${1:-} =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || erreur "nom d'affaire attendu." "case name expected."
+  m=$(getent passwd "$compte" | cut -d: -f6)/Affaires/$1
+}
+geler() {
+  local a=${1:-} f p; dossier "$a"
+  mountpoint -q "$m" || erreur "l'affaire $a n'est pas ouverte : gulo-case ouvrir $a" "case $a is not open: gulo-case ouvrir $a"
+  [[ ! -e $gels/$a ]] || erreur "les versions de l'affaire $a sont déjà gelées." "versions for case $a are already frozen."
+  f=versions-$(date +%Y%m%d-%H%M%S).tsv
+  p=$(domaines | cut -f5 | tr ' ' '\n' | installes)
+  # shellcheck disable=SC2086
+  dpkg-query -W -f '${Package}\t${Version}\t${Architecture}\n' $p | sort | install -o "$compte" -m 444 /dev/stdin "$m/exports/$f" ||
+    erreur "versions impossibles à écrire dans le dossier." "cannot write the versions to the case folder."
+  # Un paquet déjà retenu par l'utilisateur n'est pas noté : degeler ne le relâchera pas.
+  mkdir -p "$gels"; comm -23 <(echo "$p") <(comm -23 <(apt-mark showhold | sort) <(cat "$gels"/* 2> /dev/null | sort -u)) > "$gels/$a"
+  xargs -r apt-mark hold < "$gels/$a" > /dev/null || { rm -f "$gels/$a"; erreur "gel refusé par APT." "APT refused the freeze."; }
+  SUDO_USER=$compte gulo-case note "$a" "versions gelées : $(wc -l < "$m/exports/$f") outils, exports/$f, sha256 $(sha256sum < "$m/exports/$f" | cut -c1-64)"
+  t "$(wc -l < "$m/exports/$f") outils gelés pour l'affaire $a ; liste : $m/exports/$f" \
+    "$(wc -l < "$m/exports/$f") tools frozen for case $a; list: $m/exports/$f"
+}
+degeler() {
+  local a=${1:-} l; dossier "$a"
+  [[ -e $gels/$a ]] || erreur "rien n'est gelé pour l'affaire $a." "nothing is frozen for case $a."
+  l=$(sort -u "$gels/$a"); rm -f "$gels/$a"
+  comm -23 <(echo "$l") <(cat "$gels"/* 2> /dev/null | sort -u) | xargs -r apt-mark unhold > /dev/null
+  if mountpoint -q "$m"; then SUDO_USER=$compte gulo-case note "$a" "versions dégelées"
+  else t "Le dossier est fermé : son journal ne mentionne pas ce dégel." "The case folder is closed: its log does not mention this."; fi
+  t "Les mises à jour des outils reprennent." "Tool updates resume."
+}
+
+# --- Un domaine entier
+oui() { [[ -n ${sans_question:-} ]] && return; local r; read -r -p "$(t "Continuer ? [o/N] " "Continue? [y/N] ")" r; [[ $r == [oOyY]* ]]; }
+retirer() {
+  local d=${1:-} p tous bon=() reste=() hors perdus=() voulus
+  tous=$(paquets "$d") || exit 1
+  # Ni ce qui sert aussi ailleurs, ni ce qu'une affaire gèle.
+  tous=$(comm -23 <(installes <<< "$tous") <({ tr ' ' '\n' <<< "$garde"; cat "$gels"/* 2> /dev/null
+    domaines | awk -F'\t' -v d="$d" '$1 != d { print $5 }' | tr ' ' '\n'; } | sort -u))
+  [[ -n $tous ]] || erreur "rien à retirer dans ce domaine." "nothing to remove in this domain."
+  voulus=$(apt-mark showmanual | sort)
+  for p in $tous; do # un outil dont le retrait emporterait un autre logiciel voulu reste ; ses propres sous-paquets partent avec lui
+    hors=$(comm -13 <(echo "$tous") <(apt-get -s remove "$p" 2> /dev/null | awk '/^Remv / { print $2 }' | sort -u) | comm -12 - <(echo "$voulus"))
+    if [[ -z $hors ]]; then bon+=("$p"); else reste+=("$p"); fi
+  done
+  ((${#bon[@]})) || erreur "chaque outil de ce domaine sert à un autre logiciel." "every tool here is needed by other software."
+  for p in "${bon[@]}"; do [[ $(apt-cache policy "$p") == *http* ]] || perdus+=("$p"); done
+  t "À retirer : ${bon[*]}" "To remove: ${bon[*]}"
+  ((${#reste[@]} == 0)) || t "Gardés, car d'autres logiciels en dépendent : ${reste[*]}" "Kept, other software depends on them: ${reste[*]}"
+  ((${#perdus[@]} == 0)) || t "Absents des dépôts, ne reviendront qu'en réinstallant Hunter : ${perdus[*]}" \
+    "Not in any repository, only reinstalling Hunter brings them back: ${perdus[*]}"
+  oui || exit 1
+  apt-get -y remove --autoremove "${bon[@]}"
+}
+remettre() {
+  local d=${1:-} p bon=() absents=()
+  p=$(paquets "$d") || exit 1
+  apt-get update
+  for p in $p; do if [[ -n $(apt-cache policy "$p" | sed -n '/Candidate: [^(]/p') ]]; then bon+=("$p"); else absents+=("$p"); fi; done
+  ((${#absents[@]} == 0)) || t "Absents des dépôts : ${absents[*]}" "Not in any repository: ${absents[*]}"
+  ((${#bon[@]})) && apt-get -y --no-install-recommends install "${bon[@]}"
+}
+
+# --- Menu : Labo, Attaque et Enquête, puis un sous-menu par domaine. Chaque entrée s'ouvre dans son espace (gulo-espace).
+# Lancé à la construction, une fois les paquets installés ; TryExec cache l'entrée d'un outil retiré depuis.
+menu() {
+  local app=/usr/share/applications/gulos-arsenal dir=/usr/share/desktop-directories m=/etc/xdg/menus/applications-merged/gulos-arsenal.menu
+  local id e f a p n b k dom=() esp
+  rm -rf "$app"; mkdir -p "$app" "$dir" "${m%/*}"
+  entree() { # fichier nom commentaire essai icone domaine commande
+    printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nTryExec=%s\nIcon=%s\nCategories=X-GulOS-%s;\nExec=%s\nTerminal=false\n' \
+      "$2" "$3" "$4" "$5" "$6" "$7" > "$app/gulos-$1.desktop"
+  }
+  while IFS=$'\t' read -r id e f a p; do
+    [[ $e != - ]] || continue
+    dom+=("$id $e")
+    printf '[Desktop Entry]\nType=Directory\nName=%s\nName[fr]=%s\nIcon=folder\n' "${a%% : *}" "${f%% : *}" | sed 's/^\(Name=[^:]*\):.*/\1/' \
+      > "$dir/gulos-$id.directory"
+    k="gulo-espace $e"; [[ $e == labo ]] || k+=' ""' # l'affaire : la seule ouverte
+    for n in $p; do
+      b=$(dpkg -L "$n" 2> /dev/null | grep -E '^(/usr)?/s?bin/[^/]+$' | head -n 1); [[ -n $b ]] || continue
+      local vu=
+      while read -r d; do # logiciel à fenêtre : son propre lanceur, sans ses champs de fichier
+        grep -q '^NoDisplay=true' "$d" && continue
+        local x; x=$(sed -n '/^\[Desktop Entry\]/,/^\[Desktop Action/s/^Exec=//p' "$d" | head -n 1 | sed 's/ *%[a-zA-Z]//g')
+        [[ -n $x ]] && ! grep -q '^Terminal=true' "$d" || continue
+        entree "$id-$(basename "$d" .desktop)" "$(sed -n 's/^Name=//p' "$d" | head -n 1)" "$(dpkg-query -W -f '${binary:Summary}' "$n")" \
+          "$b" "$(sed -n 's/^Icon=//p' "$d" | head -n 1)" "$id" "$k $x"; vu=1
+      done < <(dpkg -L "$n" | grep '^/usr/share/applications/.*\.desktop$')
+      [[ -n $vu ]] || entree "$id-$n" "$n" "$(dpkg-query -W -f '${binary:Summary}' "$n")" "$b" utilities-terminal "$id" \
+        "$k konsole --hide-menubar -e bash --rcfile /usr/share/gulos/espaces/bashrc -s $n"
+    done
+  done < <(domaines)
+  for e in "labo|Lab|Labo|applications-science" "attaque|Attack|Attaque|network-wired" "enquete|Investigation|Enquête|system-search"; do
+    IFS='|' read -r esp a f b <<< "$e"
+    printf '[Desktop Entry]\nType=Directory\nName=Hunter: %s\nName[fr]=Hunter : %s\nIcon=%s\n' "$a" "$f" "$b" > "$dir/gulos-espace-$esp.directory"
+  done
+  {
+    echo '<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">'
+    echo '<Menu><Name>Applications</Name>'
+    for esp in labo attaque enquete; do
+      echo "<Menu><Name>gulos-$esp</Name><Directory>gulos-espace-$esp.directory</Directory><Include><Filename>gulos-espace-$esp.desktop</Filename></Include>"
+      for n in "${dom[@]}"; do [[ ${n#* } == "$esp" ]] || continue
+        echo "<Menu><Name>gulos-${n% *}</Name><Directory>gulos-${n% *}.directory</Directory><Include><Category>X-GulOS-${n% *}</Category></Include></Menu>"; done
+      echo '</Menu>'
+    done
+    echo '</Menu>'
+  } > "$m"
+}
+
+usage() {
+  t "gulo arsenal liste [mots...]     outils par domaine et par espace ; les mots filtrent (« registre », « wifi »)
+gulo arsenal doctor [outil...]   lance chaque outil sur un échantillon connu
+gulo arsenal geler <affaire>     inscrit au dossier les versions exactes et bloque leur mise à jour
+gulo arsenal degeler <affaire>   rend les mises à jour
+gulo arsenal retirer <domaine>   retire tout un domaine [-y : sans question]
+gulo arsenal remettre <domaine>  le réinstalle" \
+"gulo arsenal liste [words...]    tools by domain and space; words filter (\"registry\", \"wireless\")
+gulo arsenal doctor [tool...]    runs each tool on a known sample
+gulo arsenal geler <case>        records exact versions in the case folder and blocks their updates
+gulo arsenal degeler <case>      allows updates again
+gulo arsenal retirer <domain>    removes a whole domain [-y: no question]
+gulo arsenal remettre <domain>   installs it again"
+}
+action=${1:-}
+case $action in
+  geler | degeler | retirer | remettre)
+    ((EUID == 0)) || exec sudo -- "$0" "$@"
+    shift; [[ ${2:-} != -y ]] || sans_question=1
+    export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8; "$action" "${1:-}" ;;
+  liste) shift; liste "$@" ;;
   doctor) shift; doctor "$@" ;;
-  *) t "gulo-arsenal doctor [outil...]   lance chaque outil sur un échantillon connu" \
-       "gulo-arsenal doctor [tool...]    runs each tool on a known sample"; exit 64 ;;
+  _menu) menu ;;
+  -h | --help) usage ;;
+  *) usage; exit 64 ;;
 esac

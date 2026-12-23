@@ -1,0 +1,3 @@
+# Les applications Qt prennent leurs couleurs dans kdeglobals, écrit par 0520-theme et gulos-apparence. Le numéro de version
+# est exigé par Qt pour lire ce fichier hors de Plasma.
+export QT_QPA_PLATFORMTHEME=kde KDE_SESSION_VERSION=6

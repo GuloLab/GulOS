@@ -32,7 +32,7 @@ dernière ligne en tête du `lowerdir` d'overlay.
 ## Menu
 
 `GulOS Kit` (k), `GulOS Den` (d), `GulOS Frenzy` (f), `GulOS Hunter` (h), `GulOS Ghost` (g), puis les sous-menus
-`English` (n), `Affichage minimal` (s) et `Outils` (o : mémoire, vérification du support, UEFI). Chaque entrée garde la
+`English` (n), `Affichage minimal` (s, sauf Ghost : GNOME n'y a que Wayland, qui ne s'ouvre pas sans pilote graphique) et `Outils` (o : mémoire, vérification du support, UEFI). Chaque entrée garde la
 ligne de démarrage de son édition, avec `module=<édition>` et l'initrd de son édition. La clé n'a pas d'ISOLINUX :
 live-build démarre déjà le BIOS par `grub-pc`, comme les éditions.
 
@@ -107,7 +107,7 @@ de celles des trois éditions, sans liste propre.
   la clé.
 - **Un compte par profil : `den`, `frenzy`, `hunter`.** Ils sont créés à l'installation par `/usr/lib/gulos/profils`, que
   Calamares lance avant `install-cleanup`, à la place du `shellprocess-cleanup.conf` du socle. Chaque dossier personnel
-  est en 0700. Le mot de passe de départ est celui du compte créé à l'installation (`passwd` le change). Aucun profil
+  est en 0700. Le mot de passe de départ est celui du compte créé à l'installation (`passwd` le change) ; aucun changement n'est imposé à la première connexion (décision du 2026-12-22). Aucun profil
   n'est dans `sudo` : le compte de l'installation reste le seul administrateur.
 - **polkit (`/etc/polkit-1/rules.d/50-gulos-profils.rules`).** Pour un profil, udisks refuse tout volume monté, déverrouillé
   ou attaché par un autre compte. Les disques internes ne s'ouvrent qu'avec le mot de passe administrateur, redemandé à

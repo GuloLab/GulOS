@@ -7687,6 +7687,49 @@ packs:
         donnees: {fr: "envoie le domaine cherché à de nombreux sites publics", en: "sends the domain searched to many public sites"}
         ecoute: {fr: "port 4000, le temps d'une recherche", en: "port 4000, while a search is running"}
         niveau: {hunter: D1}
+      - id: mitmproxy
+        nom: mitmproxy
+        besoin: web
+        usage: {fr: "Intercepte et modifie le trafic web d'un appareil", en: "Intercepts and modifies a device's web traffic"}
+        source: editeur
+        paquets: ['outil:mitmproxy']
+        version: "12.3.2"
+        url: https://downloads.mitmproxy.org/12.3.2/mitmproxy-12.3.2-linux-x86_64.tar.gz
+        sha256: 76d44fbaaf15eeedad04477e768de6e13053ce03ca137be9676c1a90d80e4042
+        commandes: [mitmproxy, mitmdump, mitmweb]
+        taille: 102
+        licence: MIT
+        donnees: {fr: "rien relevé en dehors de ce qu'il intercepte", en: "nothing seen beyond what it intercepts"}
+        ecoute: {fr: "port 8080 tant qu'il tourne ; mitmweb ajoute 8081, sur ce PC seulement", en: "port 8080 while running; mitmweb adds 8081, on this computer only"}
+        niveau: {hunter: D1}
+      - id: ligolo-ng
+        nom: Ligolo-ng
+        besoin: ad
+        usage: {fr: "Atteint un réseau interne par une machine relais, périmètre autorisé seulement", en: "Reaches an internal network through a relay machine, authorised scope only"}
+        source: editeur
+        paquets: ['outil:ligolo-ng']
+        version: "0.9.3"
+        url: https://github.com/nicocha30/ligolo-ng/releases/download/v0.9.3/ligolo-ng_proxy_0.9.3_linux_amd64.tar.gz
+        sha256: 751ba2694dc001ad4c3ea5fba8445cb5c5cc54638f592cf7d073d6aefa8a2a9a
+        commandes: [ligolo-proxy]
+        taille: 8
+        licence: GPL-3.0
+        donnees: {fr: "non vérifié", en: "not checked"}
+        ecoute: {fr: "port 11601 tant qu'il tourne", en: "port 11601 while running"}
+        niveau: {hunter: D1}
+      - id: evil-winrm-py
+        nom: evil-winrm-py
+        besoin: ad
+        usage: {fr: "Ouvre une session à distance sur un Windows du périmètre autorisé", en: "Opens a remote session on a Windows machine within the authorised scope"}
+        source: editeur
+        paquets: ['outil:evil-winrm-py']
+        version: "1.7.0"
+        python: evil-winrm-py
+        commandes: [evil-winrm-py]
+        taille: 47
+        licence: MIT
+        donnees: {fr: "rien relevé en dehors de la cible", en: "nothing seen beyond the target"}
+        niveau: {hunter: D1}
   - id: enquete
     nom: {fr: "Enquête : sources ouvertes", en: "Investigation: open sources"}
     editions: [hunter]

@@ -27,6 +27,6 @@ aircrack-ng hcxtools hcxdumptool bettercap reaver pixiewps wifite cowpatty bully
 #@ osint enquete | OSINT et médias : comptes, métadonnées, images, cartes, pages | OSINT and media: accounts, metadata, images, maps, pages
 sherlock recon-ng libimage-exiftool-perl exiv2 mat2 instaloader yt-dlp gallery-dl ffmpeg imagemagick zbar-tools tesseract-ocr tesseract-ocr-fra ocrmypdf steghide stegseek stegsnow outguess qgis josm gpsbabel httrack urlwatch graphviz geoip-bin mmdb-bin
 #@ rapport labo | Dossier et rapport : notes, captures, PDF, conteneurs | Case and report: notes, screenshots, PDF, containers
-cherrytree zim gtkhash keepassxc flameshot asciinema obs-studio pandoc weasyprint pdfarranger xournalpp libreoffice-writer libreoffice-calc libreoffice-l10n-fr libreoffice-kf6 cryptsetup podman distrobox
+cherrytree zim gtkhash keepassxc flameshot asciinema obs-studio pandoc weasyprint pdfarranger xournalpp libreoffice-writer libreoffice-calc libreoffice-l10n-fr libreoffice-kf6 cryptsetup podman passt distrobox
 #@ noyau - | Bloqueur d'écriture : sans bpftool, gulos-bloqueur.service échoue | Write blocker: without bpftool, gulos-bloqueur.service fails
 bpftool

@@ -36,7 +36,7 @@ dans le temps indiqué.
 | Teams, Zoom | Navigateur, ou Zoom | Flathub | Logiciels propriétaires : ils envoient des données à leur éditeur |
 | Discord, Spotify, Signal | Les mêmes | Flathub | Discord et Spotify sont propriétaires |
 | Historique des fichiers | Sauvegarde proposée au premier jour | Debian (voir plus bas) | |
-| Point de restauration | `gulo rollback` | GulOS | Le système seulement, pas les documents |
+| Point de restauration | « Entretien de GulOS » ou `gulo rollback` | GulOS | Le système seulement, pas les documents |
 | Gestionnaire des tâches | Moniteur système | Présent | |
 | Bureau à distance | KRDC | Debian | |
 
@@ -62,9 +62,11 @@ Rien n'est coché, sauf l'Essentiel. Une seule application par fonction ; les va
 1. **LibreOffice par défaut**, OnlyOffice proposé pour les documents Word complexes. LibreOffice vient de Debian,
    donc avec ses correctifs de sécurité, et `gulo rollback` le couvre.
 2. **Packs à la demande**, pas dans l'ISO (sauf LibreOffice et Skanpage, installés d'office depuis le 2026-12-20 ;
-   Thunderbird reste au choix) : catalogue commun `packages/catalogue.yaml` et `gulo setup`, à écrire.
+   Thunderbird reste au choix) : catalogue commun `packages/catalogue.yaml` et `gulo setup`.
 3. **Sauvegarde : Kup** (`kup-backup`) sur un disque externe, intégré aux réglages de Plasma, et **Vorta** (Borg) pour
    une copie chiffrée. Essayés le 2026-12-21 (section suivante).
+4. **Mesa des rétroportages** (2026-12-22), comme Frenzy : `config/archives/gulo-mesa.pref`, pour les cartes graphiques
+   récentes. Kit garde celui de Debian 13 (ADR 0006).
 
 ## Essais en VM (2026-12-21, ISO Den `GULOS_ESSAI=1`, installée sur disque virtuel)
 

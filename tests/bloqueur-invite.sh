@@ -3,7 +3,10 @@
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 m=/tmp/temoin; mkdir -p $m /tmp/debs /tmp/bt
 sleep 15 # laisse le bureau s'ouvrir : lui aussi pourrait monter un disque
-tar xf /dev/disk/by-id/virtio-DEBS -C /tmp/debs && DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/debs/*.deb > /tmp/dpkg.log 2>&1 || { echo "T|-|dpkg|ok|1|0"; tail -3 /tmp/dpkg.log; }
+tar xf /dev/disk/by-id/virtio-DEBS -C /tmp/debs
+# Système installé : l'installation de Brave peut tenir le verrou des paquets au premier démarrage.
+for i in $(seq 40); do DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/debs/*.deb > /tmp/dpkg.log 2>&1 && break; grep -q 'lock was locked' /tmp/dpkg.log || break; sleep 3; done
+dpkg -s blktrace > /dev/null 2>&1 || { echo "T|-|dpkg|ok|1|0"; tail -3 /tmp/dpkg.log; }
 echo "T|PRET"
 for i in $(seq 30); do [ "$(lsblk -dnro SERIAL | grep -c '^T-')" = 9 ] && break; sleep 1; done; udevadm settle
 nom() { lsblk -dnro NAME,SERIAL | awk -v s="T-$1" '$2 == s {print $1}'; }

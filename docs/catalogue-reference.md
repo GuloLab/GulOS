@@ -2,7 +2,7 @@
 
 **Généré** depuis `packages/catalogue.yaml` par `tools/catalogue-reference.py` : ne pas modifier à la main.
 
-781 logiciels en 21 catégories, proposés par `gulo setup` et jamais cochés d'avance, sauf les rares recommandés de chaque édition (`editions/<édition>/accueil.yaml`). Règles : [prompt 7](prompts/07-catalogue.md). Existence, licence, taille et fin de vie sont relevées par `tools/releve-catalogue.sh` ; les paquets Debian, par `gulo setup --verifier` à chaque construction.
+784 logiciels en 21 catégories, proposés par `gulo setup` et jamais cochés d'avance, sauf les rares recommandés de chaque édition (`editions/<édition>/accueil.yaml`). Règles : [prompt 7](prompts/07-catalogue.md). Existence, licence, taille et fin de vie sont relevées par `tools/releve-catalogue.sh` ; les paquets Debian, par `gulo setup --verifier` à chaque construction.
 
 - **D** Debian 13 · **F** Flathub · **É** chez son éditeur, version et somme figées · **P** propriétaire, jamais conseillé.
 - « Conseillé » : le premier choix pour ce besoin, en tête dans la fenêtre ; un par bureau au plus (Plasma pour Den, Frenzy et Hunter ; Xfce et GNOME pour Kit et Ghost).
@@ -261,8 +261,8 @@
 | Besoin | Conseillé | Aussi proposés |
 |---|---|---|
 | Pentest réseau | – | wireshark (D), tshark (D), tcpdump (D), tcpflow (D), ngrep (D), suricata (D), ettercap-graphical (D), dsniff (D), netsniff-ng (D), mtr-tiny (D), traceroute (D), whois (D), bind9-dnsutils (D), ncat (D), socat (D), p0f (D), ssldump (D), tcpreplay (D), proxychains4 (D), torsocks (D), hping3 (D), fping (D), sslsplit (D), nmap (D), ncrack (D), masscan (D), arp-scan (D), netdiscover (D), dnsrecon (D), dnsenum (D), fierce (D), onesixtyone (D), snmp (D), ike-scan (D), sshuttle (D), rlwrap (D), weevely (D), swaks (D) |
-| Active Directory | – | python3-impacket (D), smbclient (D), smbmap (D), ldap-utils (D), nbtscan (D), krb5-user (D), freerdp3-x11 (D), samdump2 (D), NetExec (É) |
-| Pentest web | – | sqlmap (D), ffuf (D), gobuster (D), dirb (D), dirsearch (D), whatweb (D), wfuzz (D), wafw00f (D), sublist3r (D), sslscan (D), testssl.sh (D), cadaver (D), jq (D), httpie (D), postgresql-client (D), default-mysql-client (D), redis-tools (D), Nuclei (É), httpx (É), Subfinder (É), feroxbuster (É), Amass (É) |
+| Active Directory | – | python3-impacket (D), smbclient (D), smbmap (D), ldap-utils (D), nbtscan (D), krb5-user (D), freerdp3-x11 (D), samdump2 (D), NetExec (É), Ligolo-ng (É), evil-winrm-py (É) |
+| Pentest web | – | sqlmap (D), ffuf (D), gobuster (D), dirb (D), dirsearch (D), whatweb (D), wfuzz (D), wafw00f (D), sublist3r (D), sslscan (D), testssl.sh (D), cadaver (D), jq (D), httpie (D), postgresql-client (D), default-mysql-client (D), redis-tools (D), Nuclei (É), httpx (É), Subfinder (É), feroxbuster (É), Amass (É), mitmproxy (É) |
 | Mots de passe | – | hashcat (D), john (D), hydra (D), medusa (D), crunch (D), cewl (D), hashid (D), ophcrack (D), fcrackzip (D), pdfcrack (D), rarcrack (D), bruteforce-luks (D), bruteforce-salted-openssl (D) |
 | Sans-fil et radio | – | aircrack-ng (D), hcxtools (D), hcxdumptool (D), bettercap (D), reaver (D), pixiewps (D), wifite (D), cowpatty (D), bully (D), hostapd (D), iw (D), btscanner (D), ubertooth (D), rtl-sdr (D), rtl-433 (D), hackrf (D), inspectrum (D), multimon-ng (D), mfoc (D), mfcuk (D), libnfc-bin (D) |
 

@@ -21,7 +21,7 @@ ouvrir_agent() { # <vm> : session sur tty2, puis l'agent (touches AZERTY de vm.s
 
 cp "$ici"/canal.py "$ici"/connexion.py "$ici"/immich_api.py "$W/"; cp "$ici/agent-vm.sh" "$W/canal/agent.sh"
 rm -f "$W"/canal/[0-9]* "$W"/canal/out.* "$W"/canal/rc.* "$W/canal/.n"
-pkill -f "canal.py $W/canal" 2>/dev/null; setsid python3 "$W/canal.py" "$W/canal" 8099 > /dev/null 2>&1 < /dev/null &
+pkill -f "canal.py $W/canal" 2>/dev/null; setsid python3 "$W/canal.py" "$W/canal" 8099 > /dev/null 2>&1 < /dev/null & trap 'pkill -f "canal.py $W/canal"' EXIT
 
 # 1. Installation (GULOS_SANS_INSTALL=1 : reprend base.qcow2 d'un passage précédent)
 n=bw-i

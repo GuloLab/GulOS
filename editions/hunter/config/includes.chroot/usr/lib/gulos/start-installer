@@ -7,5 +7,9 @@ while printf "Numéro de série du disque où installer GulOS : " && read -r s; 
   [ -n "$s" ] && sudo gulo-blocker deverrouiller "$s" && break
 done
 [ -n "$s" ] || exit 1
-setsid -f sudo --preserve-env=DISPLAY,XAUTHORITY,LANG calamares > /dev/null 2>&1
+if pgrep -x orca > /dev/null; then # comme dans le lanceur du socle : sans cette adresse, Orca ne lit pas l'installateur
+  AT_SPI_BUS_ADDRESS=$(busctl --user call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress | cut -d'"' -f2)
+  export AT_SPI_BUS_ADDRESS
+fi
+setsid -f sudo --preserve-env=DISPLAY,XAUTHORITY,LANG,AT_SPI_BUS_ADDRESS calamares > /dev/null 2>&1
 sleep 1

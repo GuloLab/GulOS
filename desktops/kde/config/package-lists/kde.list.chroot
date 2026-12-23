@@ -1,9 +1,9 @@
 # Plasma sous Wayland. Le serveur X sert à SDDM et aux applications anciennes.
-plasma-desktop kwin-wayland sddm sddm-theme-breeze systemsettings xserver-xorg
+plasma-desktop kwin-wayland kwin-x11 sddm sddm-theme-breeze systemsettings xserver-xorg
 plasma-nm plasma-pa powerdevil power-profiles-daemon bluedevil kscreen plasma-systemmonitor print-manager
 xdg-desktop-portal-kde libpam-kwallet5 kio-extras kdegraphics-thumbnailers
-# Les applications GTK suivent la palette de Plasma
-kde-config-gtk-style breeze-gtk-theme
+# Les applications GTK suivent la palette de Plasma ; sans librsvg2-common, leurs coches et leurs icônes SVG ne se dessinent pas
+kde-config-gtk-style breeze-gtk-theme librsvg2-common
 dolphin konsole kate ark kde-spectacle gwenview okular haruna
 # Logithèque
 plasma-discover plasma-discover-backend-flatpak

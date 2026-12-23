@@ -1,0 +1,14 @@
+# Session live : les images de Whonix se lisent sur la clé, montées en lecture seule. Dans les couches de live-boot, libvirt en
+# changerait le propriétaire et chacune serait recopiée entière en mémoire.
+[Unit]
+Description=Images de Whonix de la clé
+ConditionPathExists=/run/live/medium/live/whonix.squashfs
+
+[Mount]
+What=/run/live/medium/live/whonix.squashfs
+Where=/var/lib/gulos/ghost/images
+Type=squashfs
+Options=ro,loop,nosuid,nodev,noexec
+
+[Install]
+WantedBy=local-fs.target

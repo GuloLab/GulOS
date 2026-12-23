@@ -60,7 +60,10 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
 - **Licence** jointe aux images : AGPL-3+ avec des clauses de garantie et de marque. Elle permet de redistribuer des
   copies non modifiées, en donnant accès aux sources et sans droit sur le nom. Exécuter le programme ne demande pas de
   l'accepter. Leur page d'installation demande pourtant à l'utilisateur de la lire : Ghost la garde à côté des images.
-- **Hors de l'ISO malgré tout :** 1 à 2 Go de plus, vite périmés. Ghost les télécharge depuis whonix.org.
+- **Dans l'ISO depuis le 2026-12-22 :** passerelle en texte, poste LXQt et trousse, dans `live/whonix.squashfs`, préparés par
+  `tools/ghost-images` après contrôle des signatures. Une identité s'ouvre donc sans rien télécharger. En live, elles se
+  lisent sur la clé et ne se mettent pas à jour ; installé, `gulo-ghost` les met à jour par Tor. La trousse est une image
+  modifiée, signalée comme telle à côté d'elle. Essayé dans l'ISO du 2026-12-22 (résultats dans [REPRISE.md](REPRISE.md)).
 - **Signatures** OpenPGP et signify, avec sommes SHA-512. La clé publique serait livrée dans l'ISO et l'image refusée sans
   signature valide.
 
@@ -77,8 +80,8 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
 
 - 8 Go de RAM conseillés : 2 pour l'hôte, 2 pour la passerelle, 4 pour un poste. Une passerelle par identité en demande
   1 Go de plus, 0,5 Go étant réellement utilisé.
-- Le premier lancement télécharge 1 à 2 Go, par Tor : fait en clair, il apprendrait au fournisseur d'accès que la machine
-  installe Whonix.
+- Les images sont dans l'ISO ; leurs mises à jour, 1 à 2 Go, passent par Tor : faites en clair, elles apprendraient au
+  fournisseur d'accès que la machine utilise Whonix.
 
 ## Recommandation : A, intégrer
 
@@ -105,7 +108,8 @@ abandonne KVM.
 
 - **Images intactes.** Signature OpenPGP exigée, avec la clé de Whonix livrée dans l'ISO et le nom du fichier signé : une
   archive modifiée, ou une ancienne version renommée, est refusée. De leurs définitions de VM ne changent que le disque,
-  les ports du câble, le processeur attribué, le compte, et la RAM de la passerelle : 1 Go au lieu de 2.
+  les ports du câble, le compte, la RAM de la passerelle (1 Go au lieu de 2) et les processeurs : un pour la passerelle,
+  deux pour le poste au lieu d'un, chacun sur des cœurs à part tant que la machine en a assez.
 - **Tor activé depuis l'hôte.** Les images attendent un choix au premier démarrage. L'hôte le transmet par un mécanisme
   prévu par systemd : connexion directe, ou ponts de l'utilisateur.
 - **Une passerelle par identité.** Plusieurs identités utilisent donc plusieurs relais d'entrée. Celle d'une identité
@@ -233,10 +237,16 @@ machine) :
 - **Échanges.** Les définitions de Whonix n'activent ni le presse-papiers SPICE ni le transfert de fichiers ; Ghost
   refuse d'ouvrir une VM si elles le faisaient. Aucun dossier ni périphérique USB partagé. Le passage d'un fichier d'un
   espace à l'autre, avec `mat2`, n'est pas encore fait.
-- **Mémoire.** Ghost garde 1 Go pour l'hôte et compte ce que libvirt a promis aux VM ouvertes ; l'identité qui ne tient
+- **Mémoire.** Ghost garde 2 Go pour l'hôte et compte ce que libvirt a promis aux VM ouvertes ; l'identité qui ne tient
   plus est refusée, avec la raison, plutôt que de mettre l'hôte à l'étroit (il n'a pas d'espace d'échange). Une
   identité compte 3 Go, un coffre ou un document suspect 2 Go. Calculé sur la mémoire que voit le système (un peu moins
-  que la barrette) : 2 identités dans 8 Go, 4 dans 16 Go, 10 dans 32 Go ; vérifié en VM de 8 Go seulement.
+  que la barrette) : 1 identité dans 8 Go, 4 dans 16 Go, 9 dans 32 Go. Avec 1 Go de réserve, deux identités dans 8 Go
+  répondaient encore, mais il ne restait que 0,6 Go à l'hôte avant l'ouverture de sa session de bureau (mesuré en VM).
+- **Fermeture.** Fermer une identité prend 7 s, arrêter l'hôte avec deux identités ouvertes 8 s (mesuré en VM). `kloak`,
+  qui masque le rythme de frappe, accapare la touche d'alimentation du poste : l'ordre d'arrêt passe donc par `acpid`. Sans
+  cela, le poste l'ignorait et finissait coupé de force au bout de 60 s, identités gardées comprises.
+- **Lenteurs.** Les statistiques mémoire du noyau de Debian (`damon_stat`) sont coupées au démarrage : dans une VM, elles
+  faisaient passer la réponse d'un poste de 0,25 s à plusieurs minutes. Effet non mesuré sur du matériel réel.
 
 ### Urgence : Couper, Éteindre, Détruire
 
@@ -352,7 +362,7 @@ reprend. Bob n'a reçu aucune trame d'alice.
 
 Le test a trouvé une vraie fuite, corrigée : l'hôte donnait son nom, « gulos », au routeur par DHCP.
 
-RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
+RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités, sans session graphique ouverte sur l'hôte.
 
 ### Limites
 
@@ -367,9 +377,10 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités.
 - Lancés avec une autre suite lourde, ces essais dépassent leurs délais : une passerelle n'a pas démarré en 4 min. Seuls,
   ils passent. L'effet sur un PC lent n'est pas connu.
 - Empreinte de Tor Browser mesurée sur une page vide, sans réseau : pas encore sur un vrai site.
-- Trousse : dans les essais, sa machine de construction redémarre parfois en route, cause non établie. Ghost reprend alors
-  la construction une fois, depuis le début ; si elle s'arrête encore, rien ne change et les postes restent sans trousse.
-  Pas encore essayé sur un vrai PC ([ADR 0011](adr/0011-ghost-whonix.md)).
+- Mise à jour de la trousse : dans les essais à trois étages de machines virtuelles, sa machine s'arrête parfois en route,
+  cause non établie ; à deux étages, 6 sur 6 vont au bout. Ghost reprend alors une fois, depuis le début ; si elle s'arrête
+  encore, rien ne change et la trousse livrée reste en place. Pas encore essayé sur un vrai PC
+  ([ADR 0011](adr/0011-ghost-whonix.md)).
 - Après une coupure, Tor espace ses tentatives vers un pont qu'il a cru mort : de retour au pont, une identité ouverte a
   retrouvé le web en 28 s à 2 min 41 s sur huit essais.
 - Ghost lui-même lancé dans une machine virtuelle (VirtualBox, VMware…) n'est pas conseillé : ses postes y tournent en
