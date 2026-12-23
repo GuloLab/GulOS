@@ -12,13 +12,14 @@ encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données e
 | Kit | Minimaliste | 1,5 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-kit-0.1.0-debian-amd64.iso) |
 | Den | Généraliste | 2,1 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-den-0.1.0-debian-amd64.iso) |
 | Frenzy | Jeu | 2,0 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-frenzy-0.1.0-debian-amd64.iso) |
-| Hunter | Forensic, pentest, OSINT | 3,5 Go | avec l'outil ci-dessous |
-| Ghost | Anonyme ([à lire avant](#ghost)) | 4,1 Go | avec l'outil ci-dessous |
-| Master | Toutes les éditions, à installer | 3,7 Go | avec l'outil ci-dessous |
+| Hunter | Forensic, pentest, OSINT | 3,5 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-hunter-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
+| Ghost | Anonyme ([à lire avant](#ghost)) | 4,1 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-ghost-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
+| Master | Toutes les éditions, à installer | 3,7 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-master-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 | Burrow | Serveur domestique, sans bureau | 1,3 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-burrow-0.1.0-debian-amd64.iso) |
-| Clé Master | Kit, Den, Frenzy, Hunter et Ghost en live sur une seule clé | 7,7 Go | avec l'outil ci-dessous |
+| Clé Master | Kit, Den, Frenzy, Hunter et Ghost en live sur une seule clé | 7,7 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 
-GitHub refuse les fichiers de plus de 2 Gio : les quatre grosses images sont en morceaux. L'outil les télécharge, reprend
+Toutes les éditions sont aussi sur [SourceForge](https://sourceforge.net/projects/gulos/files/0.1.0/), chacune en un seul fichier. GitHub est souvent plus
+rapide, mais refuse les fichiers de plus de 2 Gio : les quatre grosses images y sont en morceaux. L'outil les télécharge, reprend
 après une coupure, les réunit et vérifie le résultat. Il marche aussi pour les autres éditions.
 
 - **Windows 10 ou 11 :** télécharger [telecharger.cmd](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/telecharger.cmd), le placer dans le dossier voulu, double-cliquer et choisir
