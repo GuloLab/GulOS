@@ -5,6 +5,15 @@ Famille de systèmes Linux basés sur Debian 13, démarrables en live et install
 **Préversion 0.1.0.** Les sept éditions démarrent, s'installent et passent leurs essais en machine virtuelle. **Aucune n'a
 encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données et ne l'installez pas sur votre machine principale.
 
+> [!WARNING]
+> **23 décembre 2026 : défauts graves dans Burrow, Hunter, Master et la clé Master.** Des versions corrigées sont en préparation. D'ici là :
+>
+> - **Burrow :** n'y mettez aucune donnée dont vous n'avez pas une copie ailleurs. Une restauration ou un retour arrière du système peut en effacer.
+> - **Hunter,** seule ou depuis la clé Master : ne l'utilisez pas pour une vraie enquête. Débranchez le réseau avant de démarrer, et n'ouvrez pas un dossier d'enquête reçu d'un tiers.
+> - **Master :** son rapport d'enquête annonce une protection en écriture que Master n'a pas. N'y branchez aucune preuve sans bloqueur matériel, et n'y ouvrez pas non plus un dossier reçu d'un tiers.
+>
+> Les mises à jour automatiques n'apporteront pas ces corrections à un système déjà installé.
+
 ## Télécharger
 
 | Édition | Usage | Taille | Téléchargement |
