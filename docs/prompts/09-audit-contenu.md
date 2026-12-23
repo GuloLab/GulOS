@@ -42,8 +42,10 @@ qu'il faut changer pour que chacune tienne sa promesse mieux que sa référence,
 | `main` : `base/`, `desktops/`, `editions/`, `kernels/`, `packages/`, `branding/`, `build.sh` | Ce que contiendra la prochaine version |
 | Documentation et prompts | Une **promesse à vérifier**, jamais une preuve |
 
-`main` a avancé depuis les ISO (`git diff v0.1.0..HEAD`). Pour chaque constat, dire s'il touche l'ISO publiée, `main`, ou les
-deux. Les dossiers `chroot` de `/srv/gulos-work` ont pu changer depuis : ce ne sont pas des preuves.
+`main` a avancé depuis les ISO : `git diff v0.1.0..HEAD`, sauf pour Burrow, remplacée sous le même nom le 23 décembre au soir et
+construite depuis `bc54ce3` (`git diff bc54ce3..HEAD`). `out/burrow-0.1.0-ancienne/` n'est plus publiée : ne pas l'auditer. Pour
+chaque constat, dire s'il touche l'ISO publiée, `main`, ou les deux. Les dossiers `chroot` de `/srv/gulos-work`
+ont pu changer depuis : ce ne sont pas des preuves.
 
 ## 4. Contraintes
 
@@ -71,7 +73,7 @@ Chaque surface s'énumère **par une commande**, pour que son total soit vérifi
 | # | Surface | D'où vient la liste | Relevé au 23 décembre |
 |---|---|---|---|
 | 1 | Paquets demandés | `*.list.chroot` du socle, des bureaux, des noyaux, des éditions | à compter |
-| 2 | Paquets présents, dépendances comprises | `out/*.paquets.tsv` | Burrow 740, Kit 1 152, Ghost 1 230, Frenzy 1 566, Den 1 577, Hunter 2 785, Master 2 935 |
+| 2 | Paquets présents, dépendances comprises | `out/*.paquets.tsv` | Burrow 741, Kit 1 152, Ghost 1 230, Frenzy 1 566, Den 1 577, Hunter 2 785, Master 2 935 |
 | 3 | Catalogue et accueils | `packages/catalogue.yaml`, `packages/outils/`, `editions/*/accueil.yaml` | 784 applications, 21 packs |
 | 4 | Fichiers ajoutés ou remplacés par GulOS | `includes.chroot`, crochets, et `dpkg --verify` dans l'image | à compter |
 | 5 | Ce qui tourne ou a des droits | services, minuteries, ports, démarrages automatiques, SUID, capacités, polkit, udev, sysctl, comptes | à compter |
