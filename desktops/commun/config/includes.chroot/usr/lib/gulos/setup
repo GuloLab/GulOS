@@ -672,7 +672,7 @@ def refuses(lot):
     return refuses(lot[:len(lot) // 2]) + refuses(lot[len(lot) // 2:])
 
 
-def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
+def verifier(catalogue=CATALOGUE, *accueils):
     fautes, vus, themes, simuler = [], set(), set(), []
     for pack in lire(catalogue=catalogue):
         themes.add(pack["id"])
@@ -722,19 +722,19 @@ def verifier(catalogue=CATALOGUE, accueil=ACCUEIL):
     lots = [simuler[k:k + 24] for k in range(0, len(simuler), 24)]
     with ThreadPoolExecutor(8) as ex:
         fautes += [f"{ident} : {erreur}" for f in ex.map(refuses, lots) for ident, erreur in f]
-    if os.path.exists(accueil):
+    for accueil in filter(os.path.exists, accueils or [ACCUEIL]):
         acc = lire_accueil(accueil)
         reponses = acc.get("question", {}).get("reponses", [])
         cites = acc.get("recommandes", []) + [i for r in reponses for i in r.get("coche", [])]
-        fautes += [f"accueil : application {i} inconnue" for i in cites if i not in vus]
+        fautes += [f"{accueil} : application {i} inconnue" for i in cites if i not in vus]
         ouverts = acc.get("ordre", []) + [i for r in reponses for i in r.get("ouvre", [])]
-        fautes += [f"accueil : thème {i} inconnu" for i in ouverts if i not in themes | {WINDOWS}]
-        fautes += [f"accueil : réponse sans nom" for r in reponses if "nom" not in r]
-        fautes += [f"accueil : matériel de {i} sans entree ni gpu" for i, r in (acc.get("materiel") or {}).items()
+        fautes += [f"{accueil} : thème {i} inconnu" for i in ouverts if i not in themes | {WINDOWS}]
+        fautes += [f"{accueil} : réponse sans nom" for r in reponses if "nom" not in r]
+        fautes += [f"{accueil} : matériel de {i} sans entree ni gpu" for i, r in (acc.get("materiel") or {}).items()
                    if not (r or {}).keys() & {"entree", "gpu"}]
-        fautes += [f"accueil : matériel, application {i} inconnue" for i in acc.get("materiel") or {} if i not in vus]
+        fautes += [f"{accueil} : matériel, application {i} inconnue" for i in acc.get("materiel") or {} if i not in vus]
         if len(acc.get("recommandes", [])) > 3:
-            fautes.append("accueil : plus de trois recommandés")
+            fautes.append(f"{accueil} : plus de trois recommandés")
     print("\n".join(fautes) or f"Catalogue : {len(vus)} applications, aucune faute.")
     return 1 if fautes else 0
 
@@ -1527,7 +1527,7 @@ def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__)
         return 0
-    if args[:1] == ["--verifier"] and len(args) <= 3:  # fichiers en option, pour un essai hors du système
+    if args[:1] == ["--verifier"]:  # en option, hors du système : un catalogue, puis des accueils
         return verifier(*args[1:])
     if args == ["--travail"]:
         return travailler()
