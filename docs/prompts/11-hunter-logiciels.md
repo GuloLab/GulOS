@@ -62,10 +62,12 @@ de l'éditeur, conteneur. Vérifier la signature ou l'empreinte de chaque archiv
 - **Dans l'ISO :** Volatility 3, et les 15 outils recompilés par `gulo-tools` (liste dans `tools/gulo-tools/paquets`), dès
   qu'ils se construisent. Metasploit se recompile sans les bibliothèques d'Oracle, propriétaires.
 - **Chez l'éditeur, à la demande, par `gulo setup` :** AVML, Hayabusa, Velociraptor, ALEAPP, iLEAPP, MVT, capa, FLOSS,
-  oletools, maigret, SingleFile, PhoneInfoga ; et huit outils dont les sources prennent des bibliothèques sur le réseau à la
-  compilation, que `gulo-tools` fait sans réseau : Ghidra, Chainsaw, NetExec, Nuclei, httpx, Subfinder, feroxbuster, Amass. Les versions figées dans `packages/catalogue.yaml` l'emportent sur ce tableau.
-- **Chez l'éditeur aussi, mais pas encore proposés :** Autopsy, Zeek, SpiderFoot, GHunt, Carbon14, mitmproxy,
-  ligolo-ng, BloodHound et evil-winrm-py, après un essai concluant ; SecLists, quand `gulo setup` saura l'installer.
+  oletools, maigret, SingleFile, PhoneInfoga ; et onze outils dont les sources prennent des bibliothèques sur le réseau à la
+  compilation, que `gulo-tools` fait sans réseau : Ghidra, Chainsaw, NetExec, Nuclei, httpx, Subfinder, feroxbuster, Amass,
+  mitmproxy, ligolo-ng, evil-winrm-py. Les versions figées dans `packages/catalogue.yaml` l'emportent sur ce tableau.
+- **Chez l'éditeur, au premier lancement :** BloodHound, par `gulo-bloodhound` (Podman, images figées par empreinte).
+- **Chez l'éditeur aussi, mais pas encore proposés :** Autopsy, Zeek, SpiderFoot, GHunt et Carbon14, après un essai
+  concluant ; SecLists, quand `gulo setup` saura l'installer.
 
 **Pas par défaut, avec la raison :**
 

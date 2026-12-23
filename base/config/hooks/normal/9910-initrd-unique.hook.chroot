@@ -1,0 +1,9 @@
+#!/bin/sh
+# L'initrd n'est qu'une fois dans l'ISO, dans /live (build.sh l'exclut du SquashFS) : l'installateur l'y reprend, avant que
+# GRUB n'écrive son menu. Il est refait plus loin pour la machine.
+set -e
+for i in /boot/initrd.img-*; do
+	n=${i#/boot/}
+	printf '  - source: "/run/live/medium/live/%s"\n    sourcefs: "file"\n    destination: "/boot/%s"\n' "$n" "$n" \
+		>> /etc/calamares/modules/unpackfs.conf
+done

@@ -804,7 +804,7 @@ def fenetre(packs, accueil, nom):
     win.set_default_size(980, 680)
     win.set_position(Gtk.WindowPosition.CENTER)
     if os.path.exists(ICONE):
-        win.set_icon_from_file(ICONE)
+        win.set_icon(GdkPixbuf.Pixbuf.new_from_file_at_size(ICONE, 128, 128))  # 512 px : trop grand pour GTK, icône vide dans la barre
     win.connect("destroy", Gtk.main_quit)
     ecrans = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
     win.add(ecrans)

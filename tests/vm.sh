@@ -91,12 +91,12 @@ bureau() { # kde ou xfce : le bureau de l'édition de l'ISO (gulos-<édition>-�
   [[ $(sed -n 's/^DESKTOP="\(.*\)"/\1/p' "$(dirname "$0")/../editions/$e/edition.conf" 2>/dev/null) == kde ]] && echo kde || echo xfce
 }
 
-page_applications() { # l'ISO a-t-elle la page « Applications » de l'installateur ? (lecture seule)
+page() { # iso fichier : l'installateur de l'ISO a-t-il ce réglage, donc cette page ? (lecture seule)
   local m s r=1; m=$(mktemp -d)
   if mount -o loop,ro "$1" "$m" 2>/dev/null; then
     # Toutes les squashfs : la clé Master range le système en couches (live/<couche>.squashfs).
     for s in "$m"/live/*.squashfs; do
-      unsquashfs -l "$s" etc/calamares/modules/packagechooser-departs.conf 2>/dev/null | grep -q departs && { r=0; break; }
+      unsquashfs -l "$s" "etc/calamares/modules/$2" 2>/dev/null | grep -q "$2" && { r=0; break; }
     done
     umount "$m"
   fi
@@ -127,10 +127,13 @@ case $cmd in
     for a in "$@"; do case $a in luks) luks=1 ;; hors|bios) opts+=("$a") ;; esac; done
     rm -f "$d/disk.qcow2" "$d/vars" "$d/bios"
     # Plasma : icône en haut à gauche (double-clic) ; boutons de l'installateur placés autrement.
-    if [[ $(bureau "$iso") == kde ]]; then icone=D:57,42 installer=c:988,731 maintenant=c:638,436
+    # En BIOS, le résumé a une ligne de moins (pas de partition EFI) : le bouton « Installer » remonte de 16 pixels.
+    if [[ $(bureau "$iso") == kde ]]; then icone=D:57,42 installer=c:988,$([[ " $* " == *" bios "* ]] && echo 715 || echo 731) maintenant=c:638,436
     else icone=D:60,370 installer=c:1011,741 maintenant=c:806,429; fi
-    start "$iso" "${opts[@]}"; report 700 | grep -E '^(os|failed)='; sleep 15
-    act "$icone" s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
+    start "$iso" "${opts[@]}"; report 700 | grep -E '^(os|failed)='; sleep 30
+    # Hunter live : tous les disques sont protégés, l'installateur demande d'abord le numéro de série de celui à ouvrir.
+    if [[ ${iso##*/} == gulos-hunter-* ]]; then act "$icone" s:15 t:GULOS-VM k:ret; else act "$icone"; fi
+    act s:45 c:1011,691 s:6 c:1011,691 s:6 c:1011,691 s:8 c:338,181 s:4
     # En BIOS, le choix du disque de GRUB décale la page de 31 pixels.
     if ((luks)); then
       y=505; [[ ! -f $d/bios ]] || y=474
@@ -139,7 +142,9 @@ case $cmd in
     act c:1011,691 s:8 c:430,161 t:test s:2 c:430,341 t:testgulos c:637,341 t:testgulos s:3
     act c:1011,691 s:8
     # Page « Applications » (packagechooser, un choix fait d'avance), dans les ISO qui l'ont.
-    ! page_applications "$iso" || act c:1011,691 s:8
+    ! page "$iso" packagechooser-departs.conf || act c:1011,691 s:8
+    # Page « Outils » de Hunter et de Master : tous les domaines cochés, rien à changer.
+    ! page "$iso" netinstall-domaines.conf || act c:1011,691 s:8
     act "$installer" s:5 "$maintenant" s:20; shot ;;
   fin) # Une ISO récente écrit GULOS-INSTALLATION-FINIE sur le port série (shellprocess@fin) : seul signe sûr.
     # Plus ancienne : la ligne « Terminer » prend la couleur d'accent au point 145,465, et le disque ne travaille plus

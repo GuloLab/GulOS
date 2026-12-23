@@ -21,3 +21,18 @@ done
 # Le réseau « default » de libvirt démarrerait dnsmasq, qui écoute : il se lance depuis virt-manager s'il le faut.
 rm -f /etc/libvirt/qemu/networks/autostart/default.xml
 # freshclam ne tourne pas seul : les signatures de ClamAV se mettent à jour à la demande (sudo freshclam).
+# live-build installe un à un tous les paquets de gulo-tools. Ceux que la liste ne nomme pas (kismet-core…) redeviennent
+# de simples dépendances : « gulo arsenal retirer » emporte alors l'outil entier.
+apt-mark showmanual | LC_ALL=C xargs apt-cache policy | awk '/^[^ ]/ { p = $1; sub(/:.*/, "", p); v[p] = 1 } /^ .*http/ { delete v[p] }
+  END { for (p in v) if (p !~ /^gulo-/) print p }' | sort > /tmp/locaux
+sed '/^#/d' /usr/share/gulos/arsenal | tr ' ' '\n' | sort -u | comm -13 - /tmp/locaux | xargs -r apt-mark auto > /dev/null
+rm /tmp/locaux
+apt-get -y autoremove
+# ZAP envoie des statistiques à son éditeur au premier lancement : coupé ici, réactivable dans ses options (Call Home).
+sed -i 's|^<config>$|&\n\t<callhome><tel><enabled>false</enabled></tel></callhome>|' /usr/share/zaproxy/xml/config.xml
+grep -q '<callhome>' /usr/share/zaproxy/xml/config.xml
+# Volatility 3 : absent de Debian, pris chez son éditeur, versions et sommes fixées (packages/outils/volatility3.txt).
+/usr/lib/gulos/outil-editeur installer volatility3
+vol --help > /dev/null
+# Menu par espace, d'après les outils réellement installés.
+gulo-arsenal _menu

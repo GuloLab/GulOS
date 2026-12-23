@@ -8,7 +8,7 @@ Wants=dbus.socket systemd-logind.service
 [Service]
 # Pas de Conflicts= : même condition non remplie (système installé), il arrêterait le terminal de la console.
 ExecStartPre=-+/usr/bin/systemctl stop getty@tty1.service
-User=gulo
+User=GulOS
 PAMName=login
 TTYPath=/dev/tty1
 TTYReset=yes
@@ -18,7 +18,10 @@ StandardInput=tty-fail
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 QT_QPA_PLATFORM=wayland LIBSEAT_BACKEND=logind
-ExecStart=/usr/bin/cage -s -- /usr/lib/gulos/start-installer
+# cage ne lit pas la disposition du système : sans XKB_DEFAULT_*, le clavier serait en QWERTY et un mot de passe saisi
+# sur un clavier AZERTY s'enregistrerait déformé (la console, elle, suit /etc/default/keyboard, écrit par live-config).
+EnvironmentFile=-/etc/default/keyboard
+ExecStart=/usr/bin/env XKB_DEFAULT_LAYOUT=${XKBLAYOUT} XKB_DEFAULT_VARIANT=${XKBVARIANT} XKB_DEFAULT_OPTIONS=${XKBOPTIONS} /usr/lib/gulos/start-installer
 Restart=on-failure
 
 [Install]

@@ -18,5 +18,10 @@ set -- -q -y --no-install-recommends -o DPkg::Lock::Timeout=300 -o Acquire::Retr
 timeout "$delai" apt-get "$@" update
 timeout "$delai" apt-get "$@" --download-only install brave-origin
 apt-get "$@" install brave-origin
+# Réglage de départ des nouveaux profils : couleurs du bureau (1 : GTK, 2 : Qt), que chacun peut changer ensuite.
+if [ -x /usr/bin/plasmashell ]; then t=2; else t=1; fi
+for d in /opt/brave.com/*/; do
+	[ ! -d "$d" ] || printf '{"extensions":{"theme":{"system_theme":%s}}}\n' "$t" > "${d}initial_preferences"
+done
 apt-get clean
 rm -f "$temoin"

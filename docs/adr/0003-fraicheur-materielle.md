@@ -1,6 +1,6 @@
 # ADR 0003 : noyau, graphismes et outils absents de Debian
 
-**Statut :** accepté pour le noyau (2026-12-18) ; Mesa, NVIDIA et `gulo-tools` proposés
+**Statut :** accepté pour le noyau (2026-12-18) , `gulo-tools` et Mesa (2026-12-22) ; NVIDIA proposé
 
 **Décision.**
 - **Noyau : Debian (backports) pour toutes les éditions**, sans recompilation. Celui d'Ubuntu est réservé à
@@ -8,8 +8,11 @@
 - **Mesa : backports Debian** pour Den et Frenzy ; Kit garde celui de trixie (ADR 0006).
 - **NVIDIA : dépôt officiel NVIDIA pour Debian 13** (nvidia-open 620.70.10). Debian en est resté
   à 550.163, même dans sid. Les cartes trop anciennes pour les modules ouverts sont à traiter à part.
-- **`gulo-tools`** empaquette ce qui manque : `grub-btrfs`, ordonnanceurs scx, Volatility 3,
-  Autopsy récent (Debian livre la 2.24).
+- **`gulo-tools` recompile sur Debian 13 les sources de Kali, sinon de Parrot** (`tools/gulo-tools/construire`).
+  Aucun dépôt ni binaire de ces distributions dans le système : seules leurs sources, signature du dépôt et empreintes
+  vérifiées, compilées sans réseau. Un paquet qui remplacerait un paquet de Debian n'est pas construit. Les
+  rétroportages de Debian ne servent qu'à compiler (debhelper, Go, Rust). Ce qu'aucun des deux ne fournit
+  (ordonnanceurs scx, Volatility 3 récent, Autopsy 4) reste à empaqueter.
 
 **Pourquoi Debian.** Son shim est signé par les autorités Microsoft de 2011 et 2023, celui d'Ubuntu par la seule
 autorité de 2011 : un PC qui n'accepte que 2023 refuserait l'ISO sous Secure Boot.

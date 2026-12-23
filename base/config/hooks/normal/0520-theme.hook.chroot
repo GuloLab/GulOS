@@ -231,7 +231,10 @@ def gtk4(palettes):
                 view_bg='surface', view_fg='texte', headerbar_bg='fond', headerbar_fg='texte', card_bg='elevee',
                 card_fg='texte', popover_bg='elevee', popover_fg='texte', dialog_bg='elevee', dialog_fg='texte',
                 sidebar_bg='fond', sidebar_fg='texte')
-    Path('/usr/share/gulos/gtk4.css').write_text(
+    # Écrite dans chaque dossier personnel plutôt qu'importée de /usr : les Flatpak ne voient pas celui du système.
+    o = Path('/etc/skel/.config/gtk-4.0/gtk.css')
+    o.parent.mkdir(parents=True, exist_ok=True)
+    o.write_text(
         # Fichiers remplace l'accent par un gris dans sa grille : les mêmes valeurs y sont reposées.
         ':root, .nautilus-grid-view gridview, .nautilus-network-view listview {\n' + ''.join(f"  --{k.replace('_', '-')}-color: {selon_mode(v)};\n" for k, v in noms.items()) + """}
 /* GNOME signale la sélection en gris : elle prend l'accent, comme sous les autres bureaux. */
@@ -254,8 +257,8 @@ def vignette(chemin, p):
                        + bloc(b'IDAT', zlib.compress(b''.join(lignes))) + bloc(b'IEND', b''))
 
 
-def kde(mode, p, palettes):
-    """Schéma de couleurs et thème global de Plasma, proposés par la bascule clair/sombre de ses réglages."""
+def couleurs_kde(p, palettes):
+    """Sections de couleurs de kdeglobals, lues par Plasma et par toute application Qt."""
     def jeu(nom, fond, autre, q=p, sel=False):
         d = lambda cle: ','.join(map(str, rgb(q[cle])))
         textes = dict(Active='accent', Inactive='texte2', Link='accent', Negative='erreur', Neutral='alerte',
@@ -263,13 +266,18 @@ def kde(mode, p, palettes):
         return f'[Colors:{nom}]\nBackgroundAlternate={d(autre)}\nBackgroundNormal={d(fond)}\n' + ''.join(
             f'Decoration{k}={d("accent")}\n' for k in ('Focus', 'Hover')) + ''.join(
             f'Foreground{k}={d("sur_accent" if sel else v)}\n' for k, v in textes.items()) + '\n'
-    n, d = f'GulOS-{mode}', lambda cle: ','.join(map(str, rgb(p[cle])))
-    couleurs = ''.join((
+    d = lambda cle: ','.join(map(str, rgb(p[cle])))
+    return ''.join((
         jeu('Window', 'fond', 'surface'), jeu('View', 'surface', 'elevee'), jeu('Button', 'elevee', 'surface'),
         jeu('Header', 'fond', 'surface'), jeu('Header][Inactive', 'fond', 'surface'), jeu('Tooltip', 'elevee', 'surface'),
         jeu('Selection', 'accent', 'accent', sel=True), jeu('Complementary', 'fond', 'surface', palettes['Sombre']),
         f"[WM]\nactiveBackground={d('fond')}\nactiveBlend={d('texte')}\nactiveForeground={d('texte')}\n"
         f"inactiveBackground={d('fond')}\ninactiveBlend={d('texte2')}\ninactiveForeground={d('texte2')}\n\n"))
+
+
+def kde(mode, p, palettes):
+    """Schéma de couleurs et thème global de Plasma, proposés par la bascule clair/sombre de ses réglages."""
+    n, couleurs = f'GulOS-{mode}', couleurs_kde(p, palettes)
     # Sans tiret : Plasma le retire du nom avant de chercher le fichier, et la bascule ne trouverait rien.
     schema = f'GulOS{mode}'
     Path('/usr/share/color-schemes').mkdir(exist_ok=True)
@@ -304,14 +312,35 @@ cursorTheme=breeze_cursors
 library=org.kde.breeze
 theme=Breeze
 
-[KSplash]
-Engine=none
-Theme=None
+[ksplashrc][KSplash]
+Engine=KSplashQML
+Theme={ident}
+""")
+    # Écran d'ouverture de session : celui de Plasma montre son propre logo.
+    (laf / 'contents/splash').mkdir()
+    (laf / 'contents/splash/Splash.qml').write_text(f"""import QtQuick
+Rectangle {{
+    property int stage // de 1 à 6, donné par ksplashqml
+    color: "{p['fond']}"
+    Image {{
+        id: logo
+        anchors.centerIn: parent
+        source: "file:///usr/share/gulos/logo.png"
+        sourceSize: Qt.size(192, 192)
+    }}
+    Rectangle {{
+        anchors {{ top: logo.bottom; topMargin: 32; left: logo.left }}
+        width: logo.width * Math.min(stage, 6) / 6
+        height: 3
+        color: "{p['accent']}"
+        Behavior on width {{ NumberAnimation {{ duration: 300 }} }}
+    }}
+}}
 """)
     konsole(mode, p)
     if mode == 'Sombre':
         # Mode par défaut, aussi pour SDDM, qui n'a pas de réglages personnels.
-        Path('/etc/xdg/kdeglobals').write_text(f"""{couleurs}[General]
+        reglages = f"""{couleurs}[General]
 ColorScheme={schema}
 font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
@@ -326,7 +355,12 @@ LookAndFeelPackage={ident}
 DefaultLightLookAndFeel=org.gulos.clair
 DefaultDarkLookAndFeel=org.gulos.sombre
 widgetStyle=Breeze
-""")
+"""
+        Path('/etc/xdg/kdeglobals').write_text(reglages)
+        Path('/etc/xdg/ksplashrc').write_text(f'[KSplash]\nEngine=KSplashQML\nTheme={ident}\n')
+        o = Path('/etc/skel/.config/kdeglobals')  # les Flatpak ne voient que celui du dossier personnel
+        o.parent.mkdir(parents=True, exist_ok=True)
+        o.write_text(reglages)
         for pkg_name, pkg_title, prefix, base_file in (
             ('GulOS', 'GulOS', 'wallpaper', '/usr/share/gulos/wallpaper.png'),
             ('GulOS-SansLogo', 'GulOS (sans logo)', 'wallpaper-sans-logo', '/usr/share/gulos/wallpaper-sans-logo.jpg'),
@@ -485,6 +519,10 @@ def installateur(p):
     d = Path('/etc/calamares/branding/gulos')
     desc = d / 'branding.desc'
     desc.write_text(re.sub(r'@([A-Z_]+)@', lambda m: p[m[1].lower()], desc.read_text()))
+    # Coche, point et tiret : l'état d'une case ne doit pas se lire à sa seule couleur.
+    for n, trait, large in ('coche', 'M3 7.5l2.8 2.8L11 4.5', 2), ('tiret', 'M4 7h6', 2), ('point', 'M7 7h.01', 6):
+        (d / f'{n}.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14">'
+                                    f'<path d="{trait}" fill="none" stroke="{p["sur_accent"]}" stroke-width="{large}" stroke-linecap="round"/></svg>\n')
     (d / 'stylesheet.qss').write_text(f"""
 QWidget {{ background-color: {p['fond']}; color: {p['texte']}; }}
 QLabel, QCheckBox, QRadioButton {{ background-color: transparent; }}
@@ -492,12 +530,16 @@ QLineEdit, QComboBox, QAbstractItemView, QTextEdit, QPlainTextEdit, QTextBrowser
   background-color: {p['surface']}; color: {p['texte']}; border: 1px solid {p['contour']}; border-radius: 3px; padding: 3px;
   selection-background-color: {p['accent']}; selection-color: {p['sur_accent']}; }}
 QAbstractItemView {{ border-color: {p['bordure']}; }}
-QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px; border: 1px solid {p['contour']};
-  border-radius: 3px; background-color: {p['surface']}; }}
+QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {{ width: 14px; height: 14px;
+  border: 1px solid {p['contour']}; border-radius: 3px; background-color: {p['surface']}; }}
 QRadioButton::indicator {{ border-radius: 8px; }}
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background-color: {p['accent']}; }}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked, QAbstractItemView::indicator:checked,
+QAbstractItemView::indicator:indeterminate {{ background-color: {p['accent']}; image: url({d}/coche.svg); }}
+QRadioButton::indicator:checked {{ image: url({d}/point.svg); }}
+QAbstractItemView::indicator:indeterminate {{ image: url({d}/tiret.svg); }}
 QCheckBox::indicator:hover, QCheckBox::indicator:focus, QRadioButton::indicator:hover, QRadioButton::indicator:focus,
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ border-color: {p['accent']}; }}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked, QAbstractItemView::indicator:checked,
+QAbstractItemView::indicator:indeterminate {{ border-color: {p['accent']}; }}
 /* Calamares écrit la légende des partitions en noir, sans réglage possible : il lui faut un fond clair. */
 PartitionLabelsView {{ background-color: {p['texte']}; }}
 QPushButton {{ background-color: {p['elevee']}; border: 1px solid {p['contour']}; border-radius: 3px; padding: 5px 12px; }}
@@ -507,6 +549,51 @@ QProgressBar {{ background-color: {p['surface']}; border: 1px solid {p['bordure'
 QProgressBar::chunk {{ background-color: {p['accent']}; }}
 QToolTip {{ background-color: {p['elevee']}; color: {p['texte']}; border: 1px solid {p['bordure']}; }}
 """)
+
+
+def flatpak(modes):
+    """Les Flatpak ne voient ni /usr ni /etc : le thème GTK 3 leur est donné comme extension, et les réglages de couleurs
+    du dossier personnel leur sont ouverts en lecture, fichier par fichier (gtk-3.0 contient aussi les signets)."""
+    for m in modes:
+        e = Path(f'/var/lib/flatpak/extension/org.gtk.Gtk3theme.GulOS-{m}/x86_64/3.22')
+        shutil.rmtree(e, ignore_errors=True)
+        shutil.copytree(f'/usr/share/themes/GulOS-{m}/gtk-3.0', e)
+    o = Path('/var/lib/flatpak/overrides/global')
+    o.parent.mkdir(parents=True, exist_ok=True)
+    o.write_text('[Context]\nfilesystems=' + ''.join(f'xdg-config/{f}:ro;' for f in (
+        'gtk-4.0/gtk.css', 'gtk-3.0/gtk.css', 'gtk-3.0/colors.css', 'gtk-3.0/settings.ini', 'kdeglobals')) + '\n')
+
+
+def qt_xfce(palettes):
+    """Xfce : les applications Qt 5 et Qt 6 lisent kdeglobals (Xsession.d/60gulos-qt) ; gulos-apparence change de mode."""
+    for m, p in palettes.items():
+        t = f"""{couleurs_kde(p, palettes)}[General]
+ColorScheme=GulOS{m}
+font=Inter,10,-1,5,50,0,0,0,0,0
+
+[Icons]
+Theme=GulOS-{m}
+
+[KDE]
+widgetStyle=Fusion
+"""
+        o = Path(f'/usr/share/gulos/qt/{m}')
+        o.parent.mkdir(exist_ok=True)
+        o.write_text(t)
+        if m == 'Sombre':
+            Path('/etc/xdg/kdeglobals').write_text(t)
+
+
+def applications(p):
+    """Applications qui ont leur propre habillage et savent prendre le nôtre, livrées ou ajoutées ensuite."""
+    for nom, texte in {
+            'keepassxc/keepassxc.ini': '[GUI]\nApplicationTheme=classic\n',  # « classic » : le style du bureau
+            'flameshot/flameshot.ini': f"[General]\nuiColor={p['accent']}\ncontrastUiColor={p['fond']}\n",
+            'obs-studio/global.ini': '[Appearance]\nTheme=com.obsproject.System\n',
+            'obs-studio/user.ini': '[Appearance]\nTheme=com.obsproject.System\n'}.items():
+        o = Path('/etc/skel/.config') / nom
+        o.parent.mkdir(parents=True, exist_ok=True)
+        o.write_text(texte)
 
 
 def lire(chemin):
@@ -522,7 +609,7 @@ if sys.argv[1:]:
 
 conf = lire('/usr/share/gulos/theme.conf')
 palettes = {m: palette(conf['ACCENT'], conf['NEUTRE'], m) for m in ('Sombre', 'Clair')}
-avec_arc, plasma = Path('/usr/share/themes/Arc').exists(), Path('/usr/share/plasma').exists()
+avec_arc, plasma = Path('/usr/share/themes/Arc').exists(), Path('/usr/bin/plasmashell').exists()
 # Papirus vient de desktops/commun : sans lui, l'édition n'a pas de bureau (Burrow) et ne garde que l'installateur.
 bureau = Path('/usr/share/icons/Papirus').exists()
 for mode, p in palettes.items():
@@ -537,8 +624,14 @@ for mode, p in palettes.items():
         icones(mode, conf['DOSSIERS'])
     if plasma:
         kde(mode, p, palettes)
+xfce = Path('/usr/bin/xfce4-session').exists()
 if bureau:
     gtk4(palettes)
+    flatpak(palettes if avec_arc else ())
+if xfce:
+    qt_xfce(palettes)
+if xfce or plasma:
+    applications(palettes['Sombre'])
 if Path('/usr/share/gnome-shell/gnome-shell-theme.gresource').exists():
     gnome(palettes, conf['ACCENT'])
 if Path('/usr/bin/xfce4-terminal').exists():

@@ -3,6 +3,7 @@
 # plus récent) ou de Parrot. Aucun binaire de ces distributions n'est installé : seules leurs sources, dont la signature
 # du dépôt et les empreintes sont vérifiées. Les dépendances absentes de Debian sont recompilées de même, en chaîne.
 # Usage, en root : tools/gulo-tools/construire [source...]        défaut : la liste tools/gulo-tools/paquets
+# Avec des noms, essai de construction seul : hunter/ et rapport.tsv ne changent pas. Code 1 si un outil est bloqué.
 # Sortie dans $GULOS_WORK/gulo-tools (défaut /srv/gulos-work/gulo-tools) :
 #   depot/        tout ce qui a été construit, dépendances de construction comprises ;
 #   hunter/       ce que build.sh met dans Hunter : les outils et leurs dépendances absentes de Debian ;
@@ -98,7 +99,7 @@ construire() { # source [profondeur]
   ((${#m[@]} == 0)) || dans apt-get install -y -q "${m[@]}" >> "$J/$s.log" 2>&1
   unshare -n chroot "$C" env LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS="nocheck parallel=$(nproc)" \
     sh -c "cd /build/$s/src && dpkg-buildpackage -b -uc -us" >> "$J/$s.log" 2>&1 || { etat[$s]="bloqué : échec de compilation (journaux/$s.log)"; return 1; }
-  find "$C/build/$s" -maxdepth 1 -name '*.deb' ! -name '*-dbgsym_*' -exec cp {} "$DEP/" \;
+  find "$C/build/$s" -maxdepth 1 -name '*.deb' ! -name '*-dbgsym_*' -exec cp -t "$DEP/" {} + || { etat[$s]="bloqué : copie des paquets"; return 1; }
   echo "$ver" > "$F/$s"; etat[$s]="construit $ver"; indexer
 }
 
@@ -121,6 +122,9 @@ for s in "${cibles[@]}"; do
   livrer[$s]=$(printf '%s\n' "${r[@]}" | sed -n 's/^livrer //p' | paste -sd ' ')
 done
 
+bloques() { for s in "${cibles[@]}"; do [[ ${etat[$s]} != bloqué* ]] || { echo "$s : ${etat[$s]}" >&2; k=1; }; done; return "${k:-0}"; }
+(($# == 0)) || { bloques; exit; } # outils nommés : essai de construction seul, le dossier livré garde la liste complète
+
 # 5. Dossier livré à build.sh, et rapport.
 rm -rf "${W:?}/hunter"; mkdir -p "$W/hunter"
 fichier() { awk -v p="$1" '/^Package: / {n = $2} /^Filename: / && n == p {f = $2} END {if (f) print f}' "$DEP/Packages"; }
@@ -133,3 +137,4 @@ for s in "${cibles[@]}"; do
 done
 echo "Construits : $(grep -c $'\tconstruit' "$W/rapport.tsv") sur ${#cibles[@]} ; livrés à Hunter : $(ls "$W/hunter" | wc -l) paquets, $(du -sm "$W/hunter" | cut -f1) Mo"
 sed 's/\t/ | /g' "$W/rapport.tsv" | cut -c1-220
+bloques

@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 22 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 23 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -17,32 +17,52 @@
 - Vérifier `ls /dev/kvm`. Sans KVM, tout fonctionne mais lentement : environ 2 min par démarrage et 13 min par installation.
 - KVM absent de WSL sur processeur AMD : bogue de Windows 24H2 (KB5127648, build 26100.9711), corrigé en 25H2 à partir du build 26200.10253.
 
-## ISO finales du 22 décembre
+## ISO finales du 22 décembre (soir)
 
-Construites depuis main (acb1c32, fonds d'écran multi-résolutions compris), en zstd 19 :
+Refaites depuis le classement ISO ou téléchargement ([niveaux/](niveaux/README.md)), en zstd 19, blocs de 1 Mio, un seul initrd :
 
-| ISO | Taille |
-|---|---|
-| Kit | 1 798 Mio |
-| Den | 2 231 Mio |
-| Frenzy | 2 258 Mio |
-| Hunter | 3 384 Mio |
-| Ghost | 1 816 Mio |
-| Burrow | 1 472 Mio |
-| Master (installation, profils) | 3 541 Mio |
-| Clé de Master (5 éditions en couches) | 5 863 Mio, contre 11 486 Mio pour les ISO séparées |
+| ISO | Taille | Avant (matin) | Paquets |
+|---|---|---|---|
+| Kit | 1 424 Mio | 1 798 | 1 152 |
+| Den | 1 967 Mio | 2 231 | 1 577 |
+| Frenzy (pilote libre seul, sans NVIDIA) | 1 939 Mio | 2 258 | 1 566 |
+| Hunter | 3 361 Mio | 3 384 | 2 785 |
+| Ghost (images Whonix et trousse comprises ; refait le 23, plafond 5 Go) | 3 887 Mio | 1 816 | 1 230 |
+| Burrow | 1 207 Mio | 1 472 | 740 |
+| Master (installation, profils) | 3 524 Mio | 3 541 | 2 935 |
+| Clé de Master (5 éditions en couches ; refaite le 23 avec ce Ghost) | 7 305 Mio, contre 12 579 pour les ISO séparées | 5 863 | – |
+
+Sessions live : compte `GulOS`, mot de passe égal au nom de l'édition en minuscules (`kit`, `den`, `frenzy`, `hunter`, `ghost`, `burrow`, `master`).
+
+Sous QEMU avec KVM :
 
 | Test | Résultat |
 |---|---|
-| `tests/boot.sh` sur les 7 ISO (BIOS, UEFI, Secure Boot, sous QEMU) | 25 vérifications sur 25 pour chacune, aucun service en échec |
-| Clé de Master : `master-boot.sh` (5 éditions × 3 firmwares) | 125 vérifications sur 125 |
-| Clé de Master : `master-garde.sh`, `master-bloqueur.sh` | 4 sur 4 ; bloqueur actif dans Hunter seulement, disque témoin intact |
-| Clé de Master : `master-installation.sh` | Kit installé depuis les couches de la clé, aucun service en échec |
-| Clé de Master : assemblage | chaque empilement comparé fichier par fichier à l'ISO de son édition : aucune différence |
-| Master installé : `master-profils.sh` | 44 vérifications : comptes Den, Frenzy et Hunter séparés (dossiers en 0700, hors sudo), polkit refuse aux profils les volumes des autres comptes |
-| VirtualBox 7.2 sous Windows (`tests/virtualbox.ps1`, mêmes vérifications que `boot.sh`) | Kit, Frenzy, Hunter, Burrow et Master : BIOS, UEFI et Secure Boot réussis. Den : BIOS bloqué une fois, machine chargée, puis réussi 2 fois sur 2 au repos. Ghost : USBGuard échouait sans contrôleur USB, corrigé en chargeant `usbcore` au démarrage , puis BIOS, UEFI et Secure Boot réussis sans service en échec. Les blocages restants (Den en BIOS, Ghost et Kit en Secure Boot) sont intermittents : ils surviennent quand la machine est chargée, avec VirtualBox passant par Hyper-V. |
+| Contenu des 7 ISO : chaque fichier de paquet comparé à sa somme MD5 | Conforme ; seuls écarts, les fichiers que GulOS remplace exprès |
+| `tests/boot.sh` sur les 7 ISO (BIOS, UEFI, Secure Boot) | Réussi, aucun service en échec |
+| Installation en clair (UEFI et BIOS) et chiffrée (LUKS2) de Kit, Den, Frenzy, Hunter et Master | Réussies, aucun service en échec. Ghost, en UEFI seulement : en clair 13 min, chiffrée 11 min 30, aucun paquet réseau émis |
+| RAM à l'ouverture de session | Installé : Kit 686 Mo (objectif : 700), Den 1 263 à 1 371, Frenzy 1 395 à 1 430, Hunter 1 238 à 1 336 ; en live : Ghost 826 à 838, Burrow 504 à 515 |
+| Affichage minimal au menu de démarrage | Bureau atteint et aucun service en échec sur Kit, Den, Frenzy, Hunter et Master |
+| Burrow : installateur parlé, services (`burrow.sh`), garde et restauration sur une autre machine (`garde.sh`) | Réussis |
+| Master installé : `master-profils.sh` | 44 vérifications sur 44 |
+| Hunter : bloqueur d'écriture en live et installé, dossier d'enquête, espaces, outils | Bloqueur : 423 essais sur 423 en live, puis autant une fois installé ; dossier d'enquête 23 sur 23 ; espaces 9 sur 9 ; `gulo arsenal doctor`, 17 outils sur 17. Passés sur l'ISO d'avant le correctif de l'affichage minimal, dont le noyau, udev et le bloqueur sont identiques |
+| Clé de Master : assemblage | 789 834 fichiers comparés aux ISO des éditions, aucune différence |
+| Clé de Master : `master-boot.sh`, `master-garde.sh`, `master-installation.sh`, `master-bloqueur.sh` | Démarrage : 5 éditions, 3 modes chacune, 155 vérifications sur 155 ; garde 4 sur 4 ; Kit installé depuis la clé ; bloqueur actif dans Hunter seulement, disque témoin intact |
+| Ghost : suites de `tests/ghost.sh` | Sur l'ISO du 23, installée en clair : défaut 92 sur 92, hôte 40, trousse 17, WireGuard 15, VPN 123, MTU 9, OnionShare 108, tous conformes, 0 fuite ; le témoin voit bien la fuite provoquée. Modes : 60 sur 61 au premier passage (page de vérification de Tor sans réponse par un pont, un seul essai, cause non relevée), puis 61 sur 61 sans rien changer ; 0 fuite aux deux. L'essai fait depuis trois tentatives et note l'erreur de chacune : 61 sur 61, à la première tentative. Vraie construction de la trousse par Tor : 14 sur 14, sur le Ghost du 22 avec le `gulo-ghost` du 23 |
+| Ghost installé chiffré : urgence, mot de passe de destruction, coupure de courant | 58 essais sur 58, 3 sur 3, 3 sur 3 |
 
-Frenzy : Mesa 26.1.6 des rétroportages, `preempt=full`, NTSYNC et GameMode, mises à jour retenues pendant une partie. Den : Kup réglé d'avance, Vorta sans publicité pour BorgBase ; Vorta et Kup s'installent depuis le catalogue.
+VirtualBox (`tests/virtualbox.ps1`) n'a pas été rejoué sur ces ISO. Sur celles du matin, les sept démarraient en BIOS, UEFI et Secure Boot, avec des blocages intermittents quand la machine était chargée.
+
+« Affichage minimal » restait figé sur l'animation de démarrage dans les éditions sous Plasma (10 démarrages d'essai sur 10 avec `tests/vm.sh`). Plymouth laissait la console en mode graphique, le noyau refusait d'en changer et Xorg attendait sans fin. `sddm.service.d/gulos.conf` remet la console en mode texte avant SDDM. Den, Frenzy, Hunter, Master et la clé ont été refaits avec ce correctif.
+
+### Mémoire abîmée pendant la construction
+
+Le 22 décembre, des données ont changé en mémoire sur le PC de construction : panique du noyau de WSL, fichiers mal extraits, deux octets remplacés par `08 00` dans la copie en cache d'une ISO intacte sur le disque, et une passerelle Whonix dont le noyau s'est arrêté 16 s après son démarrage (`__kmalloc_node`, pointeur illisible). La cause n'est pas établie. WSL (6.18.58) et ses VM imbriquées sont suspects, sans preuve ; Windows n'a signalé aucune erreur de mémoire, mais MemTest86 n'a pas été passé. En attendant :
+
+- relire tout fichier à livrer directement sur le disque (`dd iflag=direct … | sha256sum`), aucune VM de Ghost en marche ;
+- ne pas assembler la clé pendant une suite de Ghost : une copie de `whonix.squashfs` y a été abîmée, puis refaite ;
+- une suite de Ghost rouge parce qu'une passerelle ne répond pas : lire son écran dans le journal de l'essai (« INFO écran de la passerelle »), puis rejouer la suite ;
+- sous WSL, couper l'échange (`swapoff -a`) et le déplacement de pages (`vm.compaction_proactiveness=0`, `transparent_hugepage/defrag=never`, `khugepaged` à l'arrêt) avant les suites de Ghost.
 
 ## Essais antérieurs (18 au 20 décembre)
 
@@ -105,13 +125,19 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 1. Matériel réel, depuis une clé USB (et Ventoy) : vraie carte graphique (gamescope, Steam et Wine avec un vrai jeu, NVIDIA), Wi-Fi, Bluetooth, empreinte, Thunderbolt, scanner. Mesurer la référence de `gulo-bench` pour Frenzy ([frenzy.md](frenzy.md)).
 2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
 3. Ghost : essai avec un vrai compte VPN par le responsable du projet, selon la procédure du [prompt 31](prompts/31-ghost-vpn-destruction.md) ([ghost.md](ghost.md)).
-4. Rejouer sur les ISO finales ce qui ne l'a pas été : suites de Ghost (`tests/ghost*.sh`) et de Burrow, installations chiffrée (LUKS) et en BIOS, démarrage `toram`.
-5. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
+4. À la prochaine reconstruction : dans Hunter et Master, `gulo-arsenal doctor` trouve aussi `john` et `mkfs.ext4` et dit « retiré » pour un outil parti avec son domaine (dans les ISO du 22 décembre, lancer `gulo arsenal doctor`, et lire « ÉCHEC » comme « absent » pour ces outils-là) ; `outil-editeur` annonce maintenant une coupure de réseau pour ce qu'elle est (corrigé dans les sources et dans les ISO de Den, Frenzy, Hunter, Ghost, Master et de la clé ; celles de Kit et Burrow parlent encore d'une somme fausse, sans rien installer). Refuser aussi, dans `tools/gulo-tools/construire`, un index Kali ou Parrot périmé. `gulo-bloodhound` vouvoie alors que le reste de GulOS tutoie.
+5. Metasploit : le recompiler sans les bibliothèques d'Oracle, puis l'essayer. Autres outils de Hunter pas encore proposés : [11-hunter-logiciels.md](prompts/11-hunter-logiciels.md).
+6. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
+7. Démarrage `toram` (système copié en mémoire) : jamais essayé, sur aucune ISO.
+8. Ghost : raccourcir l'installation, 13 min en VM, longtemps arrêtée à 21 %. Les deux images de Whonix font 100 Go en apparence, presque vides, et l'installateur lit tous ces zéros.
+9. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. Restent la clé de signature, à créer par le responsable du projet, la construction automatique des ISO et la reconstruction comparée.
 
 Limites connues :
 
+- Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. L'installateur ne coche pas le chiffrement d'office, et il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
+- Menu de Plasma, vu dans Hunter : les icônes des catégories (Aide, Développement, Graphisme…) sont gris foncé sur fond sombre, peu lisibles.
 - La demande de phrase secrète est en anglais et affiche l'identifiant technique du disque.
 - « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
 - Konsole prend le mode courant à son lancement : une fenêtre déjà ouverte garde ses couleurs. La zone de texte des éditeurs GTK 4 garde ses couleurs neutres.
@@ -123,18 +149,15 @@ Limites connues :
 - Haruna (Den) a affiché un quadrillage noir sur une vidéo, en VM sans carte graphique : à revoir sur du matériel réel.
 - Le pare-feu refuse toute connexion entrante sauf mDNS : KDE Connect (catalogue de Den) ne peut sans doute pas être joint. Non essayé ; ouvrir un port demande une décision.
 - Plasma et Frenzy installés avant le 19 décembre à 22 h 48 : écran noir possible au démarrage, qu'un changement de console (Ctrl+Alt+F2 puis F1) débloque. Corrigé par `sddm.service.d/gulos.conf`.
-- Archives RAR : aucune solution retenue. Den n'a pas de clavier visuel.
+- Archives RAR : aucune solution retenue. Clavier visuel : Maliit est livré sous Plasma, à activer dans les réglages du clavier virtuel.
 - Sous VirtualBox, le menu GRUB affiche une boîte noire à la place du texte des entrées ; le démarrage se fait quand même. Sur un PC où tourne WSL2, VirtualBox passe par Hyper-V et devient lent : machine chargée (construction, autre VM, copie), des démarrages restent bloqués sur l'animation de démarrage, processeurs occupés, plus de 10 minutes (Den en BIOS, Kit et Ghost sous Secure Boot). Non reproduit machine au repos.
-- `gulo profile` et l'interface graphique de `gulo` ne sont pas écrits. Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
+- `gulo profile` n'est pas écrit : il dépend de l'[ADR 0009](adr/0009-bureaux-et-couleurs.md). Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
 
 ## Décisions en attente
 
-- **Hunter :** dépôt `gulo-tools` pour les outils absents de Debian.
 - **Ghost :** un mainteneur nommé. Sans lui, Ghost ne se publie pas.
-- **Den :** Mesa des rétroportages, comme Frenzy ? L'[ADR 0003](adr/0003-fraicheur-materielle.md) le dit seulement proposé.
-- **Master :** les profils Den, Frenzy et Hunter prennent le mot de passe du compte créé à l'installation. Imposer un changement à la première connexion si plusieurs personnes s'en servent ?
 - **Second bureau sur un système installé :** proposition dans l'[ADR 0009](adr/0009-bureaux-et-couleurs.md), rien n'est écrit.
-- **Licences :** redistribution des binaires de Canonical et de Brave dans une ISO publique non établie. Voir [licenses.md](licenses.md).
+- **Licences, avant toute publication d'une ISO :** vérifier la trousse de Ghost, image de Whonix modifiée, au regard de leur clause de marque. Les 14 paquets de micrologiciels non libres sont redistribuables sous conditions, dont un rappel des lois d'exportation sur la page de téléchargement. Les ISO ne contiennent aucun binaire de Canonical ni de Brave. Voir [licenses.md](licenses.md).
 
 ## Règles du projet
 

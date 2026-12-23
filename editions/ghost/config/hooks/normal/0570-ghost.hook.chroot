@@ -4,11 +4,13 @@ set -e
 systemd-sysusers gulos-ghost.conf
 # Le dossier des connexions de passt appartient au compte par défaut de libvirt ; les postes ont le leur (gulo-ghost).
 printf 'user = "ghost-passerelle"\ngroup = "kvm"\n' >> /etc/libvirt/qemu.conf
+# Arrêt de l'hôte : les VM s'éteignent ensemble, 60 s au plus ; par défaut, l'une après l'autre et 5 min chacune.
+printf 'PARALLEL_SHUTDOWN=20\nSHUTDOWN_TIMEOUT=60\n' >> /etc/default/libvirt-guests
 systemctl disable systemd-timesyncd.service libvirtd.service
 systemctl mask avahi-daemon.service avahi-daemon.socket
 rm -f /etc/libvirt/qemu/networks/autostart/default.xml
 # Aucune application en ligne sur l'hôte : le navigateur est dans les postes (voir aussi usr/lib/gulos/install-browser).
-DEBIAN_FRONTEND=noninteractive apt-get purge -y firefox-esr firefox-esr-l10n-fr gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
+DEBIAN_FRONTEND=noninteractive apt-get purge --autoremove -y firefox-esr firefox-esr-l10n-fr gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
 rm -f /usr/share/applications/gulos-navigateur.desktop
 # Images, identités et relais d'entrée de Tor hors du système : sinon, les instantanés de snapper les garderaient.
 m=/etc/calamares/modules/mount.conf
@@ -18,6 +20,9 @@ grep -q '/@tor }' $m
 printf 'DisableNetwork 1\n%%include /var/lib/tor/gulos/*.conf\n' >> /etc/tor/torrc
 install -d /var/lib/tor/gulos
 systemctl enable gulos-ghost.service
+# Images de Whonix : montées depuis la clé en live, copiées par l'installateur
+install -d /var/lib/gulos/ghost/images
+systemctl enable var-lib-gulos-ghost-images.mount
 # NetworkManager refuse un script de « dispatcher » qui n'est pas à root ou que d'autres peuvent modifier
 chown root: /etc/NetworkManager/dispatcher.d/90-gulos-ghost; chmod 755 /etc/NetworkManager/dispatcher.d/90-gulos-ghost
 # Urgence : raccourcis du bureau (dconf) et geste lancé par pkexec

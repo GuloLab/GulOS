@@ -2,7 +2,8 @@
 # Test bloquant de GulOS Ghost, à lancer en root (KVM imbriqué, 16 Go de RAM libres, accès à Internet) :
 #   tests/ghost.sh <disque.qcow2 d'un Ghost installé, images de Whonix importées>
 #   SUITE=modes PONTS=<fichier> tests/ghost.sh <disque>   les modes réseau, avec des ponts obfs4 qui répondent
-#   SUITE=trousse DUREE=5400 tests/ghost.sh <disque>      construit le gabarit (images LXQt) ; son disque sert ensuite aux autres essais
+#   SUITE=trousse tests/ghost.sh <disque>                 le gabarit : reprise, abandon, ménage, et la trousse livrée dans l'ISO
+#   SUITE=trousse-reelle DUREE=5400 tests/ghost.sh <disque>  une vraie construction par Tor, avant une publication
 #   ONIONSHARE=1 tests/ghost.sh <disque>                  les mêmes essais, la case OnionShare cochée pour alice seule
 #   tests/ghost.sh capture <fichier.pcap> [phases]        contrôle une capture seule
 #   SUITE=vpn tests/ghost.sh <disque>                     VPN puis Tor, derrière tests/ghost-routeur.sh (box et serveurs VPN de test)
@@ -26,11 +27,13 @@ capture() { # pcap [phases] [filtre] : ce que l'hôte émet, jugé selon la phas
   # temoin, temoin/<mode> : comme pont ou <mode>, mais une fuite doit y être vue.
   # Les fuites voulues du témoin peuvent finir leur connexion juste après lui : elles comptent pour lui.
   if [[ -z $(find "$T/relais" -mmin -180 2> /dev/null) ]]; then
-    { # relais de la semaine, et relais de secours inscrits dans le programme Tor, parfois disparus depuis
-      curl -fsS 'https://onionoo.torproject.org/details?fields=or_addresses' | jq -r '.relays[].or_addresses[]' | sed -E 's/:[0-9]+$//; s/[][]//g' || exit 1
+    { # relais de la semaine ; relais de secours et autorités inscrits dans le programme Tor, parfois absents de la semaine
+      curl -fsS --retry 5 --retry-all-errors 'https://onionoo.torproject.org/details?fields=or_addresses' | jq -r '.relays[].or_addresses[]' | sed -E 's/:[0-9]+$//; s/[][]//g' || exit 1
       tors='tor-0.4.9.15 tor-0.4.9.18' # versions de l'hôte et de la passerelle : leurs relais de secours quittent les branches avant elles. À suivre à chaque mise à jour de Tor
-      for b in release-0.4.8 release-0.4.9 $tors; do curl -fsS "https://gitlab.torproject.org/tpo/core/tor/-/raw/$b/src/app/config/fallback_dirs.inc" |
+      for b in release-0.4.8 release-0.4.9 $tors; do curl -fsS --retry 5 --retry-all-errors "https://gitlab.torproject.org/tpo/core/tor/-/raw/$b/src/app/config/fallback_dirs.inc" |
         sed -nE 's/^"([0-9.]+) orport.*/\1/p' || exit 1; done
+      for b in $tors; do curl -fsS --retry 5 --retry-all-errors "https://gitlab.torproject.org/tpo/core/tor/-/raw/$b/src/app/config/auth_dirs.inc" |
+        sed -nE 's/^ *"([0-9.]+):[0-9]+ .*/\1/p' | grep . || exit 1; done
     } | sort -u > "$T/relais.$v" && mv "$T/relais.$v" "$T/relais" || { echo "liste des relais incomplète"; return 1; }
   fi
   tcpdump -nn -tt -r "$1" "${3:-not (ether[6:2] = 0x5255 or ether[6:2] = 0x5256)}" 2> /dev/null > "$T/$v.emis"
@@ -56,7 +59,7 @@ capture() { # pcap [phases] [filtre] : ce que l'hôte émet, jugé selon la phas
 src=$(readlink -f "${1:?qcow2 d\'un Ghost installé}"); bash tests/vm.sh stop "$v"; sleep 1; rm -rf "$d"; mkdir -p "$d"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$d/vars"; qemu-img create -q -f qcow2 -F qcow2 -b "$src" "$d/disk.qcow2"
 { echo "TEMOIN=${TEMOIN:-} SUITE=${SUITE:-} ONIONSHARE=${ONIONSHARE:-} COUPURE_MS=${COUPURE_MS:-}"; tr -d '\r' < tests/ghost-invite.sh; } > "$d/script"; printf 'exit\n' >> "$d/script"; truncate -s 1M "$d/script"
-public=$(curl -fsS https://check.torproject.org/api/ip | jq -r .IP); [[ -n $public ]] || exit 1
+public=$(curl -fsS --retry 5 --retry-all-errors https://check.torproject.org/api/ip | jq -r .IP); [[ -n $public ]] || exit 1
 printf %s "$public" > "$d/public"; truncate -s 1M "$d/public"
 cat "${PONTS:-/dev/null}" | tr -d '\r' > "$T/$v.ponts"; cp "$T/$v.ponts" "$d/ponts"; truncate -s 1M "$d/ponts"
 cred() { echo "value=io.systemd.credential.binary:$1=$(printf %s "$2" | base64 -w0)"; }
@@ -219,6 +222,7 @@ if [[ -n $urg ]]; then kill $phr 2> /dev/null; sleep 2; [[ ! -e $d/detruit ]] ||
 if [[ -n ${TEMOIN:-} ]]; then
   grep -a '^INFO' "$j"; capture "$d"/net-*.pcap "$d/phases" && { echo "ÉCHEC : fuite non vue"; exit 1; }; grep -q ' 1\.1\.1\.1\.80: ' "$T/$v.emis" && echo "RÉUSSI : fuite vue"; exit
 fi
+grep -a '^INFO tentative' "$j" # une reprise réussie reste visible
 ko=0; tr -d '\r' < "$j" | grep -a '^T|' > "$T/$v.essais"; [[ ! -s $d/exterieur ]] || cat "$d/exterieur" >> "$T/$v.essais" # jugés de l'extérieur
 while IFS='|' read -r _ nom attendu code detail _; do
   case $attendu in refus) [[ $code =~ ^[0-9]+$ && $code != 0 && $code != 12[67] ]] ;; *) [[ $code == "$attendu" ]] ;; esac && continue

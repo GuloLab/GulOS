@@ -38,6 +38,10 @@ connecte() { local i r; for i in $(seq 60); do r=$(gulo-ghost reseau); [[ $r == 
 hote_tor() { curl -s -m "${1:-40}" --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip; }
 web() { local r; r=$(va "poste-$1" "${3:-$WEB}" "${4:-130}"); T "$2" 0 "$(dit '"IsTor":true' "$r")" "$r"; [[ $r == *'"IsTor":true'* ]] || diag "$1"; }
 diag() { # identité : après un échec, ce que voient l'hôte et sa passerelle
+  { uptime; free -m | sed -n 2,3p; top -b -n 2 -d 2 -w 150 | awk '/^top/ {n++} n == 2' | sed -n 7,14p; virsh list; journalctl -b -k -p 4 -n 6 --no-pager -o cat
+    for v in poste passerelle; do echo "$v :"; tail -c 1500 $E/$v-$1.log | tr -d '\r' | grep . | tail -n 6; done; } 2>&1 | cut -c1-200 | sed 's/^/INFO diag hôte /'
+  # l'écran de la passerelle montre une erreur de son noyau, qu'elle ne peut plus dire elle-même : base64 -d, puis gzip -d
+  virsh screenshot "passerelle-$1" $E/gw.png > /dev/null 2>&1 && { echo "INFO écran de la passerelle"; gzip -9 < $E/gw.png | base64 -w 200; echo "INFO écran fin"; }
   echo "INFO diag connexions de passt : $(ss -4 -tnpa | grep passt | awk '{print $1, $4, $5}' | xargs)"; ip rule | sed 's/^/INFO diag règle /'
   ss -4 -tinp state established | awk '/passt/ {c="sendq="$2" "$3" "$4; getline; for (i = 1; i <= NF; i++) if ($i ~ /^(bytes_(sent|acked|received)|retrans|lastsnd|lastrcv|unacked|pmtu|mss):/) c = c " " $i; print "INFO diag tcp " c}'
   va "passerelle-$1" 'tail -n 8 /run/tor/log; python3 -c "
@@ -55,7 +59,7 @@ essaie_direct() { curl -s -m 5 http://1.1.1.1 > /dev/null; T "hôte, $1 : HTTP d
   setpriv --reuid ghost-passerelle --clear-groups curl -s -m 5 http://1.1.1.1 > /dev/null; T "passerelle, $1 : HTTP direct" refus $?; }
 
 modes() { # Les modes réseau. Le script reprend après chaque redémarrage à l'étape notée sur le disque.
-  local e=/var/lib/essai-etape l i n; n=$(cat $e 2> /dev/null || echo 1); tr -d '\000' < /dev/disk/by-id/virtio-PONTS > $E/ponts; echo "INFO étape $n"
+  local e=/var/lib/essai-etape l i n c; n=$(cat $e 2> /dev/null || echo 1); tr -d '\000' < /dev/disk/by-id/virtio-PONTS > $E/ponts; echo "INFO étape $n"
   case $n in
     1) # Premier démarrage : rien n'est choisi, donc rien ne sort (phase « hors-ligne » depuis l'allumage).
       T "premier démarrage : hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")" "$(gulo-ghost reseau)"; essaie_direct "hors ligne"
@@ -73,7 +77,9 @@ obfs4 1.2.3.4:443 2B280B23E1107BB62ABFC40DDCC8824814F80A72 cert=\$(id) iat-mode=
 # rien
 F
       T "ponts refusés : toujours hors ligne" 0 "$(dit 'hors ligne' "$(gulo-ghost reseau)")"
-      passer pont $E/ponts; connecte "Tor par un pont"; l=$(hote_tor); T "hôte : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"; essaie_direct pont
+      passer pont $E/ponts; connecte "Tor par un pont" # trois tentatives : cette page est restée une fois sans réponse par un pont ; une réponse, même « IsTor: false », est jugée telle quelle
+      for i in 1 2 3; do l=$(hote_tor); c=$?; [[ $l == *IsTor* ]] && break; echo "INFO tentative $i, hôte par un pont : curl code $c, reçu « ${l:0:100} »"; sleep 3; done
+      T "hôte : sort par Tor" 0 "$(dit '"IsTor":true' "$l")" "$l"; essaie_direct pont
       T "ponts lisibles par root seul" 0 "$([[ $(stat -c %a:%U /var/lib/gulos/ghost/ponts) == 600:root ]]; echo $?)"
       gg ouvrir alice > /dev/null; pret poste-alice; tor_pret alice > $E/o; T "alice : ouverte par un pont" 0 "$(dit 'Bootstrapped 100' "$(cat $E/o)")" "$(cat $E/o)"; web alice "alice, pont : web"
       passer hors-ligne; sans_web alice "alice, hors ligne : web"; essaie_direct "hors ligne"; hote_tor 10 > /dev/null; T "hôte, hors ligne de nouveau : Tor" refus $?
@@ -230,21 +236,38 @@ import time; time.sleep(1); print(s.recv(65536).decode(errors='replace'))" 2>&1 
   esac
 }
 
-trousse() { # Le gabarit : construit par la vraie commande, puis ouvert. Le disque obtenu sert ensuite aux essais habituels.
-  local I=/var/lib/gulos/ghost/images v r a p M=$E/menage; v=$(sed -n 's/^version=//p' /usr/bin/gulo-ghost)
+contenu() { # identité gabarit : née de ce gabarit, elle a toute la trousse, rien qui la distingue, et sort par Tor
+  local p r; gg ouvrir "$1" > /dev/null; pret "poste-$1"; r=$(qemu-img info -U "/run/gulos-ghost/disques/$(cat "/run/gulos-ghost/$1/numero")/poste.qcow2" | grep '^backing file:')
+  T "$1 : naît du gabarit attendu" 0 "$(dit "$2" "$r")" "$r"
+  p=$(grep -v '^#' /usr/share/gulos/ghost/trousse | xargs); r=$(va "poste-$1" "dpkg-query -W -f '\${db:Status-Status}\n' $p 2>&1 | sort | uniq -c"); T "$1 : toute la trousse est là" 0 "$([[ $(xargs <<< "$r") == "$(wc -w <<< "$p") installed" ]]; echo $?)" "$r"
+  r=$(va "poste-$1" 'ls /var/lib/dkms/mok.key 2> /dev/null; cat /etc/machine-id'); T "$1 : ni clé, ni identifiant propre à ce gabarit" 0 "$([[ $r == b08dfa6083e7567a1921a715000001fb ]]; echo $?)" "$r"
+  tor_pret "$1" > /dev/null; web "$1" "$1, née du gabarit : web"; gg fermer "$1"
+}
+
+trousse() { # Le gabarit. Courante : la construction est remplacée par quelques secondes de poste, et c'est la trousse de l'ISO
+  # qu'on ouvre. SUITE=trousse-reelle : une vraie construction par Tor, avant une publication seulement (10 à 50 min).
+  local I=/var/lib/gulos/ghost/images v r avant suivant M=$E/menage; v=$(sed -n 's/^version=//p' /usr/bin/gulo-ghost)
+  images() { stat -c '%n %s %Y' $I/*; }; avant=$(images) # l'ISO livre déjà un gabarit : le prochain porte le numéro suivant
+  suivant=$(ls -1v $I/gabarit-$v-*.qcow2 2> /dev/null | sed -n 's/.*-\([0-9]*\)\.qcow2$/\1/p' | tail -n 1); suivant=$((${suivant:-0} + 1))
   gulo-ghost trousse > $E/o 2>&1; T "trousse, hors ligne : refusée" refus $? "$(cat $E/o)"
   gulo-ghost ouvrir trousse > $E/o 2>&1; T "trousse : nom refusé à une identité" refus $? "$(cat $E/o)"
-  a=$(tar -ScP --owner=0 --group=0 --mtime=@0 $I/Workstation-$v.qcow2 | sha256sum); passer tor; connecte "Tor en direct"
-  coupe() { (for ((p = 0; p < $1; p++)); do for r in $(seq 120); do virsh list --name | grep -qx poste-trousse && break; sleep 1; done; sleep 20; virsh destroy poste-trousse > /dev/null; sleep 5; done) & } # le poste s'arrête en route, n fois
-  coupe 2; gulo-ghost trousse > $E/o 2>&1
-  T "trousse arrêtée deux fois : signalée" refus $? "$(tail -n 1 $E/o)"; T "trousse arrêtée deux fois : rien ne reste" 00 "$(ls $I | grep -c gabarit)$(virsh list --name | grep -c .)" "$(ls $I | xargs)"
-  r=$SECONDS; coupe 1; gulo-ghost trousse > $E/o 2>&1; T "trousse arrêtée une fois : installée au second essai" 0 $? "$(tail -n 1 $E/o)"; T "trousse : nouvel essai annoncé" 1 "$(grep -c 'nouvel essai' $E/o)"; sed 's/^/INFO trousse : /' $E/o; echo "INFO trousse en $((SECONDS - r)) s, $(du -m $I/gabarit-* | xargs)"
-  [[ $(tar -ScP --owner=0 --group=0 --mtime=@0 $I/Workstation-$v.qcow2 | sha256sum) == "$a" ]]; T "image officielle du poste intacte" 0 $?
-  T "ni VM, ni identité laissée" 00 "$(virsh list --name | grep -c .)$(gulo-ghost liste | grep -c trousse)"
-  gg ouvrir alice > /dev/null; pret poste-alice; T "alice : naît du gabarit" 0 "$(dit "$I/gabarit-$v-1.qcow2" "$(qemu-img info -U /run/gulos-ghost/disques/$(cat /run/gulos-ghost/alice/numero)/poste.qcow2)")"
-  p=$(grep -v '^#' /usr/share/gulos/ghost/trousse | xargs); r=$(va poste-alice "dpkg-query -W -f '\${db:Status-Status}\n' $p 2>&1 | sort | uniq -c"); T "alice : toute la trousse est là" 0 "$([[ $(xargs <<< "$r") == "$(wc -w <<< "$p") installed" ]]; echo $?)" "$r"
-  r=$(va poste-alice 'ls /var/lib/dkms/mok.key 2> /dev/null; cat /etc/machine-id'); T "alice : ni clé, ni identifiant propre à ce gabarit" 0 "$([[ $r == b08dfa6083e7567a1921a715000001fb ]]; echo $?)" "$r"
-  tor_pret alice > /dev/null; web alice "alice, née du gabarit : web"; gg fermer alice
+  passer tor; connecte "Tor en direct"
+  if [[ $SUITE == trousse-reelle ]]; then
+    r=$SECONDS; gulo-ghost trousse > $E/o 2>&1; T "trousse : installée" 0 $? "$(tail -n 1 $E/o)"; sed 's/^/INFO trousse : /' $E/o; echo "INFO trousse en $((SECONDS - r)) s, $(du -m $I/gabarit-* | xargs)"
+    T "trousse : du premier coup" 0 "$(grep -c 'nouvel essai' $E/o)"; T "images livrées intactes" 0 "$([[ $(images | grep -v -- "-$suivant.qcow2") == "$avant" ]]; echo $?)"
+    contenu alice "$I/gabarit-$v-$suivant.qcow2"
+  else
+    # La vraie commande, sauf « pose » : le poste redémarre n fois en route (n lu dans $E/arrets), puis dit que tout est prêt.
+    { sed '/^\[\[ \$EUID -eq 0 \]\]/,$d' /usr/bin/gulo-ghost
+      echo "pose() { local n; n=\$(cat $E/arrets); echo \$((n - 1)) > $E/arrets; if ((n > 0)); then echo 'systemctl reboot -ff'; else echo 'echo TROUSSE PRETE > /dev/ttyS0; systemctl poweroff'; fi; }"
+      sed -n '/^\[\[ \$EUID -eq 0 \]\]/,$p' /usr/bin/gulo-ghost; } > $E/gg-court
+    echo 2 > $E/arrets; bash $E/gg-court trousse > $E/o 2>&1; T "trousse arrêtée deux fois : signalée" refus $? "$(tail -n 1 $E/o)"
+    T "trousse arrêtée deux fois : rien ne reste, rien n'a changé" 00 "$([[ $(images) == "$avant" ]]; echo $?)$(virsh list --name | grep -c .)" "$(diff <(echo "$avant") <(images) | xargs)"
+    echo 1 > $E/arrets; bash $E/gg-court trousse > $E/o 2>&1; T "trousse arrêtée une fois : installée au second essai" 0 $? "$(tail -n 1 $E/o)"; T "trousse : nouvel essai annoncé" 1 "$(grep -c 'nouvel essai' $E/o)"
+    T "images livrées intactes, un gabarit de plus" 01 "$([[ $(images | grep -v -- "-$suivant.qcow2") == "$avant" ]]; echo $?)$(ls $I/gabarit-$v-$suivant.qcow2 | grep -c .)"
+    T "ni VM, ni identité laissée" 00 "$(virsh list --name | grep -c .)$(gulo-ghost liste | grep -c trousse)"
+    rm -f "$I/gabarit-$v-$suivant.qcow2"; contenu alice "$I/gabarit-$v-$((suivant - 1)).qcow2" # celui de l'essai est vide : on ouvre celui de l'ISO
+  fi
   # Le ménage, sur des fichiers factices : il garde les deux derniers, et l'ancien dont dépend un poste.
   mkdir -p $M/{images,garde/bob,vif}; for r in 1 2 9 10; do qemu-img create -q -f qcow2 $M/images/gabarit-$v-$r.qcow2 1M; done; qemu-img create -q -f qcow2 -F qcow2 -b $M/images/gabarit-$v-1.qcow2 $M/garde/bob/poste.qcow2
   faux() { (. <(sed '/^\[\[ \$EUID -eq 0 \]\]/,$d' /usr/bin/gulo-ghost); images=$M/images garde=$M/garde vif=$M/vif; menage; base; ls -v $images) | xargs -n 1 basename | xargs; }
@@ -538,7 +561,7 @@ wg() { # essai ciblé (point rouge WireGuard) : quatre changements de réseau de
   gg fermer alice; echo GHOST-FIN; }
 if [[ ${SUITE:-} == mtu ]]; then mtu; exit; fi
 if [[ ${SUITE:-} == wg ]]; then wg; exit; fi
-if [[ ${SUITE:-} == trousse ]]; then trousse; exit; fi
+if [[ ${SUITE:-} == trousse* ]]; then trousse; exit; fi
 if [[ ${SUITE:-} == vpn ]]; then vpn; exit; fi
 phase vers-tor; gulo-ghost reseau tor; phase tor
 public=$(tr -d '\000' < /dev/disk/by-id/virtio-PUBLIC); carte=$(ls /sys/class/net | grep -v lo | head -n 1)
@@ -686,7 +709,7 @@ for i in $(seq 60); do [[ -e $E/apt.code ]] && break; sleep 1; done; T "hôte : 
 # 7. Traces. La marque est noyée dans des octets aléatoires, pour que la compression du disque ne la cache pas.
 r=$(va poste-bob 'cat /tmp/entendu || cat /tmp/ecoute.err'); T "bob : n'entend que lui, jamais alice" 0 "$([[ $r =~ ^alice=0\ bob=[1-9] ]]; echo $?)" "$r"
 for v in alice bob; do va poste-$v "(head -c 30000 /dev/urandom; printf 'TRACE-%s-%s' $v 7f3a91; head -c 30000 /dev/urandom) > /var/tmp/trace; sync" > /dev/null; done
-n=$(cat /run/gulos-ghost/alice/numero); gg fermer alice; T "alice : fermeture" 0 $?; [[ ! -e /run/gulos-ghost/alice && ! -e /run/gulos-ghost/disques/$n ]]; T "alice : passerelle et poste effacés de la mémoire" 0 $?
+n=$(cat /run/gulos-ghost/alice/numero); s=$SECONDS; gg fermer alice; T "alice : fermeture" 0 $?; T "alice : éteinte d'elle-même, pas coupée de force au bout de 60 s" 0 $((SECONDS - s >= 55)); [[ ! -e /run/gulos-ghost/alice && ! -e /run/gulos-ghost/disques/$n ]]; T "alice : passerelle et poste effacés de la mémoire" 0 $?
 gg fermer bob; T "bob : fermeture" 0 $?; virsh list --name | grep -q .; T "aucune VM restante" refus $?
 gg ouvrir alice > /dev/null; gg ouvrir bob persistant < $E/pbob > /dev/null; pret poste-alice; pret poste-bob
 r=$(va poste-alice 'ls /var/tmp/trace 2>&1 | grep -c "^/var"'); T "alice : poste neuf à la réouverture" 0 "$r"
@@ -694,11 +717,11 @@ r=$(va poste-bob 'ls /var/tmp/trace | grep -c "^/var"'); T "bob : poste gardé �
 r=$(tor_pret alice); T "alice : Tor connecté à la réouverture" 0 "$(dit 'Bootstrapped 100' "$r")"
 for v in passerelle-alice poste-alice; do va $v 'free -m | sed -n 2p' | sed "s/^/INFO $v /"; done; free -m | sed -n '2s/^/INFO hôte /p'
 
-# 8. Espaces. Mémoire : on ouvre des identités jusqu'au refus ; il vient à la première qui ne tient plus (1 Go gardé pour
+# 8. Espaces. Mémoire : on ouvre des identités jusqu'au refus ; il vient à la première qui ne tient plus (2 Go gardés pour
 # l'hôte, 3 Go par identité), plutôt que de mettre l'hôte à l'étroit.
 n=2; for c in carol dave erin fanny gaston hugo ines jules; do gg ouvrir $c > $E/o 2>&1 || break; n=$((n + 1)); done
 t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo); echo "INFO mémoire : $n identités tiennent dans $t Mo"
-T "mémoire : $n identités sur $t Mo, la suivante refusée" 0 "$([[ $n == $(((t - 1024) / 3072)) ]] && grep -q 'mémoire insuffisante' $E/o; echo $?)" "$(cat $E/o)"
+T "mémoire : $n identités sur $t Mo, la suivante refusée" 0 "$([[ $n == $(((t - 2048) / 3072)) ]] && grep -q 'mémoire insuffisante' $E/o; echo $?)" "$(cat $E/o)"
 T "identité refusée : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/$c ]] || virsh list --name | grep -q -- "-$c$"; echo $?)"
 for c in carol dave erin fanny gaston hugo ines jules; do [[ ! -e /run/gulos-ghost/$c ]] || gg fermer $c; done
 # Identité gardée : chiffrée, sa phrase seule l'ouvre, son nom n'est écrit nulle part sur le disque.

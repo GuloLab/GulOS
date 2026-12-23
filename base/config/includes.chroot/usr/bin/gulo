@@ -23,6 +23,7 @@ liste() { snapper --no-dbus --csvout -c root list --disable-used-space --columns
 usage() {
   t "Usage : gulo <commande>
   setup            complète GulOS : ajoute, retire, exporte des applications
+  entretien        ouvre la fenêtre : contrôler, mettre à jour, revenir en arrière
   update           met à jour le système et les applications Flatpak
   list             liste les états auxquels on peut revenir
   rollback [n°]    revient à un état ; sans numéro, celui d'avant la dernière opération
@@ -30,6 +31,7 @@ usage() {
   report [fichier] écrit un rapport de diagnostic, sans rien envoyer" \
     "Usage: gulo <command>
   setup            complete GulOS: add, remove, export applications
+  entretien        open the window: check, update, go back
   update           update the system and the Flatpak applications
   list             list the states you can go back to
   rollback [no.]   go back to a state; without a number, the one before the last operation
@@ -142,10 +144,15 @@ maj() {
   libre=$(df --output=avail -BM /boot | tail -n 1 | tr -dc 0-9)
   ((libre > 200)) || erreur "/boot est presque plein : lance « sudo apt autoremove »." \
     "/boot is almost full: run \"sudo apt autoremove\"."
-  apt-get update
-  apt-get full-upgrade "$@"
+  local apt=(-o DPkg::Lock::Timeout=300) flat=()
+  if [[ ! -t 0 ]]; then # depuis la fenêtre : aucune question possible, un réglage modifié par l'utilisateur est gardé
+    export DEBIAN_FRONTEND=noninteractive
+    apt+=(-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold) flat=(--noninteractive)
+  fi
+  apt-get "${apt[@]}" update
+  apt-get "${apt[@]}" full-upgrade "$@"
   rm -f "$pause"
-  if command -v flatpak > /dev/null; then flatpak update --system "$@"; fi
+  if command -v flatpak > /dev/null; then flatpak update --system "${flat[@]}" "$@"; fi
 }
 
 retour() {
@@ -215,6 +222,8 @@ case ${1:-} in
     exec /usr/lib/gulos/setup "$@" ;;
   arsenal) shift; [[ -x /usr/bin/gulo-arsenal ]] || erreur "cette édition n'a pas d'arsenal." "this edition has no arsenal."
     exec /usr/bin/gulo-arsenal "$@" ;;
+  entretien) [[ -x /usr/lib/gulos/fenetre-entretien ]] || erreur "cette édition n'a pas de bureau." "this edition has no desktop."
+    exec /usr/lib/gulos/fenetre-entretien ;;
   update) shift; maj "$@" ;;
   list) racine; exiger; liste | while IFS=, read -r n type date desc; do
     printf '%5s  %s  %s\n' "$n" "$date" "$(nom "$type" "$desc")"; done ;;

@@ -147,11 +147,11 @@ l'hôte ; les écritures reçues sont comptées par QEMU.
 
 ## Arsenal
 
-237 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
+239 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
 `editions/hunter/config/package-lists/hunter.list.chroot`. Aucun ne démarre seul : le crochet `0570-arsenal` désactive
 les services, sockets et minuteries que ces paquets activent (suricata, mises à jour de ClamAV, libvirt, podman,
 surveillance mdadm et LVM, chkrootkit, lynis…) ; chacun se lance à la demande. `gulo-arsenal doctor [outil...]` passe
-13 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
+17 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
 bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl) sans carte graphique.
 
 | Passe du 2026-12-21, Hunter installé chiffré + couche + arsenal installé par apt | Résultat |
@@ -212,8 +212,42 @@ Construite depuis `chantier/hunter` après fusion de `main` (661c793), `GULOS_ES
 | Live : mémoire utilisée, session ouverte | 1 540 Mo sur 3 876 |
 | `tests/bloqueur.sh` sur l'ISO, arsenal complet | 423 essais conformes sur 423 (USB 129, SATA 156, NVMe 138) |
 
+## Ranger l'arsenal
+
+La liste des paquets est découpée en 14 domaines par des lignes `#@ domaine espace | titre | title`, dans
+`package-lists/hunter.list.chroot` et `tools/gulo-tools/paquets`. Le menu et les commandes les lisent : un outil ajouté
+sous un domaine apparaît partout.
+
+| Commande | Effet |
+|---|---|
+| Menu « Hunter : Enquête », « Labo », « Attaque » | Un sous-menu par domaine ; un outil en ligne de commande ouvre un terminal de son espace, avec son mode d'emploi. Rien ne se lance seul |
+| `gulo arsenal liste [mots]` | Les outils par domaine, avec leur version |
+| `gulo arsenal geler <affaire>` | Retient les versions de l'arsenal pendant l'affaire (`apt-mark hold`) ; la liste et son empreinte vont au dossier |
+| `gulo arsenal degeler <affaire>` | Rend les paquets, sauf ceux que l'utilisateur retenait déjà |
+| `gulo arsenal retirer <domaine>`, `remettre <domaine>` | Un domaine en un geste. Les outils d'acquisition, de chiffrement et de rapport restent |
+
+À l'installation, la page « Outils » liste les mêmes domaines, tous cochés : un domaine décoché est retiré du système
+installé par `gulo arsenal retirer`, sans réseau. Les paquets absents des dépôts Debian (`gulo-tools`) ne reviennent pas
+par `remettre`. Essayée le 2026-12-22 avec « Mobile » et « Sans-fil et radio » décochés : leurs outils sont absents, leurs
+entrées de menu aussi, le reste de l'arsenal est là et aucun service n'est en échec. L'installation a duré 11 min (machine
+chargée).
+
+`gulo-bloodhound` (menu « Hunter : Attaque ») ouvre BloodHound le temps d'une fenêtre. Au premier lancement, il télécharge
+560 Mo : BloodHound, PostgreSQL et Neo4j, chez leurs éditeurs, figés par empreinte et lancés par Podman sous votre compte.
+Seul ce PC y accède (127.0.0.1:8080). Les données importées restent hors du dossier d'affaire ; `gulo-bloodhound effacer`
+les retire. Il demande un Hunter installé, pas une session live.
+
+ZAP enverrait des statistiques à son éditeur au premier lancement : GulOS coupe cet envoi. Il cherche encore ses mises à
+jour et ses nouvelles (`cfu.zaproxy.org`, `news.zaproxy.org`).
+
+Les signatures de ClamAV ne sont pas dans l'ISO : `sudo freshclam` les télécharge avant la première analyse.
+
+Un arsenal gelé ne reçoit plus de correctifs de sécurité : dégeler dès l'affaire close.
+
+`gulo-tools` : les outils absents de Debian sont compilés depuis les sources signées de Kali et de Parrot par
+`tools/gulo-tools/construire`, sans ajouter leurs dépôts au système ([ADR 0003](adr/0003-fraicheur-materielle.md)).
+
 ## Non fait
 
 Déverrouillage par l'icône, espaces : essayés sur un Hunter installé (couche), pas en live. Installation de cette ISO
-non refaite (les essais installés reposent sur un Hunter installé plus une couche de la branche). `gulo-tools` : attend
-l'accord (prompt 11, première action). Menu par espace. `gulo arsenal geler`, retrait d'un domaine en un geste.
+non refaite (les essais installés reposent sur un Hunter installé plus une couche de la branche).

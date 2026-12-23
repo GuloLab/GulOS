@@ -1,0 +1,10 @@
+#!/bin/sh
+# Session live : compte GulOS (username= de la ligne de démarrage), mot de passe = nom de la distribution en minuscules,
+# celui de /etc/os-release (kit, den, frenzy, hunter, ghost, burrow) ou gulos-mdp= (la clé Master passe « master »).
+# live-config crée le compte juste avant (0030-user-setup) avec le mot de passe « live », remplacé ici.
+for p in $(cat /proc/cmdline); do
+  case $p in username=*) u=${p#username=} ;; gulos-mdp=*) m=${p#gulos-mdp=} ;; esac
+done
+[ -n "${m:-}" ] || m=$(. /etc/os-release; echo "${VARIANT_ID:-}")
+[ -n "${u:-}" ] && [ -n "$m" ] && id "$u" > /dev/null 2>&1 && echo "$u:$m" | chpasswd
+exit 0

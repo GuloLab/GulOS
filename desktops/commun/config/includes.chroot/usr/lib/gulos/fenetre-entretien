@@ -1,0 +1,229 @@
+#!/usr/bin/python3
+"""Entretien de GulOS : la fenêtre de « gulo » (doctor, update, rollback, report). Ouverte par « gulo entretien ».
+
+Elle n'a aucune règle à elle : elle lance la commande gulo et montre ce qu'elle répond.
+"""
+import os
+import re
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+langue = next((os.environ[v] for v in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(v)), "fr")
+GULO = os.environ.get("GULOS_GULO", "/usr/bin/gulo")  # remplacé par les essais
+ICONE = "/usr/share/gulos/icone.png"  # l'emblème de l'édition
+ROOT = os.environ.get("GULOS_ROOT", "pkexec").split()
+
+
+def t(fr, en):
+    return fr if langue.startswith("fr") else en
+
+
+def etats(texte):
+    """[(numéro, date, description)], du plus récent au plus ancien, depuis « gulo list »."""
+    return [m.groups() for m in re.finditer(r"^ *(\d+)  (\S+ \S+)  (.*)$", texte, re.M)][::-1]
+
+
+def constats(texte):
+    """[(bon, phrase)] depuis « gulo doctor »."""
+    return [(m[1] == "OK", m[2]) for m in re.finditer(r"^(OK|ATTENTION) +(.*)$", texte, re.M)]
+
+
+class Fenetre(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=t("Entretien de GulOS", "GulOS maintenance"))
+        self.set_default_size(720, 560)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.occupe = False
+        self.connect("delete-event", self.fermer)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
+        self.add(page)
+        self.titre = Gtk.Label(xalign=0, wrap=True)
+        tete = Gtk.Box(spacing=12)
+        if os.path.exists(ICONE):
+            self.set_icon(GdkPixbuf.Pixbuf.new_from_file_at_size(ICONE, 128, 128))  # 512 px : trop grand pour GTK, icône vide dans la barre
+            tete.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(ICONE, 40, 40)), False, False, 0)
+        tete.pack_start(self.titre, True, True, 0)
+        page.pack_start(tete, False, False, 0)
+        self.pile = Gtk.Stack()
+        page.pack_start(self.pile, True, True, 0)
+
+        self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.pile.add_named(self.defile(self.liste), "constats")
+        self.retours = Gtk.ListBox()
+        self.retours.connect("row-selected", lambda _, r: self.b_revenir.set_sensitive(r is not None and not self.occupe))
+        self.pile.add_named(self.defile(self.retours), "retours")
+        self.sortie = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.pile.add_named(self.defile(self.sortie), "sortie")
+
+        bas = Gtk.Box(spacing=8)
+        page.pack_end(bas, False, False, 0)
+        self.boutons = []
+        for txt, action in ((t("_Mettre à jour", "_Update"), self.mettre_a_jour),
+                            (t("Revenir à un état _précédent…", "Go _back to a previous state…"), self.voir_retours),
+                            (t("_Rapport", "_Report"), self.rapport)):
+            bas.pack_start(self.bouton(txt, action), False, False, 0)
+        self.b_revenir = self.bouton(t("Re_venir à cet état", "Go bac_k to this state"), self.revenir)
+        self.b_revenir.get_style_context().add_class("destructive-action")
+        self.b_controler = self.bouton(t("_Contrôler", "_Check"), self.controler)
+        bas.pack_end(self.b_controler, False, False, 0)
+        bas.pack_end(self.b_revenir, False, False, 0)
+        self.show_all()
+        self.controler()
+
+    def bouton(self, txt, action):
+        b = Gtk.Button.new_with_mnemonic(txt)
+        b.connect("clicked", lambda *_: action())
+        self.boutons.append(b)
+        return b
+
+    @staticmethod
+    def defile(w):
+        s = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
+        s.add(w)
+        return s
+
+    def dire(self, txt):
+        self.titre.set_text(txt)
+        a = Pango.AttrList()
+        a.insert(Pango.attr_scale_new(1.3))
+        a.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
+        self.titre.set_attributes(a)
+
+    def fermer(self, *_):
+        if self.occupe:  # interrompre APT laisserait des paquets à moitié installés
+            self.dire(t("Travail en cours : la fenêtre se fermera après.", "Work in progress: close this window afterwards."))
+            return True
+        Gtk.main_quit()
+        return False
+
+    def montrer(self, page):
+        self.pile.set_visible_child_name(page)
+        self.b_revenir.set_visible(page == "retours")
+        self.b_revenir.set_sensitive(self.retours.get_selected_row() is not None)
+
+    def lancer(self, args, fin, root=False, direct=False):
+        """Lance gulo ; fin(code, texte) une fois terminé. direct : la sortie défile à l'écran."""
+        self.occupe = True
+        for b in self.boutons:
+            b.set_sensitive(False)
+        if direct:
+            self.sortie.get_buffer().set_text("")
+            self.montrer("sortie")
+
+        def ecrire(l):
+            tampon = self.sortie.get_buffer()
+            tampon.insert(tampon.get_end_iter(), l)
+            self.sortie.scroll_to_iter(tampon.get_end_iter(), 0, False, 0, 0)
+
+        def terminer(code, texte):
+            self.occupe = False
+            for b in self.boutons:
+                b.set_sensitive(True)
+            if root and code in (126, 127):  # pkexec : refus ou mot de passe abandonné
+                self.controler()
+            else:
+                fin(code, texte)
+
+        def travail():
+            lu = []
+            try:
+                p = subprocess.Popen([*(ROOT if root else []), GULO, *args], stdin=subprocess.DEVNULL, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, errors="replace")
+                for l in p.stdout:
+                    lu.append(l)
+                    if direct:
+                        GLib.idle_add(ecrire, l)
+                code = p.wait()
+            except OSError as e:
+                code, lu = 1, [str(e)]
+            GLib.idle_add(terminer, code, "".join(lu))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def remplir(self, liste, lignes):
+        for r in liste.get_children():
+            liste.remove(r)
+        for icone, texte in lignes:
+            b = Gtk.Box(spacing=10, margin=8)
+            if icone:
+                i = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR)
+                i.get_style_context().add_class("bon" if icone.startswith("object") else "attention")
+                b.pack_start(i, False, False, 0)
+            b.pack_start(Gtk.Label(label=texte, xalign=0, wrap=True), True, True, 0)
+            liste.add(b)
+        liste.show_all()
+
+    def controler(self):
+        def fin(_, texte):
+            c = constats(texte)
+            mal = sum(not bon for bon, _ in c)
+            self.remplir(self.liste, [("object-select-symbolic" if bon else "dialog-warning-symbolic", p)
+                                      for bon, p in sorted(c)])
+            self.dire(t("Tout est en ordre.", "Everything is in order.") if c and not mal else
+                      t(f"{mal} point{'s' * (mal > 1)} à voir.", f"{mal} thing{'s' * (mal > 1)} to look at.") if c else
+                      t("Contrôle impossible.", "Cannot check."))
+            self.montrer("constats")
+        self.dire(t("Contrôle…", "Checking…"))
+        self.lancer(["doctor"], fin)
+
+    def mettre_a_jour(self):
+        def fin(code, _):
+            self.dire(t("Système à jour. Redémarre si le noyau a changé.", "System up to date. Restart if the kernel changed.")
+                      if not code else t("La mise à jour n'est pas allée au bout ; la raison est ci-dessous.",
+                                         "The update did not finish; the reason is below."))
+        self.dire(t("Mise à jour…", "Updating…"))
+        self.lancer(["update", "-y"], fin, root=True, direct=True)
+
+    def voir_retours(self):
+        def fin(code, texte):
+            self.numeros = [n for n, _, _ in etats(texte)]
+            self.remplir(self.retours, [(None, f"{d}   {x}") for _, d, x in etats(texte)])
+            self.dire(t("Choisis l'état à retrouver. Tes documents ne changent pas.",
+                        "Choose the state to go back to. Your documents do not change.") if self.numeros else
+                      texte.strip() or t("Aucun état auquel revenir.", "No state to go back to."))
+            self.montrer("retours")
+        self.lancer(["list"], fin, root=True)
+
+    def revenir(self):
+        n = self.numeros[self.retours.get_selected_row().get_index()]
+        q = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, text=t(
+            "Revenir à cet état ?", "Go back to this state?"), secondary_text=t(
+            "Les programmes et réglages du système y reviendront au prochain démarrage. L'état actuel est gardé : ce retour "
+            "s'annule de la même façon.", "System programs and settings go back to it at the next start. The current state is "
+            "kept, so this can be undone the same way."))
+        q.add_buttons(t("_Annuler", "_Cancel"), Gtk.ResponseType.CANCEL, t("_Revenir", "_Go back"), Gtk.ResponseType.OK)
+        q.set_default_response(Gtk.ResponseType.CANCEL)
+        r = q.run()
+        q.destroy()
+        if r == Gtk.ResponseType.OK:
+            self.lancer(["rollback", "-y", n], lambda code, _: self.dire(
+                t("Prêt : redémarre pour retrouver cet état.", "Ready: restart to use this state.") if not code else
+                t("Retour impossible ; la raison est ci-dessous.", "Cannot go back; the reason is below.")), root=True, direct=True)
+
+    def rapport(self):
+        def fin(code, texte):
+            self.dire(texte.strip() or t("Rapport impossible.", "Cannot write the report."))
+            f = re.search(r"/\S+\.txt", texte)
+            if not code and f:
+                Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(f[0]), None)
+        self.lancer(["report"], fin)
+
+
+if __name__ == "__main__":
+    if "--essai" in sys.argv:  # sans écran : la lecture des sorties de gulo
+        assert etats("    3  2026-12-22 10:00:00  avant : apt\n   12  2026-12-22 11:00:00  après : apt\n") == [
+            ("12", "2026-12-22 11:00:00", "après : apt"), ("3", "2026-12-22 10:00:00", "avant : apt")]
+        assert constats("OK         AppArmor\nATTENTION  disque plein\nautre\n") == [(True, "AppArmor"), (False, "disque plein")]
+        sys.exit(0)
+    GLib.set_prgname("gulos-entretien")
+    css = Gtk.CssProvider()  # les couleurs d'état du thème de l'édition
+    css.load_from_data(b".bon { color: @success_color; } .attention { color: @warning_color; }")
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Fenetre()
+    Gtk.main()

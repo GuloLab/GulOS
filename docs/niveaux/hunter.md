@@ -481,10 +481,10 @@ Versions, adresses et sommes : `packages/catalogue.yaml`. Taille : Mo à téléc
 | tlosint-metagoofil | absent | E | 1, abandonné | 4 | GPL-3.0 | projet d'origine archivé le 28 novembre 2026 |
 | tlosint-whatsmyname | absent | E | 1, abandonné | 4 | MIT | sa liste de sites vient d'un projet archivé en novembre 2026 ; sherlock et maigret font ce travail |
 | tlosint-meta, tlosint-config, dépôt apt.tracelabs.org | absent | E | 1 | non mesuré | GPL-3.0 | aucun dépôt tiers ajouté au système ; tlosint-config change Firefox et le bureau |
-| mitmproxy | absent | D, après essai concluant | 1 | 102 | MIT | 12.3.2, archive de l'éditeur, hors catalogue |
-| ligolo-ng | absent | D, après essai concluant | 1 | 8 | GPL-3.0 | 0.9.3, archive de l'éditeur, hors catalogue ; sa commande s'appelle « proxy », à renommer |
-| BloodHound | absent | D, après essai concluant | 1 | 3, sans ses conteneurs | Apache-2.0 | lanceur bloodhound-cli 0.2.1, hors catalogue ; conteneurs à figer par empreinte |
-| evil-winrm-py | absent | D, après essai concluant | 1 | non mesuré | MIT | 1.7.0, roues PyPI, hors catalogue ; à la place d'evil-winrm |
+| mitmproxy | absent | D | 1 | 102 | MIT | 12.3.2 |
+| ligolo-ng | absent | D | 1 | 8 | GPL-3.0 | 0.9.3 ; commande posée sous le nom ligolo-proxy |
+| BloodHound | absent | D | 1 | 560 à télécharger, 1 150 sur le disque | Apache-2.0 | 9.11.2, commande `gulo-bloodhound` : trois images figées par empreinte, dans Podman ; sans bloodhound-cli |
+| evil-winrm-py | absent | D | 1 | 47 | MIT | 1.7.0 ; à la place d'evil-winrm |
 | evil-winrm | absent | E | 1, installation impossible | non mesuré | LGPL-3.0 | 4.1, publié seulement en paquets Ruby (gems) |
 | theHarvester | absent | E | 1, installation impossible | non mesuré | GPL-2.0 | 4.11.1, publié seulement en code source ; le paquet PyPI du même nom date de 2019 |
 | holehe | absent | E | 1, installation impossible | non mesuré | GPL-3.0 | 1.61 (2022) ; aucune roue publiée, dernier changement en 2024 |

@@ -99,11 +99,14 @@ restaurer() {
   restic restore -q latest --tag "$svc" --target / --include "$DONNEES/upload" --include "$DONNEES/dump" --include "$DONNEES/.config/immich.env"
   chown -R "$COMPTE:$COMPTE" "$DONNEES/upload" "$DONNEES/.config/immich.env"
   unite start immich-db.service
-  attendre 120 chez podman exec immich-db pg_isready -U postgres
+  # Par TCP : à sa première initialisation, l'image lance un serveur provisoire, joignable par sa socket seulement, puis
+  # l'arrête. Une restauration commencée à ce moment-là est coupée.
+  attendre 120 chez podman exec immich-db pg_isready -h 127.0.0.1 -U postgres || { echo "La base de $NOM ne démarre pas ; voir : journalctl _UID=$(uid)" >&2; exit 1; }
   gunzip -c "$DONNEES/dump/immich.sql.gz" \
     | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
     | chez podman exec -i immich-db psql -q --dbname=postgres --username=postgres 2>&1 >/dev/null \
-    | { grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true; }
+    | { grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true; } \
+    || { echo "La base de $NOM n'a pas été restaurée ; la sauvegarde est intacte, la même commande recommence." >&2; exit 1; }
   unite start immich-server.service
   attendre 300 curl -fs "http://127.0.0.1:$PORT/api/server/ping" || { echo "$NOM ne répond pas après restauration." >&2; exit 1; }
   echo "$NOM restauré depuis $depot."

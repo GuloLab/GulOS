@@ -1,0 +1,4 @@
+Explanation: Mesa récent pour les cartes graphiques récentes (ADR 0003), comme Frenzy
+Package: src:mesa:any
+Pin: release n=trixie-backports
+Pin-Priority: 500

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GulOS maintenance
+Name[fr]=Entretien de GulOS
+Comment=Check, update, go back to a previous state
+Comment[fr]=Contrôler, mettre à jour, revenir à un état précédent
+Keywords=update;rollback;snapshot;repair;report;
+Keywords[fr]=mise à jour;retour;instantané;réparer;rapport;
+Exec=gulo entretien
+Icon=/usr/share/gulos/icone.png
+Categories=System;Settings;

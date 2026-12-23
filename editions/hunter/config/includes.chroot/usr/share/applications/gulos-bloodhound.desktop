@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BloodHound
+Comment=Active Directory attack paths, downloaded on first launch
+Comment[fr]=Chemins d'attaque d'un Active Directory, téléchargé au premier lancement
+TryExec=podman
+Icon=network-server-database
+Categories=X-GulOS-pentest;
+Exec=gulo-espace attaque "" konsole --hide-menubar -e gulo-bloodhound
+Terminal=false
