@@ -1,0 +1,166 @@
+#!/usr/bin/python3
+"""État du serveur Burrow, en lecture seule : n'écrit rien, ne déclenche rien (gulo-burrow etat, page d'accueil).
+
+  burrow-etat          texte : ce qui est à regarder ; code 1 s'il y en a
+  burrow-etat --json   tout ce qu'affiche la page d'accueil de Cockpit
+  burrow-etat --action la dernière action lancée par la page (gulo-burrow action), en JSON
+Une lecture qui échoue donne « inconnu », jamais une bonne nouvelle.
+"""
+import datetime, http.client, json, os, re, shlex, shutil, stat, subprocess, sys, time
+from pathlib import Path
+
+D = '/srv/burrow'
+MIROIR, HORS, HORS_OK = Path('/etc/gulos/miroir'), Path('/etc/gulos/hors-site'), Path('/var/lib/gulos/hors-site.ok')
+ALERTES, MARQUE = Path('/var/log/gulos/alertes'), Path('/var/log/gulos/maj')
+FICHES, CLE, DEPOT = Path('/usr/share/gulos/services'), Path('/etc/gulos/sauvegarde.cle'), Path(D, 'sauvegardes')
+SUIVI = Path('/run/gulos/action')
+
+
+def lance(*cmd, delai=30):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=delai, env={**os.environ, 'LC_ALL': 'C.UTF-8'})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(cmd, 124, '', str(e))
+
+
+def lignes(chemin):
+    return [l for l in chemin.read_text(errors='replace').splitlines() if l.strip()] if chemin.exists() else []
+
+
+def est_disque(p):
+    try:
+        return stat.S_ISBLK(os.stat(p).st_mode)
+    except OSError:
+        return False
+
+
+def branches():
+    """Disques entiers branchés : lsblk, sans les lecteurs vides ni la mémoire compressée."""
+    r = lance('lsblk', '-Jb', '-o', 'PATH,TYPE,SIZE,MODEL,FSTYPE,MOUNTPOINTS,TRAN')
+    return [d for d in json.loads(r.stdout or '{}').get('blockdevices', [])
+            if d['type'] == 'disk' and d['size'] and not re.match(r'/dev/(zram|nbd|ram|fd)', d['path'])]
+
+
+def disque_de(chemin):
+    """Les disques entiers qui portent un dossier (à travers partitions, chiffrement, volumes)."""
+    source = lance('findmnt', '-nvo', 'SOURCE', '-T', chemin).stdout.split('\n')[0]
+    r = lance('lsblk', '-srno', 'PATH,TYPE', source) if source.startswith('/dev/') else None
+    return {l.split()[0] for l in r.stdout.splitlines() if l.endswith(' disk')} if r else set()
+
+
+def smart(disque, reveiller):
+    # Bit 1 : disque en veille, laissé tranquille. Bit 3 : SMART annonce une panne. Le reste (disque sans SMART,
+    # virtuel) ne dit rien de sa santé.
+    r = lance('smartctl', '-H', *([] if reveiller else ['-n', 'standby']), disque)
+    return ('panne' if r.returncode & 8 else 'veille' if 'STANDBY' in r.stdout or 'SLEEP' in r.stdout
+            else 'bon' if re.search(r'PASSED|SMART Health Status: OK', r.stdout) else 'inconnu')
+
+
+def lire_miroir():
+    """(état, disques présents, anomalies)"""
+    if not MIROIR.exists():
+        return 'aucun', [], []
+    if not os.path.ismount(D):
+        return 'non_monte', [], [('miroir_non_monte', f"le miroir des services n'est pas monté ({D}).")]
+    chemins = [l.split()[-1] for l in lance('btrfs', 'filesystem', 'show', D).stdout.splitlines() if l.strip().startswith('devid')]
+    if not chemins:
+        return 'inconnu', [], [('miroir_illisible', f'miroir : état illisible (btrfs filesystem show {D}).')]
+    presents, mal = [os.path.realpath(c) for c in chemins if est_disque(c)], []
+    degrade = len(presents) < len(chemins)
+    if degrade:
+        mal.append(('miroir_disque_absent', 'miroir : un disque manque. Le remplacer : gulo-burrow remplacer <nouveau disque>.'))
+    if lance('btrfs', 'device', 'stats', '--check', D).returncode:
+        mal.append(('miroir_erreurs', f"miroir : erreurs de lecture ou d'écriture (btrfs device stats {D})."))
+    if re.search(r'(Data|Metadata), single', lance('btrfs', 'filesystem', 'df', D).stdout):
+        mal.append(('miroir_un_exemplaire', "miroir : des données n'ont qu'un exemplaire (gulo-burrow remplacer, ou btrfs balance)."))
+    return 'degrade' if degrade else 'complet', presents, mal
+
+
+def fiches():
+    for f in sorted(FICHES.glob('*/fiche.conf')):
+        yield f.parent.name, dict(m.groups() for m in (re.match(r'(\w+)=(.*)', ' '.join(shlex.split(l, comments=True))) for l in f.read_text().splitlines()) if m)
+
+
+def repond(port):
+    try:
+        c = http.client.HTTPConnection('127.0.0.1', int(port), timeout=3)
+        c.request('GET', '/')
+        return c.getresponse().status < 500
+    except (OSError, http.client.HTTPException):
+        return False
+
+
+def derniere_locale(service):
+    if not CLE.exists() or not (DEPOT / 'config').exists():
+        return None
+    r = lance('restic', '-r', str(DEPOT), '--password-file', str(CLE), '--no-lock', 'snapshots', '--json', '--latest', '1', '--tag', service, delai=60)
+    try:
+        return max((s['time'] for s in json.loads(r.stdout) or []), default=None)
+    except (ValueError, KeyError, TypeError):
+        return 'inconnu'
+
+
+def tourne(unite):
+    return lance('systemctl', 'show', '-P', 'ActiveState', unite).stdout.strip() in ('active', 'activating')
+
+
+def action():
+    if not SUIVI.exists():
+        return None
+    a, fin = json.loads(SUIVI.read_text()), Path(f'{SUIVI}.fin')
+    # Sans code de fin ni unité en marche, elle a été coupée : ratée, pas réussie.
+    a['etat'] = ('reussie' if fin.read_text().strip() == '0' else 'ratee') if fin.exists() else 'en_cours' if tourne('burrow-action.service') else 'ratee'
+    a['sortie'] = lignes(Path(f'{SUIVI}.journal'))[-20:]
+    return a
+
+
+def main(en_json):
+    miroir, membres, mal = lire_miroir()
+    tous = branches()
+    sante = {d['path']: smart(d['path'], not en_json) for d in tous}
+    mal += [('smart_panne', f'SMART : {p} annonce une panne prochaine (smartctl -a {p}).') for p, s in sante.items() if s == 'panne']
+    hors = HORS.read_text().strip() if HORS.exists() else None
+    fait = HORS_OK.stat().st_mtime if HORS_OK.exists() else None
+    if hors and (not fait or time.time() - fait >= 8 * 86400):
+        mal.append(('hors_site_retard', f'aucune sauvegarde hors site réussie depuis 8 jours ({hors} : disque branché et monté ?).'))
+    alertes = lignes(ALERTES)
+
+    if not en_json:
+        for _, texte in mal:
+            print('ATTENTION ', texte)
+        if alertes:
+            print('ATTENTION  alertes :', *(f'           {a}' for a in alertes), '           (gulo-burrow vu, une fois réglé)', sep='\n')
+        if not mal and not alertes:
+            print('OK         disques, miroir, sauvegardes : rien à signaler')
+        return 1 if mal or alertes else 0
+
+    systeme = disque_de('/')
+    copie = disque_de(hors) - systeme - set(membres) if hors and os.path.isdir(hors) else set()
+
+    def role(d):
+        p = d['path']
+        return ('systeme' if p in systeme else 'miroir' if p in membres else 'sauvegarde' if p in copie
+                else 'autre' if d.get('children') or d['fstype'] else 'libre')
+
+    services, locale = [], {}
+    for ident, f in fiches():
+        installe = Path(f['DONNEES'], '.config/containers/systemd').is_dir()
+        services.append({'id': ident, 'nom': f['NOM'], 'usage': f['USAGE'], 'port': int(f['PORT']), 'ram_mo': int(f['RAM_MO']),
+                         'disque_mo': int(f['DISQUE_MO']), 'etat': 'disponible' if not installe else 'marche' if repond(f['PORT']) else 'arrete'})
+        if installe:
+            locale[ident] = derniere_locale(ident)
+    place = shutil.disk_usage(D if os.path.ismount(D) else '/')
+    iso = lambda t: datetime.datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')
+    json.dump({
+        'date': iso(time.time()), 'a_regarder': [{'code': c, 'texte': t} for c, t in mal], 'alertes': alertes, 'controle_maj': MARQUE.exists(),
+        'disques': [{'nom': d['path'], 'modele': (d['model'] or '').strip(), 'octets': d['size'], 'role': role(d), 'usb': d['tran'] == 'usb', 'smart': sante[d['path']]} for d in tous],
+        'miroir': miroir, 'place': {'utilise': place.total - place.free, 'total': place.total},
+        'sauvegarde': {'locale': locale, 'hors_site': {'dossier': hors, 'derniere': iso(fait) if fait else None}, 'cle': CLE.exists()},
+        'nuit': tourne('gulos-nuit.service'), 'action': action(), 'services': services}, sys.stdout, ensure_ascii=False)
+    return 0
+
+
+if '--action' in sys.argv[1:]:
+    json.dump(action(), sys.stdout, ensure_ascii=False)
+else:
+    sys.exit(main('--json' in sys.argv[1:]))

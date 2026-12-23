@@ -106,4 +106,6 @@ Taille : Mo installés / Mo de `.deb`, dépendances propres comprises. Preuve : 
 | qt6-wayland | A | A | 4 | 3.7 / 0.7 | LGPL-3 or GPL-2 | 6.8.2-4 |
 | firefox-esr | A | A | 4 | 377.9 / 91.6 | MPL-2.0 | 153.9.0esr-1~deb13u1 |
 | fonts-dejavu-core | A | A | 4 | 0.0 / 0.0 | bitstream-vera | 2.37-8 |
+| fonts-inter | A | A | 4 | 21.8 / 4.6 | OFL-1.1 and Apache-2.0 | 4.1+ds-1 |
+| fonts-dejavu-mono | A | A | 4 | 1.3 / non mesuré | bitstream-vera | 2.37-8 |
 | xkb-data | A | A | 4 | 0.0 / 0.0 | non vérifiée | 2.42-1 |

@@ -1,0 +1,49 @@
+/* Cockpit aux couleurs de Burrow : page de connexion et navigation (les autres pages de Cockpit ne lisent pas ce fichier).
+   couleurs.css est écrit par le crochet 0520 ; images et polices sont liées par le crochet 0570. Servi sans authentification. */
+@import url("couleurs.css");
+@font-face { font-family: Inter; font-weight: 400; src: url("Inter-Regular.otf"); font-display: swap; }
+@font-face { font-family: Inter; font-weight: 600; src: url("Inter-SemiBold.otf"); font-display: swap; }
+
+/* --- Connexion : le fond d'écran de l'édition, qui porte déjà le carcajou et le nom. Le tiers gauche, calme, reçoit le panneau. */
+html body.login-pf { background: #101316 url("fond.jpg") 68.75% 50% / cover no-repeat fixed; font-family: Inter, system-ui, sans-serif; }
+.login-pf #badge { display: none; }
+.login-pf #brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); background: none; }
+.login-pf #brand::before { display: inline; content: "GulOS Burrow"; }
+html:has(body.login-pf), html.pf-v6-theme-dark:has(body.login-pf) {
+  --color-primary: var(--accent); --color-primary-active: var(--texte); --color-text-white: var(--sur-accent); --color-link: var(--accent);
+  --color-background: var(--surface); --color-text: var(--texte); --color-input: var(--texte); --color-input-background: var(--elevee);
+  --color-secondary-text: var(--texte2); --color-text-lighter: var(--texte2); --color-border: var(--contour); --color-border-light: var(--contour);
+  --color-status-danger-accent: var(--erreur); --color-error: var(--erreur);
+  --pf-t--global--border--radius--small: 3px; --pf-t--global--border--radius--medium: 3px; --pf-t--global--border--radius--large: 3px;
+  --pf-t--global--border--radius--pill: 3px;
+}
+.login-pf .login-button.pf-m-primary { --button-color-hover-text: var(--fond); font-weight: 600; }
+
+/* --- Navigation : l'entrée choisie porte la barre de 4 px du menu de démarrage. */
+html.index-page { --ct-color-host-accent: var(--accent);
+  --pf-t--global--background--color--secondary--default: var(--fond); --pf-t--global--background--color--primary--default: var(--surface);
+  --pf-t--global--background--color--floating--default: var(--elevee); --pf-t--global--background--color--control--default: var(--elevee);
+  --ct-color-nav-search: var(--surface); --ct-color-nav-highlight: var(--accent); --ct-color-nav-highlight-text: var(--sur-accent);
+  --pf-t--global--color--brand--default: var(--accent); --pf-t--global--color--brand--hover: var(--accent);
+  --pf-t--global--text--color--brand--default: var(--accent); --pf-t--global--text--color--brand--hover: var(--accent);
+  --pf-t--global--text--color--link--default: var(--accent); --pf-t--global--text--color--link--hover: var(--accent);
+  --pf-t--global--text--color--regular: var(--texte); --pf-t--global--text--color--subtle: var(--texte2);
+  --pf-t--global--border--color--default: var(--bordure); --pf-t--global--border--radius--pill: 3px; --pf-t--global--border--radius--small: 3px;
+  --pf-t--global--border--radius--medium: 3px;
+  --pf-t--global--font--family--body: Inter, system-ui, sans-serif; --pf-t--global--font--family--heading: Inter, system-ui, sans-serif; }
+.index-page .pf-v6-c-nav__link { border-radius: 0; }
+.index-page .pf-v6-c-nav__link.pf-m-current { background: var(--elevee); color: var(--texte); font-weight: 600; box-shadow: inset 4px 0 var(--accent); }
+.index-page .pf-v6-c-nav__link:hover:not(.pf-m-current) { background: var(--surface); }
+.index-page :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* --- Place du panneau de connexion : à gauche, le carcajou reste visible à droite ; sur téléphone, en bas, sous le nom. */
+@media (width >= 900px) {
+  html body.login-pf { --content-width: 26rem; grid-template-columns: 2vw var(--content-width) auto 1fr; }
+  .login-pf .container { padding: 2.25rem; }
+  .login-pf .details { padding: 1.25rem 2.25rem; }
+}
+@media (width < 900px) {
+  html body.login-pf { grid-template-rows: auto minmax(22.5rem, 1fr) repeat(3, auto) 0 0 0; grid-template-columns: 0 1fr 0; background-size: auto 37rem; background-position: 71% 0; }
+  .login-pf .container { padding: 1.5rem 1.25rem; }
+  .login-pf .details { padding: 1rem 1.25rem; border-radius: 0; }
+}

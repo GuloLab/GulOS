@@ -35,7 +35,11 @@ installe() { [[ -d $DONNEES/.config/containers/systemd ]]; }
 
 installer() {
   installe && { echo "$NOM est déjà installé."; return 0; }
+  local reste=effacer; [[ ! -e $DONNEES ]] || reste=garder  # données d'une installation précédente : jamais effacées ici
   mkdir -p "$(dirname "$DONNEES")"
+  # Coupée avant le premier démarrage (réseau absent…), l'installation se défait : la même commande peut recommencer, et
+  # le miroir peut encore être créé.
+  trap "r=\$?; retirer $reste; exit \$r" EXIT
   id "$COMPTE" >/dev/null 2>&1 || useradd -m -d "$DONNEES" -s /usr/sbin/nologin -U "$COMPTE"
   loginctl enable-linger "$COMPTE"
   attendre 30 test -d "/run/user/$(uid)"
@@ -68,6 +72,7 @@ NFT
   for img in $(grep -h '^Image=' "$DONNEES"/.config/containers/systemd/*.container | cut -d= -f2); do chez podman pull -q "$img" >/dev/null; done
   unite daemon-reload
   unite start immich-server.service
+  trap - EXIT
   attendre 300 curl -fs "http://127.0.0.1:$PORT/api/server/ping" || { echo "$NOM ne répond pas ; voir : journalctl _UID=$(uid)" >&2; return 1; }
   echo "$NOM répond sur le port $PORT (réseau local). Le premier compte est créé par la page web."
 }
@@ -119,7 +124,12 @@ retirer() {
   rm -f "/etc/gulos/nft.d/$svc.nft"; systemctl reload nftables
   rm -rf "$DONNEES/.config/containers/systemd"
   loginctl disable-linger "$COMPTE"
-  if [[ $d == effacer ]]; then pkill -u "$COMPTE" || true; userdel -r "$COMPTE" 2>/dev/null || true; rm -rf "$DONNEES"; fi
+  if [[ $d == effacer ]]; then
+    # userdel refuse tant qu'un processus du compte vit ; le compte resterait alors sans dossier, et une réinstallation échouerait.
+    systemctl stop "user@$(uid).service" || true; pkill -KILL -u "$COMPTE" || true
+    attendre 30 sh -c "! pgrep -u $COMPTE" || true
+    userdel -r "$COMPTE" 2>/dev/null || true; rm -rf "$DONNEES"
+  fi
   echo "$NOM retiré (données : $d)."
 }
 

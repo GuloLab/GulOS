@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23T08:40:00+01:00", "a_regarder": [], "alertes": [], "controle_maj": false,
+  "disques": [
+    {"nom": "/dev/sda", "modele": "Samsung SSD 870 EVO", "octets": 250059350016, "role": "systeme", "smart": "bon"},
+    {"nom": "/dev/sdb", "modele": "WDC WD40EFPX", "octets": 4000787030016, "role": "miroir", "smart": "bon"},
+    {"nom": "/dev/sdc", "modele": "ST4000VN006", "octets": 4000787030016, "role": "miroir", "smart": "bon"}
+  ],
+  "miroir": "complet", "place": {"utilise": 412000000000, "total": 4000787030016},
+  "sauvegarde": {"locale": {"immich": "2026-12-23T04:12:00+01:00"},
+                 "hors_site": {"dossier": "/media/sauvegarde/burrow", "derniere": "2026-12-23T04:19:00+01:00"}, "cle": true},
+  "nuit": false, "action": null,
+  "services": [{"id": "immich", "nom": "Immich", "usage": "Photos et vidéos de la famille", "port": 2283, "ram_mo": 1500, "disque_mo": 4500, "etat": "marche"}]
+}
