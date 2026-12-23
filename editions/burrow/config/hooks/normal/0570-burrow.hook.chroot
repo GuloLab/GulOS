@@ -17,3 +17,11 @@ chmod -x /etc/smartmontools/run.d/10mail
 # Voix de l'installateur : aucun serveur de son ici, la synthèse parle directement à ALSA.
 sed -i 's/^# *AudioOutputMethod .*/AudioOutputMethod "alsa"/' /etc/speech-dispatcher/speechd.conf
 grep -qx 'AudioOutputMethod "alsa"' /etc/speech-dispatcher/speechd.conf
+# Page web aux couleurs de Burrow : images et polices déjà dans le système, liées au dossier d'habillage de Cockpit.
+h=/usr/share/cockpit/branding/gulos-burrow
+ln -sf /usr/share/gulos/icone.png $h/apple-touch-icon.png
+ln -sf /usr/share/gulos/wallpapers/wallpaper-1920x1080.jpg $h/fond.jpg
+ln -sf /usr/share/gulos/wallpapers/wallpaper-5120x1440.jpg $h/banniere.jpg
+ln -sf /usr/share/fonts/opentype/inter/Inter-Regular.otf /usr/share/fonts/opentype/inter/Inter-SemiBold.otf \
+  /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf $h/
+for f in $h/*; do test -e "$f"; done

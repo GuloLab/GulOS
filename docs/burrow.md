@@ -17,7 +17,7 @@ ISO d'essai (`GULOS_ESSAI=1`, zstd 3) du 2026-12-21, sous QEMU/KVM. Rejouer : `G
 | Immich installé, photo envoyée, sauvegarde, restauration neuve | `burrow.sh` | Photo retrouvée, empreinte sha256 identique |
 
 Non essayé : installation en BIOS, installation chiffrée, balayage depuis une vraie adresse publique, redémarrage d'Immich
-après coupure franche, `retirer`, mise à jour.
+après coupure franche, mise à jour d'Immich.
 
 ## Garde : miroir, alertes, hors site, mises à jour, WireGuard (vague 4)
 
@@ -25,6 +25,7 @@ Essayé dans une couche qcow2 du système installé par `burrow.sh`, avec les fi
 une ISO installée). Rejouer, en root : `editions/burrow/tests/garde.sh <base.qcow2> [étapes]`. 
 
 Passage complet du 2026-12-21 : **46 vérifications sur 46**, VM de 4 Go (UEFI, Secure Boot), en 50 min environ.
+Rejoué le 2026-12-23 avec la page d'accueil, en deux moitiés simultanées (voir l'en-tête du script) : aucun échec, en 14 min.
 
 | Promesse | Essai (`garde.sh`, étape) | Résultat |
 |---|---|---|
@@ -63,8 +64,7 @@ Le disque système reste seul (un instantané n'est pas une sauvegarde : il disp
 `gulos-veille.timer` lance `gulo-burrow etat` 3 min après le démarrage puis chaque heure : disque absent du miroir,
 erreurs de lecture ou d'écriture, données en un seul exemplaire, SMART qui annonce une panne (`smartctl -H`), aucune
 sauvegarde hors site réussie depuis 8 jours, alertes non lues. S'il y a quelque chose, `gulos-veille.service` est **en
-échec** : la carte « Santé » de la page d'administration affiche les services en échec (non vu dans la page : seul
-`systemctl --failed` a été contrôlé). Les alertes vont aussi au journal (priorité `crit`) et dans `/var/log/gulos/alertes`,
+échec** : la navigation de Cockpit marque « Services » d'un point rouge, et la page d'accueil dit ce qu'il y a. Les alertes vont aussi au journal (priorité `crit`) et dans `/var/log/gulos/alertes`,
 hors du sous-volume système pour survivre à un retour arrière. `gulo-burrow vu` les efface une fois le problème réglé.
 
 - **SMART** : `smartd` (Debian) appelle `/etc/smartmontools/run.d/50gulos`, qui écrit l'alerte. Le courriel de smartd
@@ -108,6 +108,49 @@ démarre `wg-quick@wg0` (10.77.0.1/24). `ajouter <nom> <adresse publique>` affic
 n'est gardée nulle part sur le serveur) ; par le tunnel, l'appareil a une adresse 10.77.0.x, donc privée, et ouvre la page
 web comme sur le réseau local. `desactiver` arrête tout et referme le port. WireGuard ne répond à aucun paquet non signé :
 un balayage depuis Internet ne voit pas le port.
+
+## Page d'accueil dans Cockpit
+
+La page « Burrow » (`/usr/share/cockpit/burrow/`) s'ouvre d'office après la connexion. Elle dit d'abord une phrase (« Tout va bien. »,
+« À réparer : un disque manque. »), puis les disques, les sauvegardes et les services. Une donnée non lue donne « État inconnu. »,
+jamais une bonne nouvelle. Français et anglais, clair et sombre, ordinateur et téléphone.
+
+- **Lecture** : `gulo-burrow etat --json` (`/usr/lib/gulos/burrow-etat`), la même source que `gulo-burrow etat`. Elle n'écrit rien,
+  ne réveille pas un disque en veille, et ne lance pas le contrôle d'après mise à jour, qui peut redémarrer le serveur. Relue
+  toutes les 5 minutes, seulement si l'onglet est visible.
+- **Actions** : `gulo-burrow action installer <service>` ou `sauvegarder`, dans l'unité `burrow-action.service`, hors de la session du
+  navigateur : fermer l'onglet n'arrête rien. Une seule à la fois ; refusées pendant la sauvegarde de la nuit, qui attend de son
+  côté la fin d'une action (6 h au plus). Suivi et sortie dans `/run/gulos/action*`. Miroir, remplacement d'un disque et copie hors
+  site restent des commandes à copier dans le terminal : elles effacent un disque ou demandent un dossier.
+- **Droits** : tout passe par `sudo`, comme le reste de Cockpit. En « Accès limité », la page l'explique et se relit dès que les
+  droits changent. Aucun port, aucun service permanent, aucun fichier d'un paquet Debian modifié. La phrase des sauvegardes n'est
+  jamais affichée : la page donne la commande qui la montre.
+- **Installation ratée** : `gulo-service installer` se défait seul s'il échoue avant le premier démarrage du service (réseau absent, par
+  exemple). La même commande peut recommencer, et le miroir peut encore être créé.
+- **Habillage** (`/usr/share/cockpit/branding/gulos-burrow/`) : couleurs écrites par le crochet 0520 du socle d'après `theme.conf` ;
+  bannière et connexion liées aux fonds d'écran de l'édition ; Inter et DejaVu Sans Mono servies par le serveur. Seuls la
+  connexion, la navigation et l'accueil sont habillés : les autres pages de Cockpit gardent leur dessin.
+
+Rejouer, en root : `editions/burrow/tests/accueil.sh <base.qcow2>` (deux VM en parallèle, 2 min environ ; Firefox de l'édition, piloté
+sans rien installer). Passage du 2026-12-23 : **37 vérifications sur 37**, sur le système installé depuis l'ISO.
+
+| Promesse | Essai | Résultat |
+|---|---|---|
+| Ouverte d'office après mot de passe et code | `page` | Oui ; aucune erreur dans la console, aucune requête hors du serveur |
+| Accès limité | `page` | Expliqué ; les droits accordés dans Cockpit, la page se relit seule |
+| États provoqués pour de vrai | `page` : miroir créé, disque arraché, alerte SMART d'essai, copie hors site vieille de 10 jours | Chacun affiché juste, avec la marche à suivre |
+| Lire la page ne redémarre rien | `page` : mise à jour en attente de contrôle, page relue 4 fois | Marque intacte, même démarrage |
+| Textes du système affichés en toutes lettres | `page` : modèle de disque et alerte contenant `<img … onerror=…>` | Affichés tels quels, rien d'exécuté |
+| Clavier seul, contrastes, largeur | `page` | Bouton atteint, fenêtre ouverte puis fermée par Échap ; 4,5:1 au moins pour le texte ; aucun débordement à 1 280 et 390 px |
+| Installation ratée | `immich` : registre injoignable | Dite ; ni compte, ni dossier, ni service en échec ; recommencée avec succès |
+| Navigateur fermé pendant l'installation | `immich` | Immich installé, ouvert par le lien |
+| Sauvegarde depuis la page | `immich` | Date affichée identique à celle de restic ; la phrase n'est ni dans la page, ni dans les journaux |
+| Sauvegarde de la nuit pendant une installation | `immich` | Elle attend ; une nouvelle action est refusée |
+| Une seule source de couleurs | `page` : `ACCENT` changé, crochet 0520 relancé | Page, navigation et connexion suivent |
+
+Non essayé : lecteur d'écran, disque réel en panne ou en veille, Safari et téléphones réels, coupure de courant pendant une installation.
+Une VM d'essai s'est figée une fois pendant une installation d'Immich (processeur plein, plus de réseau) ; cause non trouvée, pas
+revu ensuite.
 
 ## Ce qui est construit
 
@@ -172,8 +215,8 @@ Licences relevées de mémoire des projets, non relues dans les images : à conf
 
 ## Non fait
 
-Retrait avec export, ajout d'un conteneur Quadlet « hors catalogue », fiche de service dans la page web
-(il n'y a que la ligne de commande), les autres services du tableau du prompt 71, `borgbackup` (retiré), clés `libpam-u2f`,
+Retrait avec export, ajout d'un conteneur Quadlet « hors catalogue », retrait et restauration d'un service
+depuis la page web (ligne de commande seulement), les autres services du tableau du prompt 71, `borgbackup` (retiré), clés `libpam-u2f`,
 UPS (`nut-client` installé, arrêté), Burrow comme cible de sauvegarde de Kit, Den, Frenzy, sauvegarde hors site par SFTP
 (il faudrait `openssh-client`), restauration mensuelle complète (le contrôle mensuel relit un douzième des données),
 chien de garde matériel, miroir du disque système, retrait d'un appareil WireGuard (à la main dans `wg0.conf`), test du

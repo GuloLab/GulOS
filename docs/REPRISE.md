@@ -131,6 +131,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 7. Démarrage `toram` (système copié en mémoire) : jamais essayé, sur aucune ISO.
 8. Ghost : raccourcir l'installation, 13 min en VM, longtemps arrêtée à 21 %. Les deux images de Whonix font 100 Go en apparence, presque vides, et l'installateur lit tous ces zéros.
 9. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. Restent la clé de signature, à créer par le responsable du projet, la construction automatique des ISO et la reconstruction comparée.
+10. Burrow : la page d'accueil dans Cockpit ([burrow.md](burrow.md#page-daccueil-dans-cockpit)) est faite et essayée, mais absente de l'ISO 0.1.0 publiée. À joindre à la prochaine version.
 
 Limites connues :
 

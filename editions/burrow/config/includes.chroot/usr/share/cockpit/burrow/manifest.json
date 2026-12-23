@@ -1,0 +1,10 @@
+{
+  "requires": { "cockpit": "337" },
+  "menu": {
+    "index": {
+      "label": "Burrow",
+      "order": 1,
+      "keywords": [{ "matches": ["burrow", "accueil", "home", "disque", "disk", "miroir", "mirror", "sauvegarde", "backup", "immich"] }]
+    }
+  }
+}

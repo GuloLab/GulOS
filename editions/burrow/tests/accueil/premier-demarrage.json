@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-23T18:05:00+01:00", "a_regarder": [], "alertes": [], "controle_maj": false,
+  "disques": [
+    {"nom": "/dev/sda", "modele": "Samsung SSD 870 EVO", "octets": 250059350016, "role": "systeme", "smart": "bon"},
+    {"nom": "/dev/sdb", "modele": "WDC WD40EFPX", "octets": 4000787030016, "role": "libre", "smart": "bon"},
+    {"nom": "/dev/sdc", "modele": "ST4000VN006", "octets": 4000787030016, "role": "libre", "smart": "bon"}
+  ],
+  "miroir": "aucun", "place": {"utilise": 6200000000, "total": 250059350016},
+  "sauvegarde": {"locale": {}, "hors_site": {"dossier": null, "derniere": null}, "cle": false},
+  "nuit": false, "action": null,
+  "services": [{"id": "immich", "nom": "Immich", "usage": "Photos et vidéos de la famille", "port": 2283, "ram_mo": 1500, "disque_mo": 4500, "etat": "disponible"}]
+}

@@ -596,6 +596,14 @@ def applications(p):
         o.write_text(texte)
 
 
+def cockpit(d, palettes):
+    """Page web de Burrow : la palette en variables CSS, claire d'office, sombre sous la classe que Cockpit pose."""
+    for sel, mode in ((':root', 'Clair'), ('.pf-v6-theme-dark', 'Sombre')):
+        with open(d / 'couleurs.css', 'w' if mode == 'Clair' else 'a') as s:
+            s.write(sel + ' {\n  color-scheme: ' + {'Clair': 'light', 'Sombre': 'dark'}[mode] + ';\n'
+                    + ''.join(f"  --{k.replace('_', '-')}: {v};\n" for k, v in palettes[mode].items()) + '}\n')
+
+
 def lire(chemin):
     return dict(re.findall(r'^(\w+)="(.*)"$', Path(chemin).read_text(encoding='utf-8'), re.M))
 
@@ -638,3 +646,5 @@ if Path('/usr/bin/xfce4-terminal').exists():
     terminal(palettes)
 if Path('/etc/calamares/branding/gulos').exists():
     installateur(palettes['Sombre'])
+for habillage in Path('/usr/share/cockpit/branding').glob('gulos-*'):
+    cockpit(habillage, palettes)

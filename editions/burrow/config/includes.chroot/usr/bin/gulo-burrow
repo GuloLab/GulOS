@@ -3,7 +3,7 @@
 #   gulo-burrow 2fa                        active la double authentification de la page web pour ce compte
 #   gulo-burrow ecran                      ouvre la page d'administration en plein écran sur le serveur, fermée ensuite
 #   gulo-burrow ports                      liste ce qui écoute sur le réseau
-#   gulo-burrow etat                       disques, miroir, SMART, sauvegardes, alertes ; code 1 s'il y a à regarder
+#   gulo-burrow etat [--json]              disques, miroir, SMART, sauvegardes, alertes ; code 1 s'il y a à regarder
 #   gulo-burrow vu                         efface les alertes lues (une fois le problème réglé)
 #   gulo-burrow miroir <disque> <disque>   données des services en miroir (Btrfs RAID1) sur deux disques effacés
 #   gulo-burrow remplacer <nouveau> [ancien]  remplace le disque absent ou en panne du miroir, puis recopie
@@ -17,7 +17,7 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 journal=/var/log/gulos alertes=/var/log/gulos/alertes marque=/var/log/gulos/maj  # hors de @ : survit à un retour arrière
 d=/srv/burrow miroir_uuid=/etc/gulos/miroir hors=/etc/gulos/hors-site hors_ok=/var/lib/gulos/hors-site.ok
-pause=/etc/apt/apt.conf.d/99gulos-pause
+pause=/etc/apt/apt.conf.d/99gulos-pause suivi=/run/gulos/action
 export RESTIC_PASSWORD_FILE=/etc/gulos/sauvegarde.cle RESTIC_CACHE_DIR=/var/cache/restic
 
 erreur() { echo "gulo-burrow : $*" >&2; exit 1; }
@@ -83,29 +83,9 @@ remplacer() {
 }
 
 # --- État et alertes ---------------------------------------------------------------------------------------------------
-etat() {
-  local mal=0 p r
-  dire() { echo "ATTENTION  $*"; mal=1; }
-  [[ ! -e $marque ]] || apres_maj
-  if [[ -e $miroir_uuid ]]; then
-    if ! mountpoint -q $d; then dire "le miroir des services n'est pas monté ($d)."
-    else
-      [[ -z $(absent) ]] || dire "miroir : un disque manque. Le remplacer : gulo-burrow remplacer <nouveau disque>."
-      btrfs device stats --check $d > /dev/null || dire "miroir : erreurs de lecture ou d'écriture (btrfs device stats $d)."
-      [[ ! $(btrfs filesystem df $d) =~ (Data|Metadata),\ single ]] ||
-        dire "miroir : des données n'ont qu'un exemplaire (gulo-burrow remplacer, ou btrfs balance)."
-    fi
-  fi
-  for p in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
-    # Bit 3 : SMART annonce une panne. Les autres (disque sans SMART, virtuel) ne disent rien de sa santé.
-    r=0; smartctl -q silent -H "$p" > /dev/null 2>&1 || r=$?
-    if ((r & 8)); then dire "SMART : $p annonce une panne prochaine (smartctl -a $p)."; fi
-  done
-  [[ ! -e $hors || -n $(find $hors_ok -mtime -8 2>/dev/null) ]] ||
-    dire "aucune sauvegarde hors site réussie depuis 8 jours ($(< $hors) : disque branché et monté ?)."
-  if [[ -s $alertes ]]; then dire "alertes :"; sed 's/^/           /' $alertes; echo "           (gulo-burrow vu, une fois réglé)"; fi
-  ((mal)) || echo "OK         disques, miroir, sauvegardes : rien à signaler"
-  return $mal
+etat() { # [--json] : lu par burrow-etat ; --json (page d'accueil) ne fait que lire, sans le contrôle d'après mise à jour
+  [[ ${1:-} == --json || ! -e $marque ]] || apres_maj
+  exec /usr/lib/gulos/burrow-etat "$@"
 }
 
 verifier() { # gulos-mensuel : intégrité des disques et d'une partie des sauvegardes (tout est relu en un an)
@@ -149,16 +129,46 @@ hors_site() {
 }
 
 sauvegarder() {
-  local s h='' ok=1
+  local s h='' ok=1 rate=0
   [[ ! -e $hors ]] || h=$(< $hors)
   for s in $(services); do
-    gulo-service sauvegarder "$s" || { alerte "Sauvegarde de $s échouée."; ok=0; }
+    gulo-service sauvegarder "$s" || { alerte "Sauvegarde de $s échouée."; ok=0 rate=1; }
     [[ -n $h ]] || continue
     if [[ -d $h ]] && ailleurs "$h"; then
-      gulo-service sauvegarder "$s" --depot "$h" || { alerte "Sauvegarde hors site de $s échouée ($h)."; ok=0; }
+      gulo-service sauvegarder "$s" --depot "$h" || { alerte "Sauvegarde hors site de $s échouée ($h)."; ok=0 rate=1; }
     else echo "Disque hors site absent ($h) : sauté cette nuit."; ok=0; fi
   done
   if ((ok)) && [[ -n $h ]]; then mkdir -p "$(dirname $hors_ok)"; touch $hors_ok; fi
+  return $rate
+}
+
+# --- Actions de la page d'accueil : hors de la session du navigateur (l'onglet peut se fermer), une seule à la fois ---------
+action() { # installer <service> | sauvegarder | oublier ; sans argument, où en est la dernière (JSON)
+  local s=${2:-}
+  case ${1:-} in
+    '') exec /usr/lib/gulos/burrow-etat --action ;;
+    installer) [[ $s =~ ^[a-z]+$ && -f /usr/share/gulos/services/$s/fiche.conf ]] || erreur "service inconnu." ;;
+    sauvegarder) s='' ;;
+    oublier) systemctl -q is-active burrow-action.service || rm -f $suivi $suivi.fin $suivi.journal; return 0 ;;
+    *) erreur "gulo-burrow action installer <service> | sauvegarder | oublier" ;;
+  esac
+  [[ $(systemctl show -P ActiveState gulos-nuit.service) == inactive || $(systemctl show -P ActiveState gulos-nuit.service) == failed ]] ||
+    erreur "la sauvegarde de la nuit est en cours."
+  # Le nom de l'unité est le verrou : systemd en refuse une seconde. --collect : ratée, elle ne reste pas « en échec »
+  # (sain() reporterait sinon la mise à jour de la nuit).
+  # notify : rend la main quand le suivi est écrit, pour que la page ne lise pas celui de l'action d'avant.
+  systemd-run --quiet --collect --unit=burrow-action --service-type=notify -p NotifyAccess=all -p RuntimeMaxSec=6h \
+    --description="Burrow : $1 $s" /usr/bin/gulo-burrow _action "$1" $s 2> /dev/null ||
+    erreur "une action est déjà en cours."
+}
+
+faire() { # <action> [service], dans burrow-action.service
+  local rc=0
+  mkdir -p ${suivi%/*}; rm -f $suivi.fin $suivi.journal
+  printf '{"action": "%s", "service": "%s", "debut": "%s"}\n' "$1" "${2:-}" "$(date -Is)" > $suivi
+  systemd-notify --ready
+  case $1 in installer) gulo-service installer "$2" ;; sauvegarder) sauvegarder ;; esac > $suivi.journal 2>&1 || rc=$?
+  echo $rc > $suivi.fin
 }
 
 # --- Mise à jour vérifiée, retour arrière seul ----------------------------------------------------------------------
@@ -276,7 +286,8 @@ case ${1:-} in
     . /etc/default/keyboard 2> /dev/null; export XKB_DEFAULT_LAYOUT=${XKBLAYOUT:-} XKB_DEFAULT_VARIANT=${XKBVARIANT:-} XKB_DEFAULT_OPTIONS=${XKBOPTIONS:-}
     exec cage -s -- firefox-esr --kiosk --no-remote https://localhost:9090 ;;
   ports) ss -Hltun | awk '{print $1, $5}' ;;
-  etat) etat ;;
+  etat) shift; etat "$@" ;;
+  action) shift; action "$@" ;;
   vu) rm -f $alertes; echo "Alertes effacées." ;;
   miroir) shift; miroir "$@" ;;
   remplacer) shift; remplacer "$@" ;;
@@ -286,7 +297,10 @@ case ${1:-} in
   wireguard) shift; wireguard "$@" ;;
   _monter) monter ;;
   _verifier) verifier ;;
-  _nuit) sauvegarder || true; maj ;;
+  _nuit) # une installation lancée depuis la page se termine avant : la mise à jour peut redémarrer
+    while systemctl -q is-active burrow-action.service; do sleep 10; done
+    sauvegarder || true; maj ;;
   _alerte) shift; alerte "$*" ;;
+  _action) shift; faire "$@" ;;
   *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 64 ;;
 esac
