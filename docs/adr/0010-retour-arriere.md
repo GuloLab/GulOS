@@ -10,7 +10,7 @@ démarrage. Réservé aux installations en Btrfs, choix par défaut de l'install
 - **`/boot`.** Il est sur une partition à part ([ADR 0006](0006-installation.md)). Avant chaque instantané, `gulo`
   le recopie dans `/var/lib/gulos/boot` : chaque état contient ainsi le noyau qui va avec ses modules.
 - **Retour.** Une copie de l'instantané prend la place de `@` par un échange atomique. L'état quitté devient un
-  instantané : le retour s'annule de la même façon. `@home`, `@log` et `@cache` ne changent pas.
+  instantané : le retour s'annule de la même façon. `@home`, `@srv` (données des services de Burrow), `@log` et `@cache` ne changent pas.
 - **Système qui ne démarre plus.** `/boot/gulos` garde le noyau du dernier démarrage réussi. Le menu « Revenir à un
   état précédent » le lance, et l'initramfs fait le retour depuis l'instantané choisi, avant tout démarrage du
   système. Les noyaux restent ceux que Debian signe : rien ne change pour Secure Boot.

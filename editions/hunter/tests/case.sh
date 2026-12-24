@@ -6,7 +6,7 @@
 # La preuve vient de l'extérieur de la VM : l'empreinte inscrite par gulo-case doit être celle du fichier témoin,
 # calculée par l'hôte. Réussi si les acquisitions brute et E01 donnent cette empreinte, si le secteur illisible est
 # noté sans arrêter l'acquisition, si HPA et DCO sont relevés, si le journal est chaîné, en ajout seul, et qu'une
-# retouche est détectée, si les preuves sont immuables, si le rapport HTML et PDF porte les empreintes, et si les
+# retouche est détectée, si un dossier reçu d'un tiers ne fait rien exécuter, si les preuves sont immuables, si le rapport HTML et PDF porte les empreintes, et si les
 # témoins n'ont reçu aucune écriture.
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit
@@ -70,6 +70,8 @@ verdict "DCO interrogée" "$(cmd 'grep -c "== hdparm --dco-identify" /home/test/
 cas "gulo-case acquerir T1 $s e01" 300 > /dev/null
 verdict "image E01 : empreinte de l'hôte" "$(cmd 'sed -n "s/^sha256_image=//p" /home/test/Affaires/T1/preuves/P002.empreintes' | head -n 1)" "$sain"
 
+verdict "image E01 : SHA-1 aussi" "$(cmd 'sed -n "s/^sha1_image=//p" /home/test/Affaires/T1/preuves/P002.empreintes' | head -n 1)" "$(sha1sum < "$d/sain.img" | cut -c1-40)"
+
 cas "gulo-case acquerir T1 $a brut" 600 > /dev/null
 verdict "secteur illisible : acquisition menée au bout" "$(cmd 'stat -c %s /home/test/Affaires/T1/preuves/P003.dd' | head -n 1)" $((64 * 1024 * 1024))
 verdict "secteur illisible : noté" "$(cmd 'sed -n "s/^secteurs_illisibles=//p" /home/test/Affaires/T1/preuves/P003.empreintes' | head -n 1 | sed 's/^[1-9][0-9]*$/oui/')" oui
@@ -88,6 +90,19 @@ verdict "journal en ajout seul, même pour root" "$(cmd ': > /home/test/Affaires
 cas 'gulo-case rapport T1' 180 > /dev/null
 verdict "rapport HTML : empreintes et chaîne de possession" "$(cmd "grep -c '$sain\|Chaîne de possession' /home/test/Affaires/T1/exports/rapport-T1-*.html" | head -n 1 | sed 's/^[2-9]$/oui/')" oui
 verdict "rapport PDF" "$(cmd 'head -c 4 /home/test/Affaires/T1/exports/rapport-T1-*.pdf; echo' | head -n 1)" "%PDF"
+
+verdict "rapport : protection réelle du système, et de chaque disque lu" "$(cmd "grep -c 'Bloqueur de GulOS Hunter actif\|<td>oui</td>' /home/test/Affaires/T1/exports/rapport-T1-*.html" | head -n 1)" 5
+
+# Dossier reçu d'un tiers : ses fichiers sont du texte, ses liens ne se suivent pas.
+cas 'echo phrase-du-test | gulo-case nouvelle T2 --taille 1' > /dev/null
+cmd 'cd /home/test/Affaires/T2/preuves; for c in preuve format octets date; do printf "%s=\$(touch /root/EXECUTE)\n" $c; done > P001.empreintes; cp P001.empreintes "<b>.empreintes"; printf "<i>1\t<i>2\t<i>3\t<i>4\t<i>5\t<i>6\t0\n" >> ../journal/journal.tsv' > /dev/null
+verdict "dossier reçu : champs invalides signalés" "$(cas 'gulo-case verifier T2' | grep -c INVALIDE)" 2
+cas 'gulo-case rapport T2' 180 > /dev/null
+verdict "dossier reçu : aucune balise du journal dans le rapport" "$(cmd 'grep -c "<i>" /home/test/Affaires/T2/exports/rapport-T2-*.html' | head -n 1)" 0
+verdict "dossier reçu : rapport écrit, rien d'exécuté" "$(cmd 'grep -c "empreintes invalide" /home/test/Affaires/T2/exports/rapport-T2-*.html; ls /root/EXECUTE 2>/dev/null' | grep -v @@ | tr '\n' ' ')" "2 "
+cmd 'cd /home/test/Affaires/T2; mv journal vrai; mkdir /root/cible; cp vrai/journal.tsv /root/cible; ln -s /root/cible journal; cd /; umount /home/test/Affaires/T2; cryptsetup close gulo-affaire-test-T2; sha256sum /root/cible/journal.tsv > /root/cible.sha' > /dev/null
+verdict "dossier reçu : lien à la place du journal refusé" "$(cas 'echo phrase-du-test | gulo-case ouvrir T2' | grep -c "n'est pas ouvert")" 1
+verdict "dossier reçu : refermé, cible du lien intacte" "$(cmd 'mountpoint -q /home/test/Affaires/T2 && echo monté; ls /dev/mapper | grep T2; sha256sum --quiet -c /root/cible.sha && echo intacte' | head -n 1)" intacte
 
 cas 'gulo-case fermer T1' > /dev/null
 verdict "dossier refermé" "$(cmd 'ls /dev/mapper/ | grep -c gulo-affaire; mountpoint -q /home/test/Affaires/T1 && echo monté' | head -n 1)" 0

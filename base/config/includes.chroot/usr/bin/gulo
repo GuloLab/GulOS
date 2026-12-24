@@ -164,6 +164,11 @@ retour() {
   liste | awk -F, -v n="$n" '$1 == n' | grep . || erreur "l'état n° $n n'existe pas." "state no. $n does not exist."
   t "Les programmes et réglages du système reviendront à cet état. Les dossiers personnels ne changent pas." \
     "System programs and settings will go back to this state. Personal folders do not change."
+  # Burrow installé avant le sous-volume @srv, et sans miroir : ses données suivent le système.
+  if [[ -n $(ls -A /srv/burrow 2>/dev/null) && $(findmnt -no TARGET -T /srv/burrow) == / ]]; then
+    t "ATTENTION : ici, /srv/burrow (photos, sauvegardes) fait partie du système. Ce qui y a été ajouté depuis cet état disparaîtra : copie-le d'abord ailleurs." \
+      "WARNING: here, /srv/burrow (photos, backups) is part of the system. Anything added since this state will disappear: copy it elsewhere first."
+  fi
   if [[ -z $oui ]]; then
     read -rp "$(t "Continuer ? [o/N] " "Continue? [y/N] ")" r
     [[ $r == [oOyY]* ]] || exit 1

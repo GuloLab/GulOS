@@ -51,6 +51,12 @@ Sous QEMU avec KVM :
 | Ghost : suites de `tests/ghost.sh` | Sur l'ISO du 23, installée en clair : défaut 92 sur 92, hôte 40, trousse 17, WireGuard 15, VPN 123, MTU 9, OnionShare 108, tous conformes, 0 fuite ; le témoin voit bien la fuite provoquée. Modes : 60 sur 61 au premier passage (page de vérification de Tor sans réponse par un pont, un seul essai, cause non relevée), puis 61 sur 61 sans rien changer ; 0 fuite aux deux. L'essai fait depuis trois tentatives et note l'erreur de chacune : 61 sur 61, à la première tentative. Vraie construction de la trousse par Tor : 14 sur 14, sur le Ghost du 22 avec le `gulo-ghost` du 23 |
 | Ghost installé chiffré : urgence, mot de passe de destruction, coupure de courant | 58 essais sur 58, 3 sur 3, 3 sur 3 |
 
+**Refaites le 24 décembre : Burrow, Hunter, Master et la clé de Master** (données des services de Burrow à part du système, horloge et dossiers
+reçus dans Hunter, rapport d'enquête de Master). Essais rejoués sur ces ISO, aucun échec : `boot.sh` ; Burrow : `burrow.sh`, `garde.sh`, `donnees.sh`,
+`accueil.sh` (37 sur 37) ; Hunter : bloqueur 423 sur 423 en live, dossier d'enquête 30 sur 30, espaces 9 sur 9, `horloge.sh` ; Master : 47 sur 47 ;
+clé : 789 835 fichiers comparés, démarrage 155 sur 155, garde 4 sur 4, Kit installé, bloqueur actif dans Hunter seulement. Ne pas lancer plus de quatre
+VM pendant une construction : une installation pilotée à la souris a alors manqué un clic.
+
 VirtualBox (`tests/virtualbox.ps1`) n'a pas été rejoué sur ces ISO. Sur celles du matin, les sept démarraient en BIOS, UEFI et Secure Boot, avec des blocages intermittents quand la machine était chargée.
 
 « Affichage minimal » restait figé sur l'animation de démarrage dans les éditions sous Plasma (10 démarrages d'essai sur 10 avec `tests/vm.sh`). Plymouth laissait la console en mode graphique, le noyau refusait d'en changer et Xorg attendait sans fin. `sddm.service.d/gulos.conf` remet la console en mode texte avant SDDM. Den, Frenzy, Hunter, Master et la clé ont été refaits avec ce correctif.

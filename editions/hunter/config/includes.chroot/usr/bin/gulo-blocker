@@ -77,7 +77,8 @@ case ${1:-} in
     printf 'SERIE="%s"\nUUID="%s"\n' "$(champ "$(disque "$1")" ID_SERIAL)" "$2" > $conf ;;
   # --- Enquêteur
   liste) # pour l'icône du bureau : l'état du bloqueur, puis une ligne par disque, champs séparés par des tabulations
-    if inactif; then echo "bloqueur	inactif"
+    if [ ! -e /usr/lib/udev/rules.d/01-gulos-blocker.rules ]; then echo "bloqueur	absent" # Master installé
+    elif inactif; then echo "bloqueur	inactif"
     elif systemctl -q is-active gulos-bloqueur.service; then echo "bloqueur	actif"; else echo "bloqueur	partiel"; fi
     for b in /sys/block/*; do
       n=${b##*/}; physique "$n" || continue
@@ -88,6 +89,7 @@ case ${1:-} in
   etat)
     "$0" liste | while IFS='	' read -r type n taille s e; do
       case $type:$n in
+        bloqueur:absent) echo "AUCUN BLOQUEUR sur ce système : un disque branché est inscriptible" ;;
         bloqueur:inactif) echo "BLOQUEUR DÉSACTIVÉ (gulos.blocker=0 au démarrage)" ;;
         bloqueur:partiel) echo "ATTENTION : les commandes directes (hdparm, sg, nvme) ne sont pas filtrées" ;;
         disque:*) case $e in protege) e=PROTÉGÉ ;; inscriptible) e=INSCRIPTIBLE ;; systeme) e="INSCRIPTIBLE (disque de GulOS)" ;; esac
