@@ -103,7 +103,7 @@ de celles des trois éditions, sans liste propre.
 - **Sans bloqueur automatique.** `editions/master/exclure-hunter` écarte du Hunter repris : la compilation et le service
   eBPF, les règles udev qui verrouillent, le crochet d'initramfs, la règle qui remplace celle de LVM, l'icône du bloqueur
   et son action polkit, et le lanceur d'installation du live de Hunter, qui demande le numéro de série. `gulo-blocker` reste,
-  pour ses vues et copies en lecture seule, sans rien verrouiller seul. Le bloqueur reste entier dans l'entrée Hunter de
+  pour ses vues et copies en lecture seule, sans rien verrouiller seul ; `gulo-blocker etat` et le rapport de `gulo-case` le disent. Le bloqueur reste entier dans l'entrée Hunter de
   la clé.
 - **Un compte par profil : `den`, `frenzy`, `hunter`.** Ils sont créés à l'installation par `/usr/lib/gulos/profils`, que
   Calamares lance avant `install-cleanup`, à la place du `shellprocess-cleanup.conf` du socle. Chaque dossier personnel
@@ -119,7 +119,7 @@ de celles des trois éditions, sans liste propre.
 | Essai (2026-12-21, ISO d'essai zstd 3, 3,9 Gio) | Résultat |
 |---|---|
 | Configuration de Kit, Den, Frenzy, Hunter, Ghost, Burrow, avant et après la modification de `build.sh` | identique à l'octet (listes et `config/` entier) |
-| `tests/master-profils.sh` : installation, puis sonde au démarrage | vert, 44 vérifications : comptes et dossiers en 0700, 12 lectures croisées refusées, profils hors de `sudo`, 9 refus polkit et le compte de l'installation non visé, témoin inscriptible, aucun bloqueur, logiciels des trois éditions |
+| `tests/master-profils.sh` : installation, puis sonde au démarrage | vert, 44 vérifications : comptes et dossiers en 0700, 12 lectures croisées refusées, profils hors de `sudo`, 9 refus polkit et le compte de l'installation non visé, témoin inscriptible, aucun bloqueur, logiciels des trois éditions. Rejoué sur l'ISO du 2026-12-24 : 47 sur 47, dont le rapport d'enquête, qui dit l'absence de bloqueur |
 
 Pas encore fait : les applications de Hunter sont visibles et lançables dans Den et Frenzy (prompt 61, § 3), la vitrine par
 profil, `gulo profile remove`, les données de Hunter chiffrées par affaire.

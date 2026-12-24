@@ -37,6 +37,21 @@ u=${SUDO_USER:-root} maison=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
 base=$maison/Affaires
 zero=0000000000000000000000000000000000000000000000000000000000000000
 
+# --- Dossier reçu d'un tiers : tout ce qu'il contient est du texte à lire, jamais à exécuter ni à suivre
+empreintes() { # fichier : remplit les champs ; faux si l'un d'eux n'a pas la forme que gulo-case écrit
+  local k v
+  preuve='' source='' format='' octets='' sha256_image='' sha1_image='' sha256_source_relue='' secteurs_illisibles='' lecture_seule='?'
+  [[ -f $1 && ! -L $1 ]] || return 1
+  while IFS='=' read -r k v || [[ -n $k ]]; do
+    case $k in preuve|source|format|octets|sha256_image|sha1_image|sha256_source_relue|secteurs_illisibles|lecture_seule) printf -v "$k" %s "$v" ;; esac
+  done < "$1"
+  [[ $preuve =~ ^P[0-9]+$ && $format =~ ^(e01|brut)$ && $octets =~ ^[0-9]+$ && $sha256_image =~ ^[0-9a-f]{64}$ && $sha1_image =~ ^([0-9a-f]{40})?$ &&
+    $sha256_source_relue =~ ^([0-9a-f]{64}|illisible)$ && $secteurs_illisibles =~ ^[0-9]+$ && $lecture_seule =~ ^[01?]$ ]]
+}
+sans_lien() { # root écrit dans ces dossiers : un lien l'enverrait ailleurs
+  local x; for x in preuves journal journal/journal.tsv exports; do [[ ! -L $m/$x ]] || return 1; done
+}
+
 # --- Dossier
 nommer() { # affaire
   [[ ${1:-} =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || erreur "nom d'affaire invalide (lettres, chiffres, . _ -)." "invalid case name (letters, digits, . _ -)."
@@ -105,6 +120,8 @@ monter() {
   [[ -e /dev/mapper/$mp ]] || { phrase; ouvrir_luks; }
   install -d -o "$u" -m 700 "$m"
   mount -o nodev,nosuid "/dev/mapper/$mp" "$m" || erreur "montage impossible." "cannot mount."
+  sans_lien || { umount "$m"; cryptsetup close "$mp"
+    erreur "ce dossier contient un lien à la place d'un de ses dossiers : il n'est pas ouvert." "this case folder has a link in place of one of its folders: not opened."; }
 }
 
 nouvelle() {
@@ -206,7 +223,7 @@ acquerir() { # affaire disque [e01|brut]
     cmd=(dc3dd if="$d" of="$o.dd" hash=sha256 hash=sha1 log="$o.acquisition.log")
   else
     cmd=(ewfacquire -u -t "$o" -C "$a" -E "$id" -e "$u" -D "$(udevadm info -q property -n "$d" | sed -n 's/^ID_SERIAL=//p')"
-      -f encase6 -c deflate:fast -d sha1 -d sha256 -r 2 -w -l "$o.acquisition.log" "$d")
+      -f encase6 -c deflate:fast -d sha1,sha256 -r 2 -w -l "$o.acquisition.log" "$d")
   fi
   inscrire "acquisition $id, début" "$(version "${cmd[0]}")" "$(printf '%q ' "${cmd[@]}")"
   "${cmd[@]}"; r=$?
@@ -216,7 +233,7 @@ acquerir() { # affaire disque [e01|brut]
   if [[ $f == brut ]]; then
     h1=$(sha256sum "$o.dd" | cut -c1-64) h2=$(sha1sum "$o.dd" | cut -c1-40)
   else
-    ewfverify -q -d sha256 "$o.E01" > "$o.verification.log" 2>&1 || erreur "ewfverify : image incohérente, voir $o.verification.log" "ewfverify: inconsistent image, see $o.verification.log"
+    ewfverify -q -d sha1,sha256 "$o.E01" > "$o.verification.log" 2>&1 || erreur "ewfverify : image incohérente, voir $o.verification.log" "ewfverify: inconsistent image, see $o.verification.log"
     h1=$(sed -n 's/^SHA256 hash calculated over data:[[:space:]]*//p' "$o.verification.log")
     h2=$(sed -n 's/^SHA1 hash calculated over data:[[:space:]]*//p' "$o.verification.log")
   fi
@@ -234,7 +251,7 @@ acquerir() { # affaire disque [e01|brut]
   {
     echo "affaire=$a"; echo "preuve=$id"; echo "source=$d"; echo "format=$f"; echo "octets=$taille"
     echo "sha256_image=$h1"; echo "sha1_image=$h2"; echo "sha256_source_relue=${hs:-illisible}"
-    echo "secteurs_illisibles=$lu"; echo "date=$(date --iso-8601=seconds)"
+    echo "secteurs_illisibles=$lu"; echo "lecture_seule=$ro"; echo "date=$(date --iso-8601=seconds)"
   } > "$o.empreintes"
   if [[ -n $hs && $hs == "$h1" ]]; then r=identiques
   elif [[ -z $hs ]]; then r="disque illisible en partie : seule l'empreinte de l'image vaut"
@@ -262,7 +279,7 @@ verifier() {
     "Log: $lignes lines, chain intact. Head hash, to keep outside the folder: $tete"; else ok=1; fi
   for e in "$m"/preuves/*.empreintes; do
     [[ -e $e ]] || continue
-    . <(grep -E '^(preuve|format|sha256_image)=' "$e")
+    empreintes "$e" || { t "${e##*/} : fichier d'empreintes INVALIDE." "${e##*/}: INVALID hash file."; ok=1; continue; }
     if [[ $format == brut ]]; then h=$(sha256sum "${e%.empreintes}.dd" | cut -c1-64)
     else h=$(ewfverify -q -d sha256 "${e%.empreintes}.E01" 2>&1 | sed -n 's/^SHA256 hash calculated over data:[[:space:]]*//p'); fi
     if [[ $h == "$sha256_image" ]]; then t "Preuve $preuve : empreinte identique." "Evidence $preuve: hash matches."
@@ -273,6 +290,14 @@ verifier() {
 }
 
 html() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+protection() { # ce que fait vraiment le bloqueur de ce système, au moment du rapport
+  case $(gulo-blocker liste | sed -n 's/^bloqueur\t//p') in
+    actif) echo "Bloqueur de GulOS Hunter actif sur ce système : tout disque autre que celui de GulOS y est en lecture seule dès sa détection, sauf déverrouillage." ;;
+    absent) echo "<strong>Aucun bloqueur logiciel sur ce système : un disque branché y est inscriptible, sauf bloqueur matériel.</strong>" ;;
+    *) echo "<strong>Bloqueur logiciel désactivé ou incomplet sur ce système : un disque branché a pu y être modifié.</strong>" ;;
+  esac
+}
 
 rapport() {
   local r e etat
@@ -290,22 +315,23 @@ th{background:#eef6f8}code,.h{font-family:"Noto Sans Mono",monospace;font-size:8
 </style></head><body>
 <h1>Rapport d'enquête : affaire $(html <<< "$a")</h1>
 <p>Produit le $(date '+%F à %T %Z') par $(html <<< "$u") avec gulo-case, sur $(html < /etc/hostname) ($(. /etc/os-release; html <<< "$PRETTY_NAME")).</p>
-<h2>Preuves</h2><table><tr><th>Preuve</th><th>Source</th><th>Format</th><th>Octets</th><th>Empreintes de l'image</th><th>Source relue</th><th>Secteurs illisibles</th></tr>
+<h2>Preuves</h2><table><tr><th>Preuve</th><th>Source</th><th>Source en lecture seule</th><th>Format</th><th>Octets</th><th>Empreintes de l'image</th><th>Source relue</th><th>Secteurs illisibles</th></tr>
 H
     for e in "$m"/preuves/*.empreintes; do
       [[ -e $e ]] || continue
-      (. <(grep -E '^[a-z0-9_]+=' "$e")
-       printf '<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="h">SHA-256 %s<br>SHA-1 %s</td><td class="h">%s</td><td>%s</td></tr>\n' \
-         "$preuve" "$(html <<< "$source")" "$format" "$octets" "$sha256_image" "$sha1_image" "$sha256_source_relue" "$secteurs_illisibles")
+      empreintes "$e" || { printf '<tr><td colspan="8">%s : fichier d’empreintes invalide</td></tr>\n' "$(html <<< "${e##*/}")"; continue; }
+      case $lecture_seule in 1) lecture_seule=oui ;; 0) lecture_seule=NON ;; *) lecture_seule="non relevé" ;; esac
+      printf '<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="h">SHA-256 %s<br>SHA-1 %s</td><td class="h">%s</td><td>%s</td></tr>\n' \
+        "$preuve" "$(html <<< "$source")" "$lecture_seule" "$format" "$octets" "$sha256_image" "${sha1_image:-non relevé}" "$sha256_source_relue" "$secteurs_illisibles"
     done
     echo "</table><h2>Chaîne de possession</h2><p>Journal chaîné par empreintes SHA-256 : $(html <<< "$etat").</p>"
     echo "<table><tr><th>N°</th><th>Date</th><th>Qui</th><th>Quoi</th><th>Outil et version</th><th>Commande exacte</th></tr>"
     while IFS=$'\t' read -r n d q x o cmd _; do
       printf '<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><code>%s</code></td></tr>\n' \
-        "$n" "$d" "$(html <<< "$q")" "$(html <<< "$x")" "$(html <<< "$o")" "$(html <<< "$cmd")"
+        "$(html <<< "$n")" "$(html <<< "$d")" "$(html <<< "$q")" "$(html <<< "$x")" "$(html <<< "$o")" "$(html <<< "$cmd")"
     done < "$j"
     cat <<H
-</table><h2>Limites</h2><p class="n">Système installé : tout disque autre que celui de GulOS est en lecture seule dès sa détection.
+</table><h2>Limites</h2><p class="n">$(protection)
 Pour examiner l'ordinateur lui-même, démarrer sur la clé Hunter live. Aucune protection logicielle ne remplace un bloqueur
 matériel, ni n'empêche un SSD de réorganiser ses cellules. Une zone cachée (HPA, DCO) signalée ci-dessus n'est pas dans l'image.</p>
 </body></html>

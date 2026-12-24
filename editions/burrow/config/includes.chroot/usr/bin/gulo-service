@@ -4,7 +4,8 @@
 #   gulo-service liste
 #   gulo-service installer <service>
 #   gulo-service sauvegarder <service>                    [--depot DOSSIER]
-#   gulo-service restaurer <service> --depot DOSSIER --cle FICHIER   (installe d'abord le service s'il manque)
+#   gulo-service restaurer <service> --depot DOSSIER --cle FICHIER [--oui]   (installe d'abord le service s'il manque ;
+#       demande avant de remplacer des données, sauf --oui)
 #   gulo-service retirer <service> garder|effacer         (effacer supprime aussi les données)
 # La phrase de la sauvegarde est créée au premier usage dans /etc/gulos/sauvegarde.cle : la noter hors du serveur.
 # ponytail: un seul service (immich) ; en ajouter un = un dossier de fiche et ses deux fonctions avant_sauv / apres_rest.
@@ -12,8 +13,9 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
 cmd=${1:-} svc=${2:-}
 fiches=/usr/share/gulos/services
-cle=/etc/gulos/sauvegarde.cle depot=/srv/burrow/sauvegardes
-usage() { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 64; }
+cle=/etc/gulos/sauvegarde.cle ici=/srv/burrow/sauvegardes
+depot=$ici fournie='' oui=0
+usage() { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 64; }
 
 if [[ $cmd == liste ]]; then
   for f in "$fiches"/*/fiche.conf; do
@@ -31,7 +33,8 @@ unite() { chez systemctl --user "$@"; }
 attendre() { # <secondes> <commande...>
   local t=$1; shift; for ((i = 0; i < t; i += 3)); do "$@" >/dev/null 2>&1 && return 0; sleep 3; done; return 1
 }
-installe() { [[ -d $DONNEES/.config/containers/systemd ]]; }
+# Le compte aussi : après un retour arrière à un état d'avant l'installation, les données sont là, pas lui.
+installe() { [[ -d $DONNEES/.config/containers/systemd ]] && id "$COMPTE" >/dev/null 2>&1; }
 # Le dossier du service et l'export de la base (dump) sont à root ; upload, .local et .config sont au compte (Podman exige que
 # .config le soit), et ce qui s'écrit ou s'efface dans .config l'est par le compte (chez). Sinon un compte compromis met un
 # lien à la place de dump ou de .config/containers, et root écrit ou efface au bout du lien.
@@ -54,7 +57,9 @@ installer() {
   # Coupée avant le premier démarrage (réseau absent…), l'installation se défait : la même commande peut recommencer, et
   # le miroir peut encore être créé.
   trap "r=\$?; retirer $reste; exit \$r" EXIT
-  id "$COMPTE" >/dev/null 2>&1 || useradd -m -d "$DONNEES" -s /usr/sbin/nologin -U "$COMPTE"
+  # Données sans compte (retour arrière) : le compte reprend le numéro à qui elles sont.
+  local num; num=$(stat -c %u "$DONNEES/upload" 2>/dev/null || true)
+  id "$COMPTE" >/dev/null 2>&1 || useradd -m -d "$DONNEES" -s /usr/sbin/nologin ${num:+-u "$num"} -U "$COMPTE"
   proteger
   loginctl enable-linger "$COMPTE"
   attendre 30 test -d "/run/user/$(uid)"
@@ -91,15 +96,26 @@ NFT
   echo "$NOM répond sur le port $PORT (réseau local). Le premier compte est créé par la page web."
 }
 
-preparer_sauvegarde() { # [--depot D] [--cle F]
-  while (($#)); do case $1 in --depot) depot=$2 ;; --cle) install -m 600 "$2" "$cle" ;; *) usage ;; esac; shift 2; done
-  [[ -s $cle ]] || { ( umask 077; head -c 64 /dev/urandom | base64 -w0 | tr -dc A-Za-z0-9 | head -c 40 > "$cle" ); echo "Phrase de la sauvegarde créée dans $cle : la noter hors du serveur."; }
-  export RESTIC_REPOSITORY=$depot RESTIC_PASSWORD_FILE=$cle RESTIC_CACHE_DIR=/var/cache/restic
+options() { # [--depot D] [--cle F] [--oui]
+  while (($#)); do case $1 in
+    --oui) oui=1; shift ;;
+    --depot) depot=${2:?--depot DOSSIER}; shift 2 ;;
+    --cle) fournie=${2:?--cle FICHIER}; shift 2 ;;
+    *) usage ;;
+  esac; done
+  export RESTIC_REPOSITORY=$depot RESTIC_PASSWORD_FILE=${fournie:-$cle} RESTIC_CACHE_DIR=/var/cache/restic
 }
 
 sauvegarder() {
   installe || { echo "$NOM n'est pas installé." >&2; exit 1; }
-  preparer_sauvegarde "$@"
+  options "$@"
+  [[ -z $fournie ]] || usage  # seule une restauration change la phrase, une fois la sauvegarde lue
+  if [[ ! -s $cle ]]; then
+    # Retour arrière à un état d'avant la première sauvegarde : la phrase est partie avec le système, pas le dépôt.
+    [[ ! -e $depot/config ]] || { echo "La phrase $cle a disparu, et $depot ne s'ouvre qu'avec elle : la reprendre de votre note, ou de /.snapshots/<n°>/snapshot$cle." >&2; exit 1; }
+    ( umask 077; head -c 64 /dev/urandom | base64 -w0 | tr -dc A-Za-z0-9 | head -c 40 > "$cle" )
+    echo "Phrase de la sauvegarde créée dans $cle : la noter hors du serveur."
+  fi
   mkdir -p "$depot"
   restic cat config >/dev/null 2>&1 || restic init -q
   # Base : un export complet, repris tel que le documente Immich. Les fichiers : le dossier de données entier.
@@ -109,17 +125,50 @@ sauvegarder() {
   restic snapshots --tag "$svc" --latest 1 --compact
 }
 
+adopter() { # la phrase qui vient d'ouvrir la sauvegarde devient celle du serveur ; l'ancienne reste à côté
+  [[ -n $fournie && $(< "$fournie") != "$(cat "$cle" 2>/dev/null)" ]] || return 0
+  if [[ -s $cle ]]; then
+    local vieille; vieille=$cle.$(date +%Y%m%d-%H%M%S)
+    cp -p "$cle" "$vieille"
+    echo "Ancienne phrase de la sauvegarde gardée dans $vieille."
+    # Le dépôt de ce serveur s'ouvre désormais aussi avec la nouvelle.
+    [[ $depot == "$ici" || ! -e $ici/config ]] || RESTIC_PASSWORD_FILE=$vieille restic -r "$ici" key add --new-password-file "$fournie" > /dev/null ||
+      echo "Les sauvegardes de $ici ne s'ouvrent qu'avec l'ancienne." >&2
+  fi
+  install -m 600 "$fournie" "$cle"
+}
+
+# Rien n'est effacé ni remplacé, phrase comprise, avant que la sauvegarde ait été relue en entier à côté des données.
 restaurer() {
-  preparer_sauvegarde "$@"
+  options "$@"
+  local r='' base; base=$(dirname "$DONNEES")
+  [[ -s $RESTIC_PASSWORD_FILE ]] || { echo "Phrase introuvable : $RESTIC_PASSWORD_FILE. Rien n'a été changé." >&2; exit 1; }
+  restic dump --tag "$svc" latest "$DONNEES/.config/immich.env" > /dev/null ||
+    { echo "Sauvegarde $NOM illisible dans $depot avec cette phrase (disque monté ? phrase exacte ?). Rien n'a été changé." >&2; exit 1; }
+  restic snapshots --tag "$svc" --latest 1 --compact
+  if ((!oui)) && [[ -n $(find "$DONNEES/upload" -type f ! -name .immich -print -quit 2>/dev/null) ]]; then
+    echo "$NOM contient déjà des données. Elles seront remplacées par cette sauvegarde : ce qui a été ajouté depuis sera perdu."
+    read -rp "Écrire « oui » pour continuer : " r || true
+    [[ $r == oui ]] || { echo "Rien n'a été changé." >&2; exit 1; }
+  fi
   installe || installer
+  neuf=$base/.restauration-$svc
+  trap 'rm -rf "$neuf"' EXIT
+  rm -rf "$neuf"; install -d -m 700 "$neuf"
+  local d=$neuf$DONNEES
+  { restic restore -q latest --tag "$svc" --target "$neuf" --include "$DONNEES/upload" --include "$DONNEES/dump" &&
+    restic dump --tag "$svc" latest "$DONNEES/.config/immich.env" > "$neuf/immich.env" &&
+    [[ -d $d/upload && ! -L $d/upload && ! -L $d/dump && ! -L $d/dump/immich.sql.gz ]] && gunzip -t "$d/dump/immich.sql.gz"; } ||
+    { echo "Sauvegarde illisible en partie, ou place insuffisante ($(df --output=avail -h "$base" | tail -n 1 | tr -d ' ') libres). Rien n'a été effacé." >&2; exit 1; }
+  adopter
   unite stop immich-server.service immich-db.service
   chez podman volume rm -f immich-db >/dev/null
-  install -d -o root -g root -m 700 "$DONNEES/upload"  # fermé au compte tant que root y écrit
-  find "$DONNEES/upload" -mindepth 1 -delete
-  restic restore -q latest --tag "$svc" --target / --include "$DONNEES/upload" --include "$DONNEES/dump"
+  install -d -o root -g root -m 700 "$DONNEES/upload"  # fermé au compte pendant que root efface
+  rm -rf "$DONNEES/upload" "$DONNEES/dump"
+  mv "$d/upload" "$d/dump" "$DONNEES/"
   proteger
   chown -R "$COMPTE:$COMPTE" "$DONNEES/upload"
-  restic dump --tag "$svc" latest "$DONNEES/.config/immich.env" | chez sh -c 'umask 077; cat > "$HOME/.config/immich.env"'
+  chez sh -c 'umask 077; cat > "$HOME/.config/immich.env"' < "$neuf/immich.env"
   unite start immich-db.service
   # Par TCP : à sa première initialisation, l'image lance un serveur provisoire, joignable par sa socket seulement, puis
   # l'arrête. Une restauration commencée à ce moment-là est coupée.

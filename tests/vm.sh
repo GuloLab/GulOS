@@ -155,7 +155,8 @@ case $cmd in
       mon "screendump $d/f.ppm"; sleep 1
       z=$(stat -c %s "$d/f.ppm" 2>/dev/null || echo 0); ((z > 3000000)) || continue
       read -r r g b < <(od -An -tu1 -j $((z - 1280 * 800 * 3 + (465 * 1280 + 145) * 3)) -N3 "$d/f.ppm")
-      ((r > 140 || g > 140 || b > 140)) && disque_calme 30 && { echo "terminé (écran)"; exit 0; }
+      # Moins de 1 Go écrit : rien n'est installé, l'installateur attend encore un clic.
+      ((r > 140 || g > 140 || b > 140)) && (($(stat -c %b "$d/disk.qcow2") > 2097152)) && disque_calme 30 && { echo "terminé (écran)"; exit 0; }
     done
     echo "délai dépassé" >&2; exit 1 ;;
 esac

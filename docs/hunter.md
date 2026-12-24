@@ -127,12 +127,22 @@ chaque ouverture.
   (`secteurs_illisibles=`). `dc3dd` ne remet à zéro que le secteur ; `ewfacquire` remet à zéro le bloc de 64 Kio qui
   le contient (128 secteurs pour un seul illisible, `-g` n'y change rien) : sur un disque abîmé, préférer `brut`.
 - **Rapport** : `exports/rapport-<affaire>-<date>.html`, puis PDF par `weasyprint` : preuves, empreintes, chaîne de
-  possession (le journal).
+  possession (le journal). Il dit si chaque disque était en lecture seule à l'acquisition, et si ce système a un bloqueur :
+  Master installé n'en a pas.
+- **Dossier reçu d'un tiers** : ses fichiers sont lus comme du texte et contrôlés champ par champ ; un champ qui n'a pas la forme
+  attendue est signalé. Un dossier dont `preuves/`, `journal/` ou `exports/` est un lien n'est pas ouvert.
+- **Heure de l'ordinateur examiné** : en live, Hunter ne prend pas l'heure sur le réseau, car le noyau la recopierait dans
+  l'horloge matérielle. Si cette horloge est fausse, l'heure du live l'est aussi et des sites en HTTPS peuvent être refusés :
+  `sudo date -s "2026-12-24 10:00"` corrige la session sans toucher l'horloge matérielle (`timedatectl`, lui, l'écrirait).
+  Essai : `editions/hunter/tests/horloge.sh <iso>`.
 - AFF4 n'est pas dans Debian : E01 et brut seulement.
 
 `editions/hunter/tests/case.sh <disque.qcow2>` démarre un Hunter installé avec deux témoins SATA de 64 Mo de données
 aléatoires, dont l'un a un secteur illisible à chaque lecture (QEMU `blkdebug`). L'empreinte attendue est calculée par
 l'hôte ; les écritures reçues sont comptées par QEMU.
+
+Passe du 2026-12-24, sur l'ISO du jour installée en clair : 30 vérifications sur 30, dont le dossier reçu d'un tiers ; espaces
+9 sur 9 ; bloqueur en live 423 sur 423 ; `horloge.sh`, trois passages sur trois.
 
 | Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
 |---|---|

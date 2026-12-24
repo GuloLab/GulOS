@@ -26,6 +26,7 @@ une ISO installée). Rejouer, en root : `editions/burrow/tests/garde.sh <base.qc
 
 Passage complet du 2026-12-21 : **46 vérifications sur 46**, VM de 4 Go (UEFI, Secure Boot), en 50 min environ.
 Rejoué le 2026-12-23 avec la page d'accueil, en deux moitiés simultanées (voir l'en-tête du script) : aucun échec, en 14 min.
+Rejoué le 2026-12-24 sur le disque installé par l'ISO du jour, avec `donnees.sh` et `accueil.sh` : aucun échec.
 
 | Promesse | Essai (`garde.sh`, étape) | Résultat |
 |---|---|---|
@@ -218,7 +219,19 @@ Licences relevées de mémoire des projets, non relues dans les images : à conf
 
 **Sauvegarde** : restic (dépôt chiffré). La phrase est créée au premier usage dans `/etc/gulos/sauvegarde.cle` (root, 0600) et
 **doit être notée hors du serveur**. La sauvegarde contient les photos, un export complet de la base et le secret de la base.
-**Restauration** : sur un système neuf, `gulo-service restaurer immich --depot <dépôt> --cle <fichier de la phrase>`.
+**Restauration** : `gulo-service restaurer immich --depot <dépôt> --cle <fichier de la phrase>`. Immich est installé d'abord s'il
+manque. La sauvegarde est relue en entier à côté des données avant que rien ne soit effacé : dépôt absent, phrase fausse ou
+fichier abîmé, tout reste en place, phrase comprise. Il faut donc la place des deux à la fois. Si Immich contient déjà des
+données, la commande demande un accord (`--oui` le donne d'avance), car ce qui a été ajouté depuis la sauvegarde est perdu.
+L'ancienne phrase reste dans `/etc/gulos/sauvegarde.cle.<date>`. Essai : `editions/burrow/tests/donnees.sh`, étape `restaurer`.
+
+**Retour arrière** : `/srv` a son propre sous-volume (`@srv`), que `gulo rollback` et le retour automatique de la nuit ne touchent
+pas. Après un retour à un état d'avant l'installation d'un service, le réinstaller lui rend ses données ; la phrase de la
+sauvegarde, elle, est à reprendre de votre note. Essai : `donnees.sh`, étape `retour`.
+
+**Serveur installé avec une ISO du 23 décembre 2026 ou d'avant, sans miroir** : `/srv/burrow` y fait partie du système, et un retour
+arrière retire ce qui a été ajouté depuis. Pour passer à la bonne disposition : `gulo-burrow hors-site <dossier>` sur un disque
+USB, noter la phrase, réinstaller avec une ISO plus récente, puis restaurer. `findmnt /srv` affiche `@srv` quand c'est fait.
 
 ## Non fait
 

@@ -47,6 +47,10 @@ r "témoin en écriture" [ "$(blockdev --getro $t)" = 0 ]
 r "témoin écrit" dd if=/dev/urandom of=$t bs=4096 count=1 oflag=direct conv=notrunc
 r "aucun service du bloqueur" non systemctl cat gulos-bloqueur.service
 r "aucune règle udev du bloqueur" non ls /usr/lib/udev/rules.d/01-gulos-blocker.rules /usr/lib/udev/rules.d/61-gulos-blocker.rules
+r "gulo-blocker dit qu'il n'y a pas de bloqueur" sh -c 'gulo-blocker liste | grep -q "^bloqueur.absent"'
+export SUDO_USER=$admin; echo essai | gulo-case nouvelle essai --taille 1; gulo-case rapport essai
+r "rapport d'enquête : aucun bloqueur annoncé" grep -q "Aucun bloqueur logiciel sur ce système" /home/$admin/Affaires/essai/exports/rapport-essai-*.html
+r "rapport d'enquête : aucune protection inventée" non grep -q "est en lecture seule dès" /home/$admin/Affaires/essai/exports/rapport-essai-*.html
 r "Den : LibreOffice, Skanpage" dpkg-query -W libreoffice-impress skanpage
 r "Frenzy : MangoHud, Gamescope, Steam" dpkg-query -W mangohud gamescope steam-installer
 r "Hunter : arsenal" dpkg-query -W guymager sleuthkit nmap wireshark
