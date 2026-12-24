@@ -6,13 +6,15 @@ Famille de systèmes Linux basés sur Debian 13, démarrables en live et install
 encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données et ne l'installez pas sur votre machine principale.
 
 > [!WARNING]
-> **23 décembre 2026 : défauts graves dans Burrow, Hunter, Master et la clé Master.** Des versions corrigées sont en préparation. D'ici là :
+> **24 décembre 2026 : Burrow, Hunter, Master et la clé Master ont été remplacées**, sous le même nom. Si vous les avez téléchargées avant, reprenez-les : les précédentes avaient des défauts graves.
 >
-> - **Burrow :** n'y mettez aucune donnée dont vous n'avez pas une copie ailleurs. Une restauration ou un retour arrière du système peut en effacer.
-> - **Hunter,** seule ou depuis la clé Master : ne l'utilisez pas pour une vraie enquête. Débranchez le réseau avant de démarrer, et n'ouvrez pas un dossier d'enquête reçu d'un tiers.
-> - **Master :** son rapport d'enquête annonce une protection en écriture que Master n'a pas. N'y branchez aucune preuve sans bloqueur matériel, et n'y ouvrez pas non plus un dossier reçu d'un tiers.
+> - **Burrow :** une restauration ou un retour arrière du système pouvait effacer des données.
+> - **Hunter,** seule ou depuis la clé Master : le live pouvait changer l'horloge de l'ordinateur examiné, et ouvrir un dossier d'enquête reçu d'un tiers était dangereux.
+> - **Master :** son rapport d'enquête annonçait une protection en écriture que Master n'a pas. Master n'a toujours pas de bloqueur : n'y branchez aucune preuve sans bloqueur matériel. Le risque des dossiers reçus d'un tiers la touchait aussi.
 >
-> Les mises à jour automatiques n'apporteront pas ces corrections à un système déjà installé.
+> Les mises à jour automatiques ne corrigent pas un système déjà installé : il faut le réinstaller. Pour Burrow, sauvegardez d'abord vos données hors du serveur ([marche à suivre](docs/burrow.md)).
+>
+> Début des nouvelles sommes SHA-256 : Burrow `9f712dbbbefd`, Hunter `f663a8735e55`, Master `24353bde1b65`, clé Master `e09887d08c3f`. Ces ISO correspondent au commit [5908c4f](https://github.com/GuloLab/GulOS/tree/5908c4f), et non à l'étiquette v0.1.0.
 
 ## Télécharger
 

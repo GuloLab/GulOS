@@ -42,8 +42,9 @@ qu'il faut changer pour que chacune tienne sa promesse mieux que sa référence,
 | `main` : `base/`, `desktops/`, `editions/`, `kernels/`, `packages/`, `branding/`, `build.sh` | Ce que contiendra la prochaine version |
 | Documentation et prompts | Une **promesse à vérifier**, jamais une preuve |
 
-`main` a avancé depuis les ISO : `git diff v0.1.0..HEAD`, sauf pour Burrow, remplacée sous le même nom le 23 décembre au soir et
-construite depuis `bc54ce3` (`git diff bc54ce3..HEAD`). `out/burrow-0.1.0-ancienne/` n'est plus publiée : ne pas l'auditer. Pour
+`main` a avancé depuis les ISO : `git diff v0.1.0..HEAD`, sauf pour Burrow, Hunter, Master et la clé Master, remplacées sous le même
+nom le 24 décembre et conformes à `5908c4f` (`git diff 5908c4f..HEAD`). Les précédentes, encore sur le PC, ne sont plus publiées :
+comparer chaque ISO au `SHA256SUMS` en ligne avant de l'auditer. Pour
 chaque constat, dire s'il touche l'ISO publiée, `main`, ou les deux. Les dossiers `chroot` de `/srv/gulos-work`
 ont pu changer depuis : ce ne sont pas des preuves.
 
