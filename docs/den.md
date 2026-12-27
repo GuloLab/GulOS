@@ -1,7 +1,7 @@
 # Den : tâches de référence, équivalences Windows et packs
 
 **Statut :** accepté le 2026-12-19. Répond à la première action de [prompts/50-den.md](prompts/50-den.md).
-Paquets contrôlés dans Debian 13 et applications contrôlées sur Flathub ce jour-là ; rien n'est encore intégré ni testé.
+Den est publié en préversion depuis le 23 décembre 2026. Les dix tâches n'ont encore été faites par personne venant de Windows.
 
 ## Dix tâches de référence
 
@@ -21,13 +21,45 @@ dans le temps indiqué.
 | 9 | Mettre en place la sauvegarde, effacer un fichier, le retrouver | Fichier identique | 10 min |
 | 10 | Annuler une mise à jour qui pose problème | Le système revient à l'état d'avant | 5 min |
 
+## Venir de Windows
+
+Den n'a pas d'assistant de reprise : documents, photos, favoris et polices se reprennent à la main, en suivant cette page. Aucun
+choix de disposition du bureau n'est proposé au premier lancement ; elle se change ensuite à la main.
+
+**Avant d'installer, sous Windows.** Installer Den sur tout le disque **efface Windows et tous ses fichiers**.
+
+1. Copier ses documents, photos, musiques et vidéos sur un disque externe, puis ouvrir quelques fichiers depuis ce disque pour vérifier.
+   Avec OneDrive, un fichier marqué d'un nuage n'est pas sur le PC : choisir d'abord « Toujours conserver sur cet appareil ».
+2. Exporter ses favoris dans un fichier HTML, sur le même disque. Dans Edge, Chrome ou Firefox, Ctrl+Maj+O ouvre les favoris ; l'export est dans
+   le menu de cette page.
+3. Copier au besoin ses polices, depuis `C:\Windows\Fonts`. Celles de Microsoft ne sont en général sous licence que pour Windows. Den a
+   déjà Carlito et Caladea, de mêmes largeurs que Calibri et Cambria, ce qui aide les documents à garder leur mise en page.
+4. Relever ses licences, ses comptes et ses mots de passe : aucun logiciel Windows ne se transfère (voir les équivalences plus bas).
+
+**Dans Den.**
+
+| Reprendre | Comment |
+|---|---|
+| Documents, photos | Brancher le disque, ouvrir Dolphin et cliquer sur son nom dans la colonne de gauche. Copier les dossiers dans Documents et Images |
+| Favoris, dans Brave | Menu ▸ Paramètres ▸ Premiers pas ▸ « Importer les favoris et les paramètres » ▸ « Ajouter le fichier HTML aux favoris » ▸ « Choisir un fichier » |
+| Favoris, dans Firefox | Ctrl+Maj+O ▸ « Importation et sauvegarde » ▸ importer des marque-pages au format HTML |
+| Polices | Double-clic sur le fichier ▸ « Installer… » ▸ « Personnel » |
+
+**Windows gardé à côté, ou ancien disque Windows branché.** Il apparaît aussi dans Dolphin ; les fichiers sont dans `Users`, puis le nom du
+compte. Éteindre d'abord Windows complètement, en tenant Maj pendant le clic sur « Arrêter » : sinon, son démarrage rapide laisse le disque dans un
+état que Linux peut refuser d'ouvrir. Un disque chiffré par BitLocker demande sa clé de récupération.
+
+**Essayé** le 27 décembre 2026, sur un système Plasma installé (Master, même bureau que Den), avec un disque USB NTFS imitant un disque
+Windows : disque ouvert dans Dolphin, documents copiés (au terminal), import des favoris dans Brave, installation d'une police. **Non essayé :** l'import dans Firefox, un vrai disque
+Windows, BitLocker, le démarrage rapide et les libellés sous Windows.
+
 ## Équivalences
 
 | Sous Windows | Dans Den | Source | À savoir |
 |---|---|---|---|
 | Microsoft 365, Word, Excel, PowerPoint | LibreOffice, ou OnlyOffice au choix | Debian, Flathub | Macros VBA et mises en page complexes à vérifier. Microsoft 365 reste utilisable dans le navigateur |
 | Outlook | Thunderbird | Debian | Serveurs Exchange : dépend des réglages de l'entreprise |
-| Edge, Chrome | Brave Origin, Firefox | Dépôt Brave, Debian | Les favoris s'importent |
+| Edge, Chrome | Brave Origin, Firefox | Dépôt Brave, Debian | Les favoris s'importent ([marche à suivre](#venir-de-windows)) |
 | Explorateur, OneDrive | Dolphin ; client Nextcloud | Présent ; Debian | OneDrive : dans le navigateur seulement |
 | Photos, Paint | Gwenview, Krita | Présent ; Debian | |
 | Photoshop, Illustrator, Lightroom, Premiere | Krita ou GIMP, Inkscape, darktable, Kdenlive | Debian | Autres logiciels, autres habitudes ; les projets Adobe ne s'y ouvrent pas fidèlement |

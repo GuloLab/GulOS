@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 23 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 27 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -140,6 +140,9 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 Limites connues :
 
+- **Un correctif de GulOS n'atteint pas un système installé.** Ce que GulOS écrit (`gulo`, `gulo setup` et son catalogue, `gulo-service`, `gulo-ghost`, `gulo-case`, le bloqueur, les réglages) n'est dans aucun paquet, et il n'existe pas de dépôt GulOS. Même chose pour les 52 outils recompilés de Hunter et Master, les images de Whonix et celles d'Immich, figés à la version de l'ISO. Seuls Debian, Brave et Flathub se mettent à jour ; pour le reste, il faut réinstaller. À faire : un paquet par édition et un dépôt signé, une fois la clé de signature créée ([publication.md](publication.md)).
+- **Frenzy, promis et pas écrits :** session Salon, `gulo game`, `gulo-game-check` et `gulo-gpu`. Ils attendent du matériel réel. Pas de pilote NVIDIA non plus, seulement le pilote libre ([frenzy.md](frenzy.md)).
+- **Den, promis et pas écrits :** l'assistant de reprise depuis Windows et le choix de la disposition du bureau au premier lancement. La reprise se fait à la main ([den.md](den.md#venir-de-windows)).
 - Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. L'installateur ne coche pas le chiffrement d'office, et il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
@@ -149,8 +152,10 @@ Limites connues :
 - Konsole prend le mode courant à son lancement : une fenêtre déjà ouverte garde ses couleurs. La zone de texte des éditeurs GTK 4 garde ses couleurs neutres.
 - Dans l'installateur, la taille des partitions est peu lisible sous leur nom : Calamares l'écrit en gris fixe. Le résumé la répète en clair.
 - « Toggle log » (installateur) et « Open Terminal Here » (Thunar) restent en anglais.
-- `tests/vm.sh install` et `login` ne connaissent que l'écran de Xfce : sous Plasma et GNOME, cliquer avec `act`.
+- `tests/vm.sh install` connaît Xfce et Plasma ; `login` ouvre aussi Den, Frenzy, Hunter et Master. Sous GNOME (Ghost), cliquer avec `act`.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
+- Mémoire : Kit s'installe et tourne avec 2 Go et un disque de 16 Go (essayé le 27 décembre). Avec 1 Go, le live s'arrête sur une panique du noyau (`Initramfs unpacking failed`), alors que l'installateur annonce 1 Go (`requiredRam` de `welcome.conf`) : à corriger. Les autres éditions n'ont pas été essayées sous 4 Go.
+- Réseau : tout ce que GulOS contacte est dans [reseau.md](reseau.md). La capture de 24 heures demandée par le [socle](prompts/00-socle.md) n'est pas faite, et Firefox fait encore un test de portail captif.
 - `fwupd` ne cherche rien de lui-même (crochet `0540-firmwares`) : la recherche se lance depuis la logithèque de Den ou par `fwupdmgr refresh`. Aucune mise à jour de micrologiciel n'a été essayée.
 - Haruna (Den) a affiché un quadrillage noir sur une vidéo, en VM sans carte graphique : à revoir sur du matériel réel.
 - Le pare-feu refuse toute connexion entrante sauf mDNS : KDE Connect (catalogue de Den) ne peut sans doute pas être joint. Non essayé ; ouvrir un port demande une décision.
