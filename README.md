@@ -22,7 +22,7 @@ encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données e
 |---|---|---|---|
 | Kit | Minimaliste | 1,5 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-kit-0.1.0-debian-amd64.iso) |
 | Den | Généraliste | 2,1 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-den-0.1.0-debian-amd64.iso) |
-| Frenzy | Jeu | 2,0 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-frenzy-0.1.0-debian-amd64.iso) |
+| Frenzy | Jeu ; carte NVIDIA : [pilote libre seulement](docs/frenzy.md#limites) | 2,0 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-frenzy-0.1.0-debian-amd64.iso) |
 | Hunter | Forensic, pentest, OSINT | 3,5 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-hunter-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 | Ghost | Anonyme ([à lire avant](#ghost)) | 4,1 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-ghost-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 | Master | Den, Frenzy et Hunter réunies, à installer | 3,7 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-master-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
@@ -51,12 +51,34 @@ Les sommes de contrôle détectent un fichier abîmé. Elles ne sont **pas encor
 `hunter`, `ghost`, `burrow`) ; `master` pour toutes les éditions lancées depuis la clé Master. La session s'ouvre seule ;
 le mot de passe sert au verrouillage de l'écran et à une reconnexion.
 
+## Avant d'installer
+
+**Configuration requise**
+
+- Un PC 64 bits, Intel ou AMD, en UEFI (Secure Boot accepté) ou en BIOS. Ni 32 bits, ni ARM.
+- 15 Go de disque au moins, sinon l'installateur refuse. Le système seul occupe de 1,6 Go (Burrow) à 7 Go (Ghost).
+- Mémoire : 2 Go pour Kit (avec 1 Go, il ne démarre pas), 4 Go pour Den, Frenzy, Hunter, Master et Burrow, 8 Go pour Ghost. Les jeux en
+  demandent plus. 4 Go est la valeur de nos essais, pas un minimum mesuré.
+- **Installer sur tout le disque efface ce qu'il contient.** Vous venez de Windows ? [Marche à suivre](docs/den.md#venir-de-windows).
+
+**Carte NVIDIA.** GulOS n'a que le pilote libre, sans celui de NVIDIA, et aucune carte n'a été essayée. Démarrez d'abord en live et
+vérifiez que vos jeux tournent assez vite.
+
+**Mises à jour.** Les correctifs de Debian s'installent seuls. Le noyau, les pilotes graphiques récents, Brave et les applications Flathub demandent `gulo update`,
+sauf sur Burrow, qui le lance chaque nuit. **Les outils de GulOS, eux, ne se mettent pas à jour** : ce qui est corrigé dans une nouvelle ISO n'atteint pas un
+système installé, il faut le réinstaller. C'est aussi le cas des 52 outils recompilés de Hunter et Master, d'Immich sur Burrow et de la passerelle Tor de Ghost.
+
+**Connexions.** Aucune télémétrie. Tout ce que GulOS contacte, pourquoi, et comment le couper : [docs/reseau.md](docs/reseau.md).
+
 ## Ghost
 
 Ghost fait passer le trafic par Tor, avec des machines virtuelles Whonix. Il n'a été audité par personne d'extérieur au
 projet, et aucun mainteneur n'est encore désigné pour suivre les avis de Tor, Whonix et Debian. Si votre sécurité
 physique dépend de l'anonymat, utilisez [Tails](https://tails.net). Ce qu'il protège et ne protège pas :
 [docs/ghost.md](docs/ghost.md).
+
+**Sur un Ghost installé, la passerelle Tor n'est jamais mise à jour.** Réinstallez Ghost à chaque nouvelle ISO, ce qui efface les identités
+gardées, ou préférez Tails, qui se met à jour.
 
 *GulOS is not affiliated with Whonix. Whonix is a trademark owned by ENCRYPTED SUPPORT LTD.* GulOS n'est ni affilié à
 Whonix, ni soutenu par lui.

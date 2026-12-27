@@ -12,7 +12,7 @@ GULOS_ESSAI=1 ./build.sh den
 GULOS_ESSAI=1 GULOS_BUREAU=gnome ./build.sh den
 ```
 
-Master (`DESKTOP=multi`) n'a pas encore de couche : sans `GULOS_BUREAU`, sa construction s'arrête.
+Master a la couche de Plasma (`DESKTOP=kde`), comme Den, Frenzy et Hunter qu'elle réunit.
 
 ## Couleurs
 

@@ -13,6 +13,11 @@ plus bas. « Non trouvé » veut dire cherché sans résultat.
 Ghost est publié en préversion depuis le 23 décembre 2026, par décision du responsable du projet, **sans mainteneur
 désigné** pour suivre les avis de Tor, Whonix et Debian : une correction de sécurité peut donc tarder.
 
+**La passerelle, donc son Tor, ne se met jamais à jour sur un Ghost installé.** Sa version est figée dans l'ISO (Whonix
+18.2.4.3, Tor 0.4.9.18), alors que Tor publie une version de sécurité toutes les 2 à 5 semaines. Le seul moyen de la
+renouveler est de réinstaller Ghost avec une ISO plus récente, à chaque nouvelle ISO, ce qui efface les identités gardées.
+Détail : [ce qui se met à jour](#ce-qui-se-met-à-jour).
+
 ## Modèle de menace
 
 **À protéger**, dans l'ordre : l'adresse IP réelle ; le lien entre deux identités ; le contenu du disque, machine
@@ -42,7 +47,7 @@ désigné** pour suivre les avis de Tor, Whonix et Debian : une correction de s�
 |---|---|---|
 | Ce que nous écrivons | hôte, téléchargement vérifié, postes jetables, interface | tout ce qui précède, plus pare-feu, isolation des circuits, heure, durcissement |
 | Relecture du point le plus sensible | des années d'usage public | personne d'autre que nous |
-| Correctifs | leur dépôt APT, sur place | à nous, sans délai, pour toujours |
+| Correctifs | publiés par Whonix ; Ghost ne les pose pas encore dans la passerelle | à nous, sans délai, pour toujours |
 | Base | 18.2.4.3, Debian 13 comme GulOS | Debian 13 |
 | Soutien | page KVM dite « stable », mais « community support only » : un contributeur, sans aide promise des développeurs | aucun |
 | Empreinte | Tor Browser identique à celui des autres utilisateurs de Whonix | à prouver |
@@ -61,8 +66,8 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
   copies non modifiées, en donnant accès aux sources et sans droit sur le nom. Exécuter le programme ne demande pas de
   l'accepter. Leur page d'installation demande pourtant à l'utilisateur de la lire : Ghost la garde à côté des images.
 - **Dans l'ISO depuis le 2026-12-22 :** passerelle en texte, poste LXQt et trousse, dans `live/whonix.squashfs`, préparés par
-  `tools/ghost-images` après contrôle des signatures. Une identité s'ouvre donc sans rien télécharger. En live, elles se
-  lisent sur la clé et ne se mettent pas à jour ; installé, `gulo-ghost` les met à jour par Tor. La trousse est une image
+  `tools/ghost-images` après contrôle des signatures. Une identité s'ouvre donc sans rien télécharger. Elles
+  restent à cette version, en live comme installées ; seule la trousse peut être refaite. La trousse est une image
   modifiée, signalée comme telle à côté d'elle. Essayé dans l'ISO du 2026-12-22 (résultats dans [REPRISE.md](REPRISE.md)).
 - **Signatures** OpenPGP et signify, avec sommes SHA-512. La clé publique serait livrée dans l'ISO et l'image refusée sans
   signature valide.
@@ -80,8 +85,21 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
 
 - 8 Go de RAM conseillés : 2 pour l'hôte, 2 pour la passerelle, 4 pour un poste. Une passerelle par identité en demande
   1 Go de plus, 0,5 Go étant réellement utilisé.
-- Les images sont dans l'ISO ; leurs mises à jour, 1 à 2 Go, passent par Tor : faites en clair, elles apprendraient au
+- Les images sont dans l'ISO. Un nouveau téléchargement, 1 à 2 Go, passe par Tor : fait en clair, il apprendrait au
   fournisseur d'accès que la machine utilise Whonix.
+
+### Ce qui se met à jour
+
+| Partie | Sur un Ghost installé |
+|---|---|
+| Hôte : Debian, noyau, Tor de l'hôte | Oui, par Tor, dès qu'un mode réseau est choisi |
+| Postes : système et logiciels de la trousse | Oui, à la demande : `sudo gulo-ghost trousse`. Les prochains postes jetables en profitent, pas un poste déjà gardé |
+| Tor Browser | Pas par la trousse : chaque poste jetable repart de la version de l'image (16.0.3). Il sait se mettre à jour lui-même, à refaire dans chaque poste jetable |
+| Passerelles : Whonix et son Tor | **Non**, jusqu'à la réinstallation |
+| `gulo-ghost`, sa fenêtre, le pare-feu, Détruire | **Non** : ils ne sont dans aucun paquet |
+
+`gulo-ghost telecharger` ne sert pas à se mettre à jour : il reprend la même version. Ne pas le lancer si des identités sont
+gardées : il remplace l'image dont leur passerelle dépend et peut les rendre inutilisables.
 
 ## Recommandation : A, intégrer
 

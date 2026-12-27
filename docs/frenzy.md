@@ -3,7 +3,7 @@
 Répond à la première action de [prompts/20-frenzy.md](prompts/20-frenzy.md). Aucune optimisation n'est faite avant la
 référence.
 
-**État au 2026-12-19 :** `gulo-bench` écrit et essayé en VM. **Référence non mesurée** : il faut une vraie carte
+**État au 2026-12-27 :** `gulo-bench` écrit et essayé en VM. **Référence non mesurée** : il faut une vraie carte
 graphique. En VM, l'image est calculée par le processeur ; ses chiffres ne disent rien du jeu.
 
 ## Ce qui est mesuré
@@ -47,11 +47,14 @@ même nom de scène. `gulo-bench compare debian windows` les lit.
 - Steam est dans l'image avec ses pilotes 32 bits (390 Mio), que Valve exige encore.
 - Steam ne s'installe pas dans le système live d'un PC de 6 Go de RAM : tout y est en mémoire, la place manque, et Steam
   accuse à tort le réseau. Son client envoie de lui-même des rapports de plantage à Valve.
-- Sunshine (diffuser ses jeux) n'est pas au catalogue : le pare-feu de GulOS refuse les connexions entrantes, et ouvrir
-  des ports demande une décision.
+- Sunshine (diffuser ses jeux) est au catalogue, mais le pare-feu de GulOS refuse les connexions entrantes : un autre appareil
+  ne peut sans doute pas s'y connecter. Non essayé ; ouvrir des ports demande une décision.
 - Lutris vient de Flathub : ses auteurs ne prennent plus en charge la version de Debian (0.5.19), et le disent à l'ouverture.
 - gamescope et MangoHud 32 bits sont installés mais non essayés : ils demandent une vraie carte graphique et un vrai jeu.
-- NVIDIA : l'ISO n'a que le pilote libre (NVK). Le pilote de NVIDIA viendra avec `gulo-gpu`.
+- **NVIDIA : pilote libre seulement** (NVK), jamais essayé par nous sur une vraie carte. Le pilote de NVIDIA n'est ni dans l'ISO, ni
+  dans `gulo setup`, et rien dans Frenzy ne le signale encore. Avec une carte NVIDIA, essayer d'abord en live, sans installer.
+- **Promis dans [PROMPT.md](../PROMPT.md), pas écrits :** la session Salon (façon console, à la manette), `gulo game` (profil par jeu),
+  `gulo-game-check` (compatibilité et anti-triche des jeux) et `gulo-gpu` (choix du pilote). Ils demandent du matériel réel.
 
 ## Noyau, Mesa, GameMode et mises à jour (2026-12-21)
 
@@ -80,8 +83,8 @@ dans Discover n'attend pas.
 L'accueil de `gulo setup` (`editions/frenzy/accueil.yaml`) pose la question, coche Heroic, Lutris ou RetroArch selon la réponse
 (Steam, déjà présent, ne coche rien) et dit en une phrase ce qui est déjà là. Elle n'installe rien.
 
-**Matériel.** Piper et Solaar sont au catalogue, mais la fenêtre ne les montre que si le noyau voit le matériel. La règle est dans
-la clé `materiel` de l'accueil ; la détection lit `/sys` (`/sys/class/input/input*/id` pour les entrées USB, Bluetooth ou sans fil,
+**Matériel.** Piper, Solaar, Oversteer et LACT sont au catalogue, mais la fenêtre ne les montre que si le noyau voit le
+matériel. La règle est dans la clé `materiel` de l'accueil ; la détection lit `/sys` (`/sys/class/input/input*/id` pour les entrées USB, Bluetooth ou sans fil,
 `/sys/bus/pci/devices` pour les cartes graphiques), sans programme ni service de plus. Elle se refait à chaque ouverture de la
 fenêtre : brancher la souris, puis rouvrir « Compléter GulOS ». Une application déjà installée reste visible, pour pouvoir la
 retirer ; `gulo setup piper` l'installe toujours.
@@ -90,14 +93,15 @@ retirer ; `gulo setup piper` l'installe toujours.
 |---|---|---|
 | Piper | souris Razer (1532), SteelSeries (1038), Corsair (1b1c), Roccat (1e7d), ou Logitech G502, G203, G403, G Pro, G903 | oui : `ratbagd` (dépendance de Piper), service système D-Bus ; non vérifié après installation |
 | Solaar | récepteur Logitech (Unifying, Bolt, Lightspeed) | non : règles udev seulement |
+| Oversteer | volant Logitech, Thrustmaster (044f) ou Fanatec (0eb7) | non vérifié |
+| LACT | carte graphique AMD (1002) | oui : `lactd`, service système |
 
 Les listes d'identifiants sont une première approche, à étendre quand une souris réelle n'est pas reconnue : relever
 `cat /sys/class/input/input*/id/{vendor,product}` ou `lsusb`, et ajouter l'identifiant à l'accueil.
 
-**Pas encore faits, faute d'entrée au catalogue** (demande au Catalogue) : Oversteer (volants : Logitech `046d`, Thrustmaster
-`044f`, Fanatec `0eb7`), OpenRGB (éclairage ; ajoute des règles udev et accède au bus I²C), LACT (carte AMD : `gpu: ["1002"]`).
-La règle `gpu` est écrite et essayée, mais aucune application ne l'utilise encore. Les manettes n'ont rien à proposer : `steam-devices`
-est installé et donne leurs droits.
+OpenRGB (éclairage) est au catalogue, toujours visible : aucun identifiant ne dit qu'un PC a des lumières. Il demande des règles udev.
+Aucun de ces logiciels n'a été essayé avec son vrai matériel. Les manettes n'ont rien à proposer : `steam-devices` est installé et
+donne leurs droits.
 
 ## À faire par l'utilisateur (matériel et comptes réels)
 
