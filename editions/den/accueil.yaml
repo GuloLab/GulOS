@@ -6,6 +6,9 @@
 # ordre        thèmes en tête de l'écran 3 ; les autres suivent dans l'ordre du catalogue
 # windows      thème tiré du champ « windows » du catalogue (gulo setup, WINDOWS), ouvert par une réponse
 recommandes: []
+intro:
+  fr: "Commence par la sauvegarde : branche un disque externe, puis ouvre Configuration du système ▸ Sauvegardes, coche « Sauvegardes activées » et ajoute un plan. Le reste n'est pas obligatoire : tu reviens ici quand tu veux, « Compléter GulOS » dans le menu."
+  en: "Start with backups: plug in an external drive, then open System Settings ▸ Backups, tick \"Backups Enabled\" and add a plan. The rest is optional: come back any time, \"Complete GulOS\" in the menu."
 question:
   texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
   reponses:

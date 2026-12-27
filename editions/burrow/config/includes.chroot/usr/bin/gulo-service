@@ -119,6 +119,8 @@ sauvegarder() {
   mkdir -p "$depot"
   restic cat config >/dev/null 2>&1 || restic init -q
   # Base : un export complet, repris tel que le documente Immich. Les fichiers : le dossier de données entier.
+  # La nuit rattrapée au démarrage (gulos-nuit.timer) peut arriver avant la base.
+  attendre 120 chez podman exec immich-db pg_isready -h 127.0.0.1 -U postgres || true
   chez podman exec immich-db pg_dumpall --clean --if-exists --username=postgres | gzip > "$DONNEES/dump/immich.sql.gz"
   # Avec le secret de la base : la base restaurée garde le mot de passe d'origine. Le dépôt est chiffré par restic.
   restic backup -q --tag "$svc" "$DONNEES/upload" "$DONNEES/dump" "$DONNEES/.config/immich.env"

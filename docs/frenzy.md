@@ -52,7 +52,7 @@ même nom de scène. `gulo-bench compare debian windows` les lit.
 - Lutris vient de Flathub : ses auteurs ne prennent plus en charge la version de Debian (0.5.19), et le disent à l'ouverture.
 - gamescope et MangoHud 32 bits sont installés mais non essayés : ils demandent une vraie carte graphique et un vrai jeu.
 - **NVIDIA : pilote libre seulement** (NVK), jamais essayé par nous sur une vraie carte. Le pilote de NVIDIA n'est ni dans l'ISO, ni
-  dans `gulo setup`, et rien dans Frenzy ne le signale encore. Avec une carte NVIDIA, essayer d'abord en live, sans installer.
+  dans `gulo setup` ; la première fenêtre de Frenzy le dit quand elle voit une carte NVIDIA. Avec une carte NVIDIA, essayer d'abord en live, sans installer.
 - **Promis dans [PROMPT.md](../PROMPT.md), pas écrits :** la session Salon (façon console, à la manette), `gulo game` (profil par jeu),
   `gulo-game-check` (compatibilité et anti-triche des jeux) et `gulo-gpu` (choix du pilote). Ils demandent du matériel réel.
 

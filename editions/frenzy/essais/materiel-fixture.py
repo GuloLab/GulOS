@@ -50,4 +50,11 @@ for nom, kw, attendu in [("AMD 1002 classe 0300", dict(cartes=[("1002", "0x03000
                          ("AMD 1002 mais audio 0403", dict(cartes=[("1002", "0x040300")]), False)]:
     r = setup.materiel_vu(g, faux_sys(**kw)); faute += r != attendu
     print(("ok  " if r == attendu else "FAUX"), nom, "->", r)
+# avertissement de l'accueil : montré pour une carte graphique NVIDIA, pas pour sa seule sortie audio
+for a in setup.lire_accueil(sys.argv[2]).get("avertir") or []:
+    for nom, kw, attendu in [("NVIDIA 10de classe 0300", dict(cartes=[("10de", "0x030000")]), True),
+                             ("AMD 1002 classe 0300", dict(cartes=[("1002", "0x030000")]), False),
+                             ("NVIDIA 10de, audio 0403 seul", dict(cartes=[("10de", "0x040300")]), False)]:
+        r = setup.materiel_vu(a, faux_sys(**kw)); faute += r != attendu
+        print(("ok  " if r == attendu else "FAUX"), "avertissement,", nom, "->", r)
 sys.exit(1 if faute else 0)

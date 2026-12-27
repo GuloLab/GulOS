@@ -62,7 +62,7 @@ lb config \
   --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level "$zstd" \
   --iso-application "$NAME" --iso-publisher "GulOS" \
   --iso-volume "GULOS_${edition^^}" --image-name "gulos-$edition" \
-  --bootappend-live "boot=live components quiet splash username=GulOS user-fullname=GulOS hostname=gulos"
+  --bootappend-live "boot=live components quiet splash username=GulOS user-fullname=GulOS hostname=gulos$([[ $edition != ghost ]] || echo " init_on_free=1")"
 
 # Dans l'ISO, l'initrd n'est que dans /live : l'installateur l'y reprend (crochet 9910-initrd-unique). Caches d'APT : refaits seuls.
 mkdir -p config/rootfs

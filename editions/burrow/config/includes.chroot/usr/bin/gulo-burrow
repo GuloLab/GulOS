@@ -66,16 +66,23 @@ absent() { # devid du premier disque du miroir qui n'est plus là
 }
 
 remplacer() {
-  local n=${1:-} id
+  local n=${1:-} id e
   [[ -b $n ]] || erreur "gulo-burrow remplacer <nouveau disque> [ancien disque]"
   mountpoint -q $d || erreur "le miroir n'est pas monté."
   id=${2:-$(absent)}
+  [[ ! -b $id ]] || id=$(btrfs filesystem show $d | awk -v p="$(realpath "$id")" '/devid/ && $NF == p { print $2 }') # son numéro
   [[ -n $id ]] || erreur "aucun disque absent : préciser celui à remplacer (gulo-burrow remplacer $n /dev/sdX)."
   lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS "$n"
   confirmer "Ce disque sera effacé et remplacera le n° $id du miroir."
   # -r : la copie se fait depuis le disque restant, sans relire celui qui est en panne.
-  btrfs replace start -B -f -r "$id" "$n" $d
-  btrfs filesystem resize "$id:max" $d > /dev/null
+  # Un remplacement interrompu (coupure, échec) resterait inscrit et ferait refuser celui-ci.
+  [[ $(btrfs replace status -1 $d) != *suspended* ]] || btrfs replace cancel $d
+  if e=$(LC_ALL=C btrfs replace start -B -f -r "$id" "$n" $d 2>&1); then
+    btrfs filesystem resize "$id:max" $d > /dev/null
+  elif [[ $e == *"No space left"* ]]; then # disque restant presque plein : ceci ne demande de la place que sur le neuf
+    btrfs device add -f "$n" $d
+    btrfs device remove "$id" $d
+  else erreur "$e"; fi
   # Pendant la panne, Btrfs a pu écrire des blocs en un seul exemplaire : les remettre en double.
   btrfs balance start -dconvert=raid1,soft -mconvert=raid1,soft $d > /dev/null
   btrfs device stats -z $d > /dev/null

@@ -14,8 +14,9 @@ couche() { # <nom> : couche neuve de la base, fichiers de l'édition, agent d'es
   rm -rf "$W/canal/$1"
   qemu-img create -q -f qcow2 -b "$base" -F qcow2 "$v/disk.qcow2"; cp "${base%.qcow2}.vars" "$v/vars"
   modprobe nbd max_part=16
+  exec 8> /run/lock/gulos-nbd; flock 8 # deux essais lancés ensemble prendraient le même
   for i in $(seq 15 -1 0); do [[ -e /sys/block/nbd$i/pid ]] || { nbd=/dev/nbd$i; break; }; done
-  qemu-nbd -c "$nbd" "$v/disk.qcow2"; sleep 2; partprobe "$nbd" 2> /dev/null || true; sleep 1
+  qemu-nbd -c "$nbd" "$v/disk.qcow2"; sleep 2; flock -u 8; partprobe "$nbd" 2> /dev/null || true; sleep 1
   mount -o subvol=@ "${nbd}p3" "$m"
   ( cd "$racine/editions/burrow/config/includes.chroot" && find . -type f ) | while read -r i; do
     install -D -m 644 "$racine/editions/burrow/config/includes.chroot/$i" "$m/$i"; done

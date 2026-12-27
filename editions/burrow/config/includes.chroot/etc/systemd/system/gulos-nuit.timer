@@ -4,6 +4,8 @@ Description=Burrow : sauvegarde et mise à jour de la nuit
 
 [Timer]
 OnCalendar=*-*-* 04:00
+# Serveur éteint à cette heure : rattrapé au démarrage suivant.
+Persistent=true
 
 [Install]
 WantedBy=timers.target

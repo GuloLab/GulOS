@@ -358,8 +358,12 @@ vpn_importer() { # fichier
 # Session live : les images sont lues sur la clé (var-lib-gulos-ghost-images.mount).
 inscriptible() { [[ ! -e $images || -w $images ]] || fin "session live : les images de la clé ne se modifient pas. Installer Ghost pour les mettre à jour"; }
 
+# Ne remplace jamais une image : les disques des identités gardées et le gabarit s'appuient dessus, à l'octet près.
+absentes() { [[ ! -e $images/Gateway-$version.qcow2 || ! -e $images/Workstation-$version.qcow2 ]] || fin "les images de Whonix $version sont déjà là ; les remplacer rendrait illisibles les identités gardées"; }
+
 importer() { # La signature porte le nom du fichier : une vieille version renommée est refusée.
-  inscriptible; local f=$1 s; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale : le piège s'exécute hors de la fonction
+  inscriptible; absentes; local f=$1 s; [[ ${f##*/} =~ ^Whonix-(CLI|LXQt)-${version//./\\.}\.Intel_AMD64\.qcow2\.libvirt\.xz$ ]] || fin "archive de Whonix $version attendue : ${f##*/}"
+  t=$(mktemp -d); trap 'rm -rf "$t"' EXIT # t reste globale : le piège s'exécute hors de la fonction
   gpg --homedir "$t" --batch -q --import "$cle"
   s=$(gpg --homedir "$t" --batch --status-fd 1 --verify "$f.asc" "$f" 2> /dev/null) || fin "signature refusée : $f"
   grep -q "^\[GNUPG:\] VALIDSIG .* $empreinte\$" <<< "$s" || fin "signature d'une autre clé : $f"
@@ -367,14 +371,14 @@ importer() { # La signature porte le nom du fichier : une vieille version renomm
   mkdir -p "$images"; rm -rf "$images.neuf"; mkdir "$images.neuf"
   tar -C "$images.neuf" -I 'xz -T0' -xSf "$f"
   local r; for r in Gateway Workstation; do mv "$images.neuf"/Whonix-$r-*.qcow2 "$images.neuf/$r-$version.qcow2"; done
-  # Les anciennes images restent : des identités gardées s'appuient dessus.
+  # Celles d'une autre version restent, sous leur nom.
   mv -f "$images.neuf"/* "$images/"; rmdir "$images.neuf"
   echo "Images de Whonix $version installées. Licence : $images/WHONIX_BINARY_LICENSE_AGREEMENT"
 }
 
 telecharger() {
   inscriptible; [[ $(lire_mode) != hors-ligne ]] || fin "hors ligne : choisir d'abord gulo-ghost reseau tor, ou pont"
-  local n=Whonix-${1:-LXQt}-$version.Intel_AMD64.qcow2.libvirt.xz d=/var/cache/gulos-ghost s
+  absentes; local n=Whonix-${1:-LXQt}-$version.Intel_AMD64.qcow2.libvirt.xz d=/var/cache/gulos-ghost s
   mkdir -p "$d"; chown _apt "$d"
   for s in .asc ''; do /usr/lib/apt/apt-helper download-file "$source/$n$s" "$d/$n$s"; done
   importer "$d/$n"; rm -rf "$d"

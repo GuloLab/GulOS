@@ -92,6 +92,9 @@ s'arrête sous 60 Go libres.
 | `tests/master-garde.sh` | 4/4 démarrages refusés, avec le message, avant tout montage |
 | `tests/master-installation.sh` (UEFI, Secure Boot) | Kit installé depuis ses couches : `os=GulOS Kit`, `live=non`, aucun service en échec |
 
+**Rejoué le 27 décembre 2026** sur la clé assemblée ce jour (7 332 Mio, zstd 19) : `master-boot.sh`, les cinq entrées vertes dans les trois
+modes, Ghost compris ; `master-bloqueur.sh` et `master-garde.sh`, même résultat.
+
 **Pas encore essayé :** l'installation de Den, Frenzy, Hunter et Ghost depuis la clé (même mécanisme que Kit) ; `toram`.
 
 ## Master installé
@@ -108,7 +111,10 @@ de celles des trois éditions, sans liste propre.
 - **Un compte par profil : `den`, `frenzy`, `hunter`.** Ils sont créés à l'installation par `/usr/lib/gulos/profils`, que
   Calamares lance avant `install-cleanup`, à la place du `shellprocess-cleanup.conf` du socle. Chaque dossier personnel
   est en 0700. Le mot de passe de départ est celui du compte créé à l'installation (`passwd` le change) ; aucun changement n'est imposé à la première connexion (décision du 2026-12-22). Aucun profil
-  n'est dans `sudo` : le compte de l'installation reste le seul administrateur.
+  n'est dans `sudo` : le compte de l'installation reste le seul administrateur. `gulo-case` (dossiers d'enquête) se lance donc
+  depuis ce compte, pas depuis le profil `hunter`, où il le dit.
+- **« Compléter GulOS »** réunit les thèmes de Den, de Frenzy et de Hunter (`editions/master/accueil.yaml`) : les mêmes pour
+  tous les profils. Depuis un profil, installer demande le mot de passe administrateur.
 - **polkit (`/etc/polkit-1/rules.d/50-gulos-profils.rules`).** Pour un profil, udisks refuse tout volume monté, déverrouillé
   ou attaché par un autre compte. Les disques internes ne s'ouvrent qu'avec le mot de passe administrateur, redemandé à
   chaque fois. Les clés USB se montent comme ailleurs, dans `/media/<profil>`, que les autres comptes ne lisent pas.
@@ -119,7 +125,7 @@ de celles des trois éditions, sans liste propre.
 | Essai (2026-12-21, ISO d'essai zstd 3, 3,9 Gio) | Résultat |
 |---|---|
 | Configuration de Kit, Den, Frenzy, Hunter, Ghost, Burrow, avant et après la modification de `build.sh` | identique à l'octet (listes et `config/` entier) |
-| `tests/master-profils.sh` : installation, puis sonde au démarrage | vert, 44 vérifications : comptes et dossiers en 0700, 12 lectures croisées refusées, profils hors de `sudo`, 9 refus polkit et le compte de l'installation non visé, témoin inscriptible, aucun bloqueur, logiciels des trois éditions. Rejoué sur l'ISO du 2026-12-24 : 47 sur 47, dont le rapport d'enquête, qui dit l'absence de bloqueur |
+| `tests/master-profils.sh` : installation, puis sonde au démarrage | vert, 44 vérifications : comptes et dossiers en 0700, 12 lectures croisées refusées, profils hors de `sudo`, 9 refus polkit et le compte de l'installation non visé, témoin inscriptible, aucun bloqueur, logiciels des trois éditions. Rejoué sur l'ISO du 2026-12-24 : 47 sur 47, dont le rapport d'enquête, qui dit l'absence de bloqueur. Le 27 décembre : 49 sur 49, avec le catalogue de « Compléter GulOS » et le message de `gulo-case` |
 
 Pas encore fait : les applications de Hunter sont visibles et lançables dans Den et Frenzy (prompt 61, § 3), la vitrine par
 profil, `gulo profile remove`, les données de Hunter chiffrées par affaire.

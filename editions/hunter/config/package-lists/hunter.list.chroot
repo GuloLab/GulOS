@@ -13,7 +13,7 @@ aeskeyfind rsakeyfind lynis unhide clamav rkhunter chkrootkit
 #@ mobile labo | Mobile : Android et iPhone | Mobile: Android and iPhone
 adb fastboot libimobiledevice-utils libplist-utils ifuse ideviceinstaller apktool androguard heimdall-flash
 #@ malveillants labo | Logiciels malveillants : débogage, désassemblage, VM sans réseau | Malware: debugging, disassembly, offline VM
-gdb edb-debugger binwalk upx-ucl strace ltrace readpe python3-pefile python3-capstone wabt checksec nasm patchelf virt-manager qemu-system-x86 libvirt-daemon-system
+gdb edb-debugger binwalk upx-ucl strace ltrace readpe python3-pefile python3-capstone wabt checksec nasm patchelf virt-manager qemu-system-x86 qemu-utils ovmf libvirt-daemon-system
 #@ reseau attaque | Réseau : capture et analyse | Network: capture and analysis
 wireshark tshark tcpdump tcpflow ngrep suricata ettercap-graphical dsniff netsniff-ng python3-scapy mtr-tiny traceroute whois bind9-dnsutils ncat socat p0f ssldump tcpreplay proxychains4 torsocks hping3 fping sslsplit
 #@ pentest attaque | Pentest réseau et Active Directory | Network and Active Directory pentest

@@ -32,6 +32,9 @@ gulo-case liste                            lists cases"
   exit 64
 }
 
+# Master installé : les profils ne sont pas dans sudo (docs/master.md), qui refuserait sans dire quoi faire.
+[[ " $(id -nG) " != *" gulos-profils "* ]] || erreur "à lancer depuis le compte d'administration, celui créé à l'installation" \
+  "run it from the administration account, the one created during installation"
 ((EUID == 0)) || exec sudo -- "$0" "$@"
 u=${SUDO_USER:-root} maison=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
 base=$maison/Affaires

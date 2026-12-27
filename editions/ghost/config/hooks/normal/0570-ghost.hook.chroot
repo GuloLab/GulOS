@@ -35,3 +35,10 @@ grep -qx 'PresentDevicePolicy=allow' /etc/usbguard/usbguard-daemon.conf
 grep -qx 'ImplicitPolicyTarget=block' /etc/usbguard/usbguard-daemon.conf
 install -m 600 /dev/null /etc/usbguard/rules.conf
 systemctl enable usbguard.service
+# Sans cette passerelle D-Bus, GNOME ne peut pas poser sa propre règle, qui permet tout tant que la session est ouverte.
+systemctl mask usbguard-dbus.service
+# Le nom d'une identité, tapé dans un terminal, ne va pas dans l'historique du compte.
+echo "HISTIGNORE='*gulo-ghost*'" >> /etc/bash.bashrc
+# Installateur : page « Avant de choisir Ghost » (branding/gulos/notesqml.qml), juste après la première.
+sed -i 's/^  - show: \[ welcome, /&notesqml, /' /etc/calamares/settings.conf
+grep -q 'welcome, notesqml, ' /etc/calamares/settings.conf
