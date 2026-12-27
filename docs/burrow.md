@@ -27,12 +27,15 @@ une ISO installée). Rejouer, en root : `editions/burrow/tests/garde.sh <base.qc
 Passage complet du 2026-12-21 : **46 vérifications sur 46**, VM de 4 Go (UEFI, Secure Boot), en 50 min environ.
 Rejoué le 2026-12-23 avec la page d'accueil, en deux moitiés simultanées (voir l'en-tête du script) : aucun échec, en 14 min.
 Rejoué le 2026-12-24 sur le disque installé par l'ISO du jour, avec `donnees.sh` et `accueil.sh` : aucun échec.
+Rejoué le 2026-12-28 avec la nuit manquée (`eteint`) et le remplacement d'un disque quand l'autre est presque plein : aucun échec
+(38 et 22 vérifications).
 
 | Promesse | Essai (`garde.sh`, étape) | Résultat |
 |---|---|---|
 | Un disque du miroir arraché en marche : rien de perdu, service maintenu | `miroir` : D2 débranché à chaud (QEMU `device_del`) | Immich répond, photo identique (sha256) ; témoin de 200 Mo relu identique, écriture possible |
 | La panne est signalée | `miroir` | `gulo-burrow etat` : « un disque manque », code 1 ; `gulos-veille` en échec |
 | Disque remplacé, miroir reconstruit | `miroir` : D3 neuf branché à chaud, `gulo-burrow remplacer` | 1,5 s pour 1,4 Go ; scrub de 3,06 Gio « no errors found » ; témoin et photo identiques |
+| Serveur éteint à l'heure de la nuit | `eteint` : coupure, dernier passage reculé de deux jours | Au démarrage suivant, Immich est sauvegardé ; aucune alerte |
 | Redémarrage avec un disque mort | `degrade` : D2 absent au démarrage | Monté `degraded` après l'attente d'une minute ; Immich répond ; alerte écrite ; disque D4 : remplacé, état « OK » |
 | Alerte SMART locale, rien envoyé | `smart` : `smartd -q onecheck -M test` sur disque ATA | Alerte dans `/var/log/gulos/alertes` et au journal (`crit`) ; `gulos-veille` en échec ; `10mail` non exécuté ; `vu` : vert |
 | WireGuard : rien avant, accès par le tunnel seulement | `wg` : client dans un espace de noms d'adresse publique 192.0.2.2 | Avant : rien sur 51820, page web `000` ; activé : tunnel `200`, direct `000` ; désactivé : port fermé, tunnel `000` |
@@ -55,6 +58,8 @@ Le disque système reste seul (un instantané n'est pas une sauvegarde : il disp
 - **Panne en marche** : rien à faire, tout reste lisible et inscriptible ; `gulo-burrow etat` et la page web le signalent.
 - **Remplacement** : `gulo-burrow remplacer <nouveau disque>` trouve le disque absent, recopie depuis le restant, remet en
   double ce qui a été écrit en un exemplaire pendant la panne, remet les compteurs d'erreurs à zéro.
+  Si le disque restant est presque plein, la copie directe (`btrfs replace`) manque de place : la commande ajoute alors le
+  disque neuf, puis retire l'ancien.
 - **Démarrage avec un disque mort** : `gulos-donnees.service` attend les deux disques une minute, puis monte avec un seul
   (`degraded`) et l'écrit dans les alertes. Il passe avant `systemd-logind`, qui lance les conteneurs des services.
 - Non monté, `/srv/burrow` est immuable (`chattr +i`) : rien ne peut s'écrire sur le disque système à la place du miroir.
@@ -80,7 +85,7 @@ hors du sous-volume système pour survivre à un retour arrière. `gulo-burrow v
 Trois copies : les données, la sauvegarde locale (`/srv/burrow/sauvegardes`), la copie hors site ; deux supports ; une
 hors du domicile. `gulo-burrow hors-site <dossier>` désigne un dossier sur un **autre disque** (USB, partage monté) : un
 dossier du disque système ou du miroir est refusé. Une première sauvegarde part tout de suite, puis chaque nuit
-(`gulos-nuit.timer`, 04:00) : chaque service installé, ici puis hors site, par `gulo-service sauvegarder`. Disque débranché :
+(`gulos-nuit.timer`, 04:00, ou au démarrage suivant si le serveur était éteint) : chaque service installé, ici puis hors site, par `gulo-service sauvegarder`. Disque débranché :
 la nuit le saute et le dit ; au bout de 8 jours sans réussite, alerte. Même outil et même phrase que la sauvegarde locale
 (restic, `/etc/gulos/sauvegarde.cle`, **à noter hors du serveur**). Aucun service commercial, aucun identifiant dans le dépôt.
 SFTP n'est pas proposé : restic l'utilise par `ssh`, absent de Burrow (`openssh-client` serait un paquet de plus).

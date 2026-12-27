@@ -24,6 +24,12 @@ ordre: [jeu, communication, creation]
 intro:
   fr: "Steam est déjà là. Heroic, ProtonPlus et GOverlay couvrent Epic, GOG, Amazon, les versions de Proton et l'affichage des images par seconde. Ce qui sert à ta souris de jeu n'apparaît que si elle est branchée. Rien n'est obligatoire : tu reviens ici quand tu veux, « Compléter GulOS » dans le menu."
   en: "Steam is already here. Heroic, ProtonPlus and GOverlay cover Epic, GOG, Amazon, Proton versions and the frame-rate overlay. Tools for your gaming mouse only show up when it is plugged in. Nothing is required: come back any time, \"Complete GulOS\" in the menu."
+# avertir   phrase en gras à l'accueil, quand /sys montre ce matériel (mêmes clés que « materiel »)
+avertir:
+  - gpu: ["10de"]
+    texte:
+      fr: "Carte NVIDIA détectée : GulOS n'a que le pilote libre, jamais essayé sur une vraie carte. Les jeux peuvent être lents, ou ne pas démarrer."
+      en: "NVIDIA card detected: GulOS only has the free driver, never tested on a real card. Games may be slow, or may not start."
 # materiel  application liée à du matériel : proposée seulement si /sys le montre (entrée « vvvv » ou « vvvv:pppp » ; gpu « vvvv »).
 #           « gulo setup <id> » l'installe toujours. Identifiants : lsusb, /sys/class/input/input*/id, lspci -nn.
 #           Constructeurs de souris de jeu : Razer 1532, SteelSeries 1038, Corsair 1b1c, Roccat 1e7d.

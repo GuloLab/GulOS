@@ -512,6 +512,9 @@ hote() { # Lot 5 : le reste de l'hôte (prompt 30, § 6), puis la fenêtre « Gh
   echo "GHOST-USB-BRANCHE usba GHOSTA"; r=$(usb GHOSTA); T "clé USB branchée après le démarrage : bloquée" 0 "$([[ $r == 0 ]]; echo $?)" "authorized=$r"
   usbguard append-rule -t 'allow serial "GHOSTB"' > $E/o 2>&1; echo "GHOST-USB-BRANCHE usbb GHOSTB"; r=$(usb GHOSTB) # règle d'essai, temporaire
   T "témoin : clé permise par une règle d'essai, elle passe" 0 "$([[ $r == 1 ]]; echo $?)" "authorized=$r $(cat $E/o)"
+  r=$(systemctl is-enabled usbguard-dbus.service 2>&1); T "USBGuard : GNOME ne peut pas y poser sa règle" 0 "$([[ $r == masked ]]; echo $?)" "$r"
+  runuser -u essai -- bash -i <<< $'sudo gulo-ghost ouvrir alicehist persistant\necho temoinhist\nexit' > /dev/null 2>&1
+  grep -rq alicehist /home/essai; T "historique du terminal : aucun nom d'identité" refus $?; grep -q temoinhist /home/essai/.bash_history; T "témoin : le reste y est" 0 $?
 
   lu() { /usr/share/gdm/generate-config > /dev/null 2>&1; DCONF_PROFILE=gdm dconf read /org/gnome/login-screen/disable-user-list 2>&1 | tail -n 1; } # GDM recompile ainsi ses réglages à chaque démarrage
   r=$(lu); T "écran de connexion : liste des comptes cachée" 0 "$([[ $r == true ]]; echo $?)" "$r"

@@ -154,8 +154,8 @@ Limites connues :
 - « Toggle log » (installateur) et « Open Terminal Here » (Thunar) restent en anglais.
 - `tests/vm.sh install` connaît Xfce et Plasma ; `login` ouvre aussi Den, Frenzy, Hunter et Master. Sous GNOME (Ghost), cliquer avec `act`.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
-- Mémoire : Kit s'installe et tourne avec 2 Go et un disque de 16 Go (essayé le 27 décembre). Avec 1 Go, le live s'arrête sur une panique du noyau (`Initramfs unpacking failed`), alors que l'installateur annonce 1 Go (`requiredRam` de `welcome.conf`) : à corriger. Les autres éditions n'ont pas été essayées sous 4 Go.
-- Réseau : tout ce que GulOS contacte est dans [reseau.md](reseau.md). La capture de 24 heures demandée par le [socle](prompts/00-socle.md) n'est pas faite, et Firefox fait encore un test de portail captif.
+- Mémoire : Kit s'installe et tourne avec 2 Go et un disque de 16 Go (essayé le 27 décembre). Avec 1 Go, le live s'arrête sur une panique du noyau (`Initramfs unpacking failed`) ; l'installateur refuse sous 1,7 Go (`requiredRam` de `welcome.conf`). Les autres éditions n'ont pas été essayées sous 4 Go.
+- Réseau : tout ce que GulOS contacte est dans [reseau.md](reseau.md). La capture de 24 heures demandée par le [socle](prompts/00-socle.md) n'est pas faite.
 - `fwupd` ne cherche rien de lui-même (crochet `0540-firmwares`) : la recherche se lance depuis la logithèque de Den ou par `fwupdmgr refresh`. Aucune mise à jour de micrologiciel n'a été essayée.
 - Haruna (Den) a affiché un quadrillage noir sur une vidéo, en VM sans carte graphique : à revoir sur du matériel réel.
 - Le pare-feu refuse toute connexion entrante sauf mDNS : KDE Connect (catalogue de Den) ne peut sans doute pas être joint. Non essayé ; ouvrir un port demande une décision.

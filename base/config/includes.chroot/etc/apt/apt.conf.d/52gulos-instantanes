@@ -1,2 +1,8 @@
 // Une seule opération par mise à jour automatique, donc une seule paire d'instantanés.
 Unattended-Upgrade::MinimalSteps "false";
+// S'ajoutent à Debian et à ses correctifs : le noyau et les pilotes graphiques pris aux rétroportages (l'épinglage tient
+// les autres paquets à l'écart), et Brave.
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Debian Backports,codename=${distro_codename}-backports";
+	"origin=Brave Software,label=Brave Browser";
+};

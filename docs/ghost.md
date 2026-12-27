@@ -98,8 +98,9 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
 | Passerelles : Whonix et son Tor | **Non**, jusqu'à la réinstallation |
 | `gulo-ghost`, sa fenêtre, le pare-feu, Détruire | **Non** : ils ne sont dans aucun paquet |
 
-`gulo-ghost telecharger` ne sert pas à se mettre à jour : il reprend la même version. Ne pas le lancer si des identités sont
-gardées : il remplace l'image dont leur passerelle dépend et peut les rendre inutilisables.
+`gulo-ghost telecharger` ne sert pas à se mettre à jour : il ne connaît que la version de Whonix de cette ISO, et s'arrête si ses
+images sont déjà là. Les remplacer rendrait illisibles les identités gardées, dont les disques s'appuient dessus. `importer`
+refuse de même, ainsi que toute archive d'une autre version.
 
 ## Recommandation : A, intégrer
 
@@ -289,7 +290,7 @@ machine) :
   `cryptsetup --batch-mode erase`).
 - **Une identité seule** : ses disques vivent dans un dossier sans copie sur écriture (btrfs `+C`), pour que la réécriture
   de l'en-tête ne laisse pas l'ancien dans l'espace libre. Identités créées avant ce réglage : non couvertes.
-- **Mémoire** : `init_on_free=1`, ni espace d'échange ni hibernation ; le zram du socle est retiré
+- **Mémoire** : `init_on_free=1` (en live comme installé), ni espace d'échange ni hibernation ; le zram du socle est retiré
   (`/etc/systemd/zram-generator.conf` sans section), selon le prompt 31 (« pas de swap »).
 - **Clé USB** : au retrait, udev ne donne plus le numéro de série (constaté) ; à chaque retrait d'un périphérique USB,
   `gulo-ghost` regarde si la clé choisie est encore branchée. Le choix vaut jusqu'au prochain démarrage (`/run`) : une
@@ -317,8 +318,8 @@ machine) :
 
 - **Une fenêtre**, lancée à l'ouverture de session : l'état du réseau en une phrase, relu toutes les 5 s ; les identités
   ouvertes, chacune d'une couleur, avec « Voir » et « Fermer » ; « Nouvelle identité jetable » ; le choix du réseau
-  (fichier de ponts ou de VPN, identifiant et mot de passe s'il en faut) ; le bouton Urgence. Au premier lancement, trois
-  questions : la connexion, l'image à télécharger, armer ou non Détruire, après les limites.
+  (fichier de ponts ou de VPN, identifiant et mot de passe s'il en faut) ; le bouton Urgence. Au premier lancement,
+  l'absence d'audit et le renvoi vers Tails (l'installateur les affiche aussi, sur sa deuxième page), puis trois questions : la connexion, l'image à télécharger, armer ou non Détruire, après les limites.
 - **« Protégé » est mesuré** : affiché seulement si `gulo-ghost reseau` trouve les règles du mode chargées dans le noyau
   et un circuit établi selon Tor, sur une connexion encore ouverte à un relais : sans elle, le drapeau de Tor reste
   levé un moment après un changement de tunnel.
@@ -332,14 +333,18 @@ machine) :
 - **Écran d'une identité** : une prise locale (SPICE, fichier Unix), donnée au compte qui a ouvert l'identité ; aucun
   port réseau. `remote-viewer` l'affiche.
 - **USBGuard** : ce qui est branché au démarrage reste permis, clavier compris ; ce qui est branché ensuite est bloqué.
-  Une clé USB s'utilise donc en la branchant avant d'allumer.
+  Une clé USB s'utilise donc en la branchant avant d'allumer. GNOME poserait sa propre règle, qui permet tout tant que la
+  session est ouverte : la passerelle D-Bus par laquelle il passe est masquée (`usbguard-dbus.service`).
+- **Historique du terminal** : les commandes qui contiennent `gulo-ghost`, donc les noms d'identités, n'y sont pas écrites
+  (`HISTIGNORE`). Un nom tapé dans une autre commande, ou dans un fichier, reste sur le disque.
 - **Micro et caméra** : aucun micro dans la session (règle de WirePlumber) ; pilotes de caméra UVC et IPU6 refusés. Un
   programme root peut encore lire le micro par ALSA : seul un interrupteur matériel le coupe vraiment.
 - **Écran de connexion sans liste des comptes.**
 - **kloak et sdwdate** : déjà dans les postes de Whonix, qui seuls touchent au réseau ; rien de Kicksecure sur l'hôte.
 
-`SUITE=hote tests/ghost.sh`, 40 essais conformes sur 40, chaque protection avec son témoin retiré : clé USB branchée
-après le démarrage bloquée (une règle d'essai la laisse passer) ; liste des comptes cachée (réglage retiré : elle
+`SUITE=hote tests/ghost.sh`, 43 essais conformes sur 43 (rejoué le 27 décembre 2026), chaque protection avec son témoin
+retiré : clé USB branchée après le démarrage bloquée (une règle d'essai la laisse passer), de même dans une session GNOME
+ouverte à l'écran, essayée à part ; aucun nom d'identité dans l'historique du terminal (une autre commande y est) ; liste des comptes cachée (réglage retiré : elle
 revient) ; `uvcvideo` refusé (règle ignorée : il se charge) ; aucun micro dans PipeWire, haut-parleur présent (règle
 retirée : le micro paraît) ; chaque action polkit n'ouvre que son programme ; la fenêtre tient 25 s dans un GNOME sans
 écran et ne demande que l'état et la liste ; l'écran d'une identité répond au compte qui l'a ouverte, pas à un autre ;

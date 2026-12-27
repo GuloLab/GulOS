@@ -4,7 +4,7 @@ Règle du projet ([PROMPT.md](../PROMPT.md)) : aucune télémétrie, et aucune c
 listées ici. Pour chacune : la destination, la raison, et comment la couper.
 
 **D'où viennent ces listes.** De captures faites en machine virtuelle les 23 et 27 décembre 2026, sur la 0.1.0, réseau branché, et
-de la lecture du code. Les captures au repos ont duré 4 à 12 minutes, celles des navigateurs 10 minutes. La capture de 24 heures que le projet
+de la lecture du code. Celle de Firefox a été refaite sur une ISO Kit reconstruite le 27 décembre. Les captures au repos ont duré 4 à 12 minutes, celles des navigateurs 10 minutes. La capture de 24 heures que le projet
 exige avant une version stable **n'est pas faite** : une connexion rare a pu nous échapper.
 
 ## Sans rien demander
@@ -47,14 +47,14 @@ GulOS coupe leurs statistiques, études, contenus sponsorisés et rapports d'usa
 |---|---|
 | `firefox.settings.services.mozilla.com`, `firefox-settings-attachments.cdn.mozilla.net`, `content-signature-2.cdn.mozilla.net`, `services.addons.mozilla.org`, `aus5.mozilla.org` | Réglages, listes de blocage, extensions et composants |
 | `safebrowsing.googleapis.com` | Liste des sites dangereux, chez Google. Se coupe dans Paramètres ▸ Vie privée et sécurité |
-| `detectportal.firefox.com`, `example.org`, `ipv4only.arpa`, `cloudflare-dns.com` | Tests du réseau : portail captif, IPv6, DNS chiffré |
-| `location.services.mozilla.com`, `classify-client.services.mozilla.com`, `normandy.cdn.mozilla.net` | Pays de l'utilisateur et essais de Mozilla. Aucun essai n'est accepté, mais les adresses sont quand même demandées |
-| `accounts.firefox.com`, `push.services.mozilla.com`, `support.mozilla.org` | Compte Firefox, notifications, aide |
+| `accounts.firefox.com`, `push.services.mozilla.com`, `support.mozilla.org`, `addons.mozilla.org` | Compte Firefox, notifications, aide, extensions |
 | `www.wikipedia.org`, `www.youtube.com`, `lemonde.fr`, `www.reddit.com` | Raccourcis de la page d'accueil. Se retirent depuis cette page |
-| `www.google.com`, `update.googleapis.com` | Raison non établie |
+| `update.googleapis.com`, `edgedl.me.gvt1.com` | Widevine, chez Google : le module propriétaire qui lit les vidéos protégées (Netflix et autres). Firefox le télécharge dès le premier lancement. Se coupe dans Paramètres ▸ Général, « Contenu protégé par DRM » |
+| `www.google.com` | Raison non établie |
 
-**À corriger :** le [cahier des charges du socle](prompts/00-socle.md) demande que le test de portail captif et les études soient coupés. Firefox
-fait encore le premier et contacte encore le serveur des secondes.
+Le test de portail captif, les essais de Mozilla et la recherche du pays sont coupés (`/etc/firefox-esr/gulos.js`), comme le demande le
+[cahier des charges du socle](prompts/00-socle.md). Sur un Wi-Fi d'hôtel ou de gare, Firefox n'ouvre donc pas de lui-même la page de
+connexion : visiter une adresse en `http://`, par exemple `http://neverssl.com`.
 
 ## À votre demande
 

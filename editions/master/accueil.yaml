@@ -1,0 +1,29 @@
+# Accueil de « gulo setup » pour Master installé : ses thèmes sont ceux de Den, de Frenzy et de Hunter (setup, lire()).
+# Mêmes clés que editions/frenzy/accueil.yaml, dont viennent les recommandés ; « gulo setup --verifier » le contrôle.
+# Pas de clé « materiel » : rien n'est caché.
+recommandes: [heroic, protonplus, goverlay]
+question:
+  texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
+  reponses:
+    - nom: {fr: "Écrire, calculer, gérer mon courrier", en: "Write, calculate, manage my mail"}
+      ouvre: [bureautique]
+      coche: [thunderbird]
+    - nom: {fr: "Retoucher, dessiner, monter une vidéo", en: "Edit photos, draw, edit video"}
+      ouvre: [creation]
+      coche: [gimp, krita, kdenlive]
+    - nom: {fr: "Jouer", en: "Play games"}
+      ouvre: [jeu]
+      coche: [heroic, lutris]
+    - nom: {fr: "Enquêter, analyser, tester un réseau", en: "Investigate, analyse, test a network"}
+      ouvre: [labo, attaque, enquete]
+      coche: []
+ordre: [bureautique, communication, creation, jeu, labo, attaque, enquete]
+intro:
+  fr: "Les logiciels ajoutés ici servent à tous les profils. Installer demande le mot de passe du compte créé à l'installation. Rien n'est obligatoire : tu reviens ici quand tu veux, « Compléter GulOS » dans le menu."
+  en: "Software added here is available to every profile. Installing asks for the password of the account created during installation. Nothing is required: come back any time, \"Complete GulOS\" in the menu."
+# avertir   phrase en gras à l'accueil, quand /sys montre ce matériel (mêmes clés que « materiel »)
+avertir:
+  - gpu: ["10de"]
+    texte:
+      fr: "Carte NVIDIA détectée : GulOS n'a que le pilote libre, jamais essayé sur une vraie carte. Les jeux peuvent être lents, ou ne pas démarrer."
+      en: "NVIDIA card detected: GulOS only has the free driver, never tested on a real card. Games may be slow, or may not start."

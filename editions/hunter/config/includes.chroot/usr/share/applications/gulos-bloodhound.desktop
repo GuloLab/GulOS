@@ -6,5 +6,5 @@ Comment[fr]=Chemins d'attaque d'un Active Directory, téléchargé au premier la
 TryExec=podman
 Icon=network-server-database
 Categories=X-GulOS-pentest;
-Exec=gulo-espace attaque "" konsole --hide-menubar -e gulo-bloodhound
+Exec=konsole --hide-menubar -e gulo-bloodhound
 Terminal=false

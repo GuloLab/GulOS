@@ -337,7 +337,7 @@ def menu(w, noyau):
         hk = f' --hotkey={touche}' if touche else ''
         return (f'menuentry "{titre}" --class gulos-{ed} --class gulos{hk} {{\n'
                 f'\tlinux\t/live/{noyau} boot=live module={ed} components quiet splash username=GulOS user-fullname=GulOS gulos-mdp=master hostname=gulos '
-                f'findiso=${{iso_path}} {extra}\n\tinitrd\t/live/initrd-{ed}.img\n}}\n')
+                f'findiso=${{iso_path}}{" init_on_free=1" if ed == "ghost" else ""} {extra}\n\tinitrd\t/live/initrd-{ed}.img\n}}\n')
     fr = 'locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris'
     en = 'locales=en_US.UTF-8 keyboard-layouts=us'
     c = ['source /boot/grub/config.cfg\nset timeout=8\n\n']

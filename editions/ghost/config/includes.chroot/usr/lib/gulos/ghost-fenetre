@@ -9,6 +9,8 @@ from gi.repository import Gdk, GdkPixbuf, Gtk, GLib
 
 ETAT, ACTION, URGENCE = "/usr/lib/gulos/ghost-etat", "/usr/lib/gulos/ghost-action", "/usr/lib/gulos/ghost-urgence"
 ICONE = "/usr/share/gulos/icone.png"  # l'emblème de Ghost
+AVERTISSEMENT = ("Ghost n'a passé aucun audit indépendant. "
+                 "Si votre sécurité ou votre liberté en dépendent, utilisez Tails : tails.net")
 VU = os.path.join(GLib.get_user_config_dir(), "gulos-ghost-vu")
 COULEURS = ["#3465a4", "#4e9a06", "#c4a000", "#75507b", "#ce5c00", "#06989a", "#a40000", "#5c3566"]
 
@@ -187,7 +189,7 @@ class Ghost(Gtk.Window):
         os.makedirs(os.path.dirname(VU), exist_ok=True)
         open(VU, "w").close()
         images = os.path.exists("/var/lib/gulos/ghost/images/Whonix-Gateway.xml")  # livrées avec Ghost
-        d = self.dialogue("Bienvenue dans Ghost", "1. Connexion : choisissez en haut Tor, un pont ou votre VPN, puis « Changer de réseau ».\n" + (
+        d = self.dialogue("Bienvenue dans Ghost", AVERTISSEMENT + "\n\n1. Connexion : choisissez en haut Tor, un pont ou votre VPN, puis « Changer de réseau ».\n" + (
                           "2. Image : celles de Whonix sont déjà là, une identité s'ouvre sans rien télécharger." if images else
                           "2. Image : une identité a besoin de l'image Whonix (environ 2 Go, par Tor). La télécharger maintenant ?") +
                           "\nGulOS n'est pas affilié à Whonix.")

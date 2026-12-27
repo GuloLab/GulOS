@@ -5,7 +5,7 @@
 #   - lecture croisée : chaque compte lit son dossier, aucun ne lit ni ne liste celui d'un autre (compte test compris) ;
 #   - polkit : un profil se voit refuser les volumes ouverts par un autre ; le compte test n'est pas visé par la règle ;
 #   - aucun bloqueur automatique : le témoin s'écrit, ni service ni règle udev du bloqueur ;
-#   - les logiciels de Den, de Frenzy et l'arsenal de Hunter sont installés.
+#   - les logiciels de Den, de Frenzy et l'arsenal de Hunter sont installés, et « gulo setup » en propose d'autres.
 # Usage (root) : tests/master-profils.sh <iso master installé> [sans-installation]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
@@ -51,6 +51,8 @@ r "gulo-blocker dit qu'il n'y a pas de bloqueur" sh -c 'gulo-blocker liste | gre
 export SUDO_USER=$admin; echo essai | gulo-case nouvelle essai --taille 1; gulo-case rapport essai
 r "rapport d'enquête : aucun bloqueur annoncé" grep -q "Aucun bloqueur logiciel sur ce système" /home/$admin/Affaires/essai/exports/rapport-essai-*.html
 r "rapport d'enquête : aucune protection inventée" non grep -q "est en lecture seule dès" /home/$admin/Affaires/essai/exports/rapport-essai-*.html
+r "« Compléter GulOS » : catalogue des trois éditions" sh -c 'l=$(gulo setup --liste); for a in thunderbird heroic nmap; do echo "$l" | grep -qw "$a" || exit 1; done'
+r "profil hunter : gulo-case renvoie au compte d'administration" sh -c 'env -u SUDO_USER runuser -u hunter -- gulo-case liste 2>&1 | grep -q administration'
 r "Den : LibreOffice, Skanpage" dpkg-query -W libreoffice-impress skanpage
 r "Frenzy : MangoHud, Gamescope, Steam" dpkg-query -W mangohud gamescope steam-installer
 r "Hunter : arsenal" dpkg-query -W guymager sleuthkit nmap wireshark

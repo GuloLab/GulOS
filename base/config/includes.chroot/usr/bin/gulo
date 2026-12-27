@@ -192,7 +192,8 @@ docteur() {
     "$(t "paquets à réparer : sudo dpkg --configure -a" "packages to repair: sudo dpkg --configure -a")"
   voir 'actif && [[ -e /boot/gulos/vmlinuz && -e /boot/grub/custom.cfg ]]' \
     "$(t "retour arrière disponible" "rollback available")" "$(t "retour arrière indisponible" "rollback unavailable")"
-  voir '[[ ! -e $pause ]]' "$(t "mises à jour automatiques actives" "automatic updates active")" \
+  u=; ! command -v flatpak > /dev/null || u=$(t " (applications de Flathub : gulo update)" " (Flathub applications: gulo update)")
+  voir '[[ ! -e $pause ]]' "$(t "mises à jour automatiques actives" "automatic updates active")$u" \
     "$(t "mises à jour automatiques en pause 7 jours après un retour arrière ; gulo update les relance" \
       "automatic updates paused for 7 days after a rollback; gulo update resumes them")"
   voir 'systemctl -q is-active nftables' "$(t "pare-feu actif" "firewall active")" "$(t "pare-feu arrêté" "firewall stopped")"

@@ -4,6 +4,7 @@
 # Étapes (toutes par défaut, dans l'ordre) :
 #   miroir   Btrfs RAID1 sur deux disques ; Immich dessus ; un disque retiré à chaud : photo lisible, Immich répond,
 #            alerte ; disque neuf branché à chaud, remplacer, contrôle d'intégrité propre
+#   eteint   serveur éteint à l'heure de la nuit : elle part au démarrage, Immich est sauvegardé, sans alerte (après miroir)
 #   smart    alerte SMART de essai (smartd -M test) : journal, gulos-veille en échec (carte « Santé » de la page web)
 #   wg       WireGuard : rien n'écoute avant ; activé, un client d'une adresse publique ouvre la page web par le tunnel et
 #            pas sans ; désactivé, plus rien
@@ -16,10 +17,10 @@
 #   restaure restauration d'Immich depuis le disque USB sur une autre machine (couche neuve), photo identique
 # Les fichiers de l'édition (includes.chroot de l'arbre) sont posés dans une couche qcow2 de la base, sans la modifier,
 # avec un agent root d'essai (canal HTTP, port 8461) : ni mot de passe ni SSH. La VM voit l'hôte en 10.0.2.2.
-# En deux moitiés simultanées : « miroir hors compte degrade restaure », et « smart wg maj » avec un autre GULOS_WORK, GARDE_PORT=8462 et FWD=
+# En deux moitiés simultanées : « miroir eteint hors compte degrade restaure », et « smart wg maj » avec un autre GULOS_WORK, GARDE_PORT=8462 et FWD=
 # (vide : pas de port redirigé).
 set -uo pipefail
-base=$(realpath "${1:?base.qcow2}"); shift; etapes=${*:-miroir smart wg hors compte maj degrade restaure}
+base=$(realpath "${1:?base.qcow2}"); shift; etapes=${*:-miroir eteint smart wg hors compte maj degrade restaure}
 ici=$(cd "$(dirname "$0")" && pwd); racine=$(cd "$ici/../../.." && pwd)
 W=${GULOS_WORK:-/srv/gulos-work}/burrow-garde
 api() { python3 "$ici/immich_api.py" http://127.0.0.1:22283 "$@"; }
@@ -63,6 +64,15 @@ miroir)
   ok vmx '[ "$(sha256sum /srv/burrow/temoin | cut -c1-64)" = "$(cat /root/temoin.sha)" ] && [ -f /srv/burrow/pendant-panne ]'
   echo d3 > "$W/second"
   ok test "$(api empreinte $courriel "$mdpi" "$id")" = "$attendu"
+  ;;
+eteint)
+  # Coupure de courant (quit), puis dernier passage de la minuterie reculé de deux jours : ce que systemd lit au démarrage.
+  vmx 'gulo-burrow vu; echo "APT::Periodic::Unattended-Upgrade \"0\";" > /etc/apt/apt.conf.d/99gulos-pause; touch -d "2 days ago" /var/lib/systemd/timers/stamp-gulos-nuit.timer; sync' > /dev/null
+  arreter $n; mapfile -t opt < <(disques); demarrer $n "${opt[@]}"; d="après coupure : agent joignable"; ok attendre_agent
+  d="nuit manquée : rattrapée au démarrage, Immich sauvegardé, aucune alerte"
+  r=$(vmx 'for i in $(seq 120); do [ -n "$(systemctl show -p ExecMainExitTimestamp --value gulos-nuit.service)" ] && break; sleep 3; done
+    systemctl show -p Result -p ExecMainExitTimestamp gulos-nuit.service; journalctl -b -u gulos-nuit.service -o cat --no-pager | tail -n 20; echo "alertes=[$(cat /var/log/gulos/alertes 2> /dev/null)]"; rm -f /etc/apt/apt.conf.d/99gulos-pause')
+  echo "$r" | sed 's/^/      /'; ok contient 'Result=success' "$r"; ok contient 'immich' "$r"; ok contient 'alertes=\[\]' "$r"; ok contient 'ExecMainExitTimestamp=.' "$r"
   ;;
 smart)
   # smartd est activé, mais Debian ne le lance pas en machine virtuelle (ConditionVirtualization=no) : l'alerte est
@@ -160,6 +170,11 @@ degrade)
   r=$(vmx "gulo-burrow remplacer $(par_id virtio-D4) --oui && gulo-burrow vu >/dev/null; btrfs scrub start -B /srv/burrow | grep -i error; gulo-burrow etat")
   echo d4 > "$W/second"
   echo "$r" | sed 's/^/      /'; ok contient '^OK ' "$r"
+  mon $n "drive_add 0 $(disque d5)"; mon $n "device_add virtio-blk-pci,drive=d5,id=v5,serial=D5,bus=rp3"; sleep 5
+  d="disque encore là, nommé : remplacé, miroir complet"
+  r=$(vmx "gulo-burrow remplacer $(par_id virtio-D5) $(par_id virtio-D4) --oui; echo rc=\$?; btrfs scrub start -B /srv/burrow | grep -i error; gulo-burrow etat")
+  echo d5 > "$W/second"
+  echo "$r" | sed 's/^/      /'; ok contient 'rc=0' "$r"; ok contient 'no errors found' "$r"; ok contient '^OK ' "$r"
   ;;
 compte)
   vmx 'gulo-service installer immich 2>&1 | tail -1'

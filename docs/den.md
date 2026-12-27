@@ -67,7 +67,7 @@ Windows, BitLocker, le démarrage rapide et les libellés sous Windows.
 | Adobe Reader | Okular | Présent | Formulaires XFA non garantis |
 | Teams, Zoom | Navigateur, ou Zoom | Flathub | Logiciels propriétaires : ils envoient des données à leur éditeur |
 | Discord, Spotify, Signal | Les mêmes | Flathub | Discord et Spotify sont propriétaires |
-| Historique des fichiers | Sauvegarde proposée au premier jour | Debian (voir plus bas) | |
+| Historique des fichiers | Sauvegarde (Kup), que la première fenêtre dit où régler | Debian (voir plus bas) | |
 | Point de restauration | « Entretien de GulOS » ou `gulo rollback` | GulOS | Le système seulement, pas les documents |
 | Gestionnaire des tâches | Moniteur système | Présent | |
 | Bureau à distance | KRDC | Debian | |

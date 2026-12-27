@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install an office suite
+Name[fr]=Installer une suite bureautique
+Exec=gulo setup --document bureautique
+Icon=/usr/share/gulos/icone.png
+NoDisplay=true
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;application/vnd.oasis.opendocument.text;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.ms-powerpoint;application/vnd.oasis.opendocument.presentation;

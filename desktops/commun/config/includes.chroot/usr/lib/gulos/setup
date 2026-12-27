@@ -126,11 +126,12 @@ def proprietaire(app):
 
 
 def lire(edition=None, catalogue=CATALOGUE):
-    """Packs de cette édition, réduits aux applications prévues pour le bureau en place."""
+    """Packs de cette édition, réduits aux applications prévues pour le bureau en place. Master : ceux de ses profils."""
+    editions = {"den", "frenzy", "hunter"} if edition == "master" else {edition}
     packs = charger(catalogue)["packs"]
     for p in packs:
         p["applications"] = [a for a in p["applications"] if edition is None or paquets(a)]
-    return [p for p in packs if p["applications"] and (edition is None or edition in p["editions"])]
+    return [p for p in packs if p["applications"] and (edition is None or editions & set(p["editions"]))]
 
 
 def lire_accueil(chemin=ACCUEIL):
@@ -733,6 +734,8 @@ def verifier(catalogue=CATALOGUE, *accueils):
         fautes += [f"{accueil} : matériel de {i} sans entree ni gpu" for i, r in (acc.get("materiel") or {}).items()
                    if not (r or {}).keys() & {"entree", "gpu"}]
         fautes += [f"{accueil} : matériel, application {i} inconnue" for i in acc.get("materiel") or {} if i not in vus]
+        fautes += [f"{accueil} : avertissement sans matériel, ou sans texte fr et en" for a in acc.get("avertir") or []
+                   if not a.keys() & {"entree", "gpu"} or not {"fr", "en"} <= dict(a.get("texte") or {}).keys()]
         if len(acc.get("recommandes", [])) > 3:
             fautes.append(f"{accueil} : plus de trois recommandés")
     print("\n".join(fautes) or f"Catalogue : {len(vus)} applications, aucune faute.")
@@ -774,7 +777,8 @@ def pref_fichier():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gulos-bienvenue"
 
 
-def fenetre(packs, accueil, nom):
+def fenetre(packs, accueil, nom, document=None):
+    """document : thème à ouvrir d'emblée, pour un document qu'aucun logiciel installé ne lit."""
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -872,6 +876,9 @@ def fenetre(packs, accueil, nom):
     corps.pack_start(etiquette(texte(accueil["intro"]) if accueil.get("intro") else t(
         "Rien n'est obligatoire. Tu peux revenir ici quand tu veux : « Compléter GulOS » dans le menu.",
         "Nothing is required. You can come back at any time: \"Complete GulOS\" in the menu.")), False, False, 0)
+    for a in accueil.get("avertir") or []:
+        if materiel_vu(a):
+            corps.pack_start(etiquette(texte(a["texte"]), gras=True), False, False, 0)
     depart_essentiel = Gtk.RadioButton.new_with_mnemonic(None, t("_Essentiel : rien de plus", "_Essential: nothing more"))
     corps.pack_start(depart_essentiel, False, False, 0)
     depart_reco = None
@@ -1494,6 +1501,13 @@ def fenetre(packs, accueil, nom):
     vu = pref_fichier().parent / "gulos-setup-vu"
     if e and not e.get("fin"):
         aller_installation()
+    elif document:
+        aller_themes()
+        for r in liste_types.get_children():
+            if r.pack["id"] == document:
+                liste_types.select_row(r)
+        coches_q.set_text(t("Aucun logiciel de ce PC n'ouvre ce document. Coche celui que tu veux, installe-le, puis rouvre le document.",
+                            "No software on this PC opens this document. Tick the one you want, install it, then open the document again."))
     elif e and (not vu.exists() or vu.read_text().strip() != e["id"]) and not os.environ.get("GULOS_SETUP_ACCUEIL"):
         aller_bilan(e)
     else:
@@ -1577,6 +1591,8 @@ def main(args):
             return 0
         time.sleep(6)  # Plasma ne donne le mode sombre aux applications GTK qu'après l'ouverture de la session
         return fenetre(montres(), accueil, nom_edition())
+    if args[:1] == ["--document"] and len(args) > 1:  # gulos-document.desktop ; GLib ajoute le document, qui ne sert pas ici
+        return fenetre(montres(), accueil, nom_edition(), args[1])
     if args == ["--liste"]:
         deb, fl = installees()
         for p in montres():

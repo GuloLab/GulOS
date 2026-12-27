@@ -157,10 +157,12 @@ Passe du 2026-12-24, sur l'ISO du jour installée en clair : 30 vérifications s
 
 ## Arsenal
 
-239 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
+241 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
 `editions/hunter/config/package-lists/hunter.list.chroot`. Aucun ne démarre seul : le crochet `0570-arsenal` désactive
 les services, sockets et minuteries que ces paquets activent (suricata, mises à jour de ClamAV, libvirt, podman,
-surveillance mdadm et LVM, chkrootkit, lynis…) ; chacun se lance à la demande. `gulo-arsenal doctor [outil...]` passe
+surveillance mdadm et LVM, chkrootkit, lynis…) ; chacun se lance à la demande. Pour une VM d'analyse :
+`sudo systemctl start libvirtd`, puis virt-manager. Disque qcow2, BIOS et UEFI
+essayés le 27 décembre 2026 sur Hunter installé, en ligne de commande (`virt-install`). `gulo-arsenal doctor [outil...]` passe
 17 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
 bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl) sans carte graphique.
 
@@ -244,7 +246,7 @@ chargée).
 
 `gulo-bloodhound` (menu « Hunter : Attaque ») ouvre BloodHound le temps d'une fenêtre. Au premier lancement, il télécharge
 560 Mo : BloodHound, PostgreSQL et Neo4j, chez leurs éditeurs, figés par empreinte et lancés par Podman sous votre compte.
-Seul ce PC y accède (127.0.0.1:8080). Les données importées restent hors du dossier d'affaire ; `gulo-bloodhound effacer`
+Il tourne hors de l'espace Attaque, qui ne laisse sortir que vers le périmètre autorisé. Seul ce PC y accède (127.0.0.1:8080). Les données importées restent hors du dossier d'affaire ; `gulo-bloodhound effacer`
 les retire. Il demande un Hunter installé, pas une session live.
 
 ZAP enverrait des statistiques à son éditeur au premier lancement : GulOS coupe cet envoi. Il cherche encore ses mises à
