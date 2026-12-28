@@ -13,9 +13,9 @@ plus bas. « Non trouvé » veut dire cherché sans résultat.
 Ghost est publié en préversion depuis le 23 décembre 2026, par décision du responsable du projet, **sans mainteneur
 désigné** pour suivre les avis de Tor, Whonix et Debian : une correction de sécurité peut donc tarder.
 
-**La passerelle, donc son Tor, ne se met jamais à jour sur un Ghost installé.** Sa version est figée dans l'ISO (Whonix
-18.2.4.3, Tor 0.4.9.18), alors que Tor publie une version de sécurité toutes les 2 à 5 semaines. Le seul moyen de la
-renouveler est de réinstaller Ghost avec une ISO plus récente, à chaque nouvelle ISO, ce qui efface les identités gardées.
+**La passerelle, donc son Tor, ne change qu'avec une nouvelle version de Whonix** (ici 18.2.4.3, Tor 0.4.9.18), alors que Tor
+publie une version de sécurité toutes les 2 à 5 semaines. Quand GulOS a contrôlé une version de Whonix, la fenêtre « Ghost »
+propose de la télécharger. Une identité persistante déjà créée garde son ancienne passerelle : en créer une nouvelle.
 Détail : [ce qui se met à jour](#ce-qui-se-met-à-jour).
 
 ## Modèle de menace
@@ -66,8 +66,8 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
   copies non modifiées, en donnant accès aux sources et sans droit sur le nom. Exécuter le programme ne demande pas de
   l'accepter. Leur page d'installation demande pourtant à l'utilisateur de la lire : Ghost la garde à côté des images.
 - **Dans l'ISO depuis le 2026-12-22 :** passerelle en texte, poste LXQt et trousse, dans `live/whonix.squashfs`, préparés par
-  `tools/ghost-images` après contrôle des signatures. Une identité s'ouvre donc sans rien télécharger. Elles
-  restent à cette version, en live comme installées ; seule la trousse peut être refaite. La trousse est une image
+  `tools/ghost-images` après contrôle des signatures. Une identité s'ouvre donc sans rien télécharger. En
+  live, elles restent à cette version ; installées, voir [ce qui se met à jour](#ce-qui-se-met-à-jour). La trousse est une image
   modifiée, signalée comme telle à côté d'elle. Essayé dans l'ISO du 2026-12-22 (résultats dans [REPRISE.md](REPRISE.md)).
 - **Signatures** OpenPGP et signify, avec sommes SHA-512. La clé publique serait livrée dans l'ISO et l'image refusée sans
   signature valide.
@@ -95,12 +95,13 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
 | Hôte : Debian, noyau, Tor de l'hôte | Oui, par Tor, dès qu'un mode réseau est choisi |
 | Postes : système et logiciels de la trousse | Oui, à la demande : `sudo gulo-ghost trousse`. Les prochains postes jetables en profitent, pas un poste déjà gardé |
 | Tor Browser | Pas par la trousse : chaque poste jetable repart de la version de l'image (16.0.3). Il sait se mettre à jour lui-même, à refaire dans chaque poste jetable |
-| Passerelles : Whonix et son Tor | **Non**, jusqu'à la réinstallation |
-| `gulo-ghost`, sa fenêtre, le pare-feu, Détruire | **Non** : ils ne sont dans aucun paquet |
+| Passerelles : Whonix et son Tor | À chaque version de Whonix contrôlée par GulOS, à la demande : bouton de la fenêtre « Ghost », ou `sudo gulo-ghost telecharger` (1 à 2 Go par Tor). **Pas** celle d'une identité persistante déjà créée |
+| `gulo-ghost`, sa fenêtre, le pare-feu, Détruire | Oui, par Tor, avec l'hôte : paquet `gulos-ghost` ([ADR 0012](adr/0012-depot-gulos.md)) |
 
-`gulo-ghost telecharger` ne sert pas à se mettre à jour : il ne connaît que la version de Whonix de cette ISO, et s'arrête si ses
-images sont déjà là. Les remplacer rendrait illisibles les identités gardées, dont les disques s'appuient dessus. `importer`
-refuse de même, ainsi que toute archive d'une autre version.
+`gulo-ghost telecharger` ne prend que la version contrôlée par GulOS, jamais une plus ancienne, et s'arrête si ses images sont
+déjà là. Les remplacer rendrait illisibles les identités gardées, dont les disques s'appuient dessus : la nouvelle version se pose
+à côté, et l'ancienne part quand plus rien ne s'en sert. `importer` refuse de même, ainsi que toute archive d'une autre version.
+Essai : `tests/ghost-version.sh`.
 
 ## Recommandation : A, intégrer
 

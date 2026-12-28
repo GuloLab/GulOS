@@ -239,8 +239,8 @@ sous un domaine apparaît partout.
 | `gulo arsenal retirer <domaine>`, `remettre <domaine>` | Un domaine en un geste. Les outils d'acquisition, de chiffrement et de rapport restent |
 
 À l'installation, la page « Outils » liste les mêmes domaines, tous cochés : un domaine décoché est retiré du système
-installé par `gulo arsenal retirer`, sans réseau. Les paquets absents des dépôts Debian (`gulo-tools`) ne reviennent pas
-par `remettre`. Essayée le 2026-12-22 avec « Mobile » et « Sans-fil et radio » décochés : leurs outils sont absents, leurs
+installé par `gulo arsenal retirer`, sans réseau. `remettre` reprend dans le dépôt de GulOS
+ceux que Debian n'a pas (`gulo-tools`). Essayée le 2026-12-22 avec « Mobile » et « Sans-fil et radio » décochés : leurs outils sont absents, leurs
 entrées de menu aussi, le reste de l'arsenal est là et aucun service n'est en échec. L'installation a duré 11 min (machine
 chargée).
 
@@ -257,7 +257,9 @@ Les signatures de ClamAV ne sont pas dans l'ISO : `sudo freshclam` les télécha
 Un arsenal gelé ne reçoit plus de correctifs de sécurité : dégeler dès l'affaire close.
 
 `gulo-tools` : les outils absents de Debian sont compilés depuis les sources signées de Kali et de Parrot par
-`tools/gulo-tools/construire`, sans ajouter leurs dépôts au système ([ADR 0003](adr/0003-fraicheur-materielle.md)).
+`tools/gulo-tools/construire`, sans ajouter leurs dépôts au système ([ADR 0003](adr/0003-fraicheur-materielle.md)). Leurs nouvelles
+versions viennent du dépôt de GulOS ([ADR 0012](adr/0012-depot-gulos.md)) ; `gulo update` met aussi à jour les outils pris chez leur
+éditeur, à la version que GulOS a contrôlée. Un arsenal gelé ne bouge pas.
 
 ## Non fait
 

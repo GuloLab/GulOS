@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Met les fichiers de GulOS d'une édition dans le paquet gulos-<édition>, que le dépôt de GulOS met à jour. Appelé par build.sh.
+#   tools/paquet-gulos <config/includes.chroot composé> <édition> <dossier de sortie>
+# Ce qui va dans /etc et /usr/local voyage dans /usr/share/gulos/reglages ; packages/gulos/postinst le pose sans écraser ce que
+# l'utilisateur a changé.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+arbre=$1 edition=$2 sortie=$3 g=$root/packages/gulos
+version=$(tr -d '[:space:]' < "$root/VERSION")-$(tr -d '[:space:]' < "$g/revision")
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; chmod 755 "$d"
+chemins() { sed -n "/^#/d; s/^$edition: //p; /^[a-z]*: /d; /./p" "$1" | sort -u; }
+
+cp -r --preserve=mode,links "$arbre/." "$d/"
+while IFS= read -r c; do rm -rf "${d:?}/$c"; done < <(chemins "$g/hors-paquet")
+# La clé publique du dépôt et sa source. Sans clé, le paquet ne se mettrait pas à jour : essais seulement.
+if [[ -f ${GULOS_CLE:-$g/cle-gulos.asc} ]]; then
+  install -d "$d/usr/share/keyrings" "$d/etc/apt/sources.list.d" "$d/etc/apt/preferences.d"
+  gpg --dearmor < "${GULOS_CLE:-$g/cle-gulos.asc}" > "$d/usr/share/keyrings/gulos.gpg"
+  sed "s|@DEPOT@|${GULOS_DEPOT:-https://github.com/GuloLab/GulOS/releases/download/depot}|" "$g/gulos.sources" > "$d/etc/apt/sources.list.d/gulos.sources"
+  cp "$g/gulos.pref" "$d/etc/apt/preferences.d/"
+else echo "Attention : pas de clé (packages/gulos/cle-gulos.asc), gulos-$edition ne connaîtra pas le dépôt de GulOS." >&2; fi
+
+r=$d/usr/share/gulos/reglages; mkdir -p "$r/usr"
+[[ ! -d $d/etc ]] || mv "$d/etc" "$r/"
+[[ ! -d $d/usr/local ]] || mv "$d/usr/local" "$r/usr/"
+find "$d/usr" -type d -empty -delete
+find "$d" -type d -exec chmod 755 {} +
+
+mkdir "$d/DEBIAN"
+sed -e "s/@EDITION@/$edition/g" -e "s/@VERSION@/$version/g" -e "s/@TAILLE@/$(du -sk "$d/usr" | cut -f1)/" "$g/control" > "$d/DEBIAN/control"
+install -m 755 "$g/postinst" "$d/DEBIAN/"
+dpkg-deb --root-owner-group -Zxz --build "$d" "$sortie/gulos-${edition}_${version}_all.deb" > /dev/null

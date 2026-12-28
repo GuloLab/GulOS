@@ -1,0 +1,25 @@
+# Fichiers de GulOS qui restent ceux de l'ISO, hors du paquet gulos-<édition> (tools/paquet-gulos). Un chemin par ligne ; « <édition>: »
+# devant un chemin le réserve à elle.
+# Live et installateur : install-cleanup les retire du système installé.
+boot
+etc/calamares
+usr/lib/calamares
+usr/lib/live
+etc/xdg/autostart/gulos-live.desktop
+usr/share/applications/install-gulos.desktop
+usr/lib/gulos/start-installer
+usr/lib/gulos/live-session
+usr/lib/gulos/install-bootloader-pkg
+usr/lib/gulos/install-cleanup
+# Images : lourdes, et sans rien à corriger.
+usr/share/gulos/wallpapers
+usr/share/gulos/wallpaper.png
+usr/share/gulos/wallpaper.svg
+usr/share/gulos/wallpaper-sans-logo.jpg
+usr/share/gulos/logo.png
+usr/share/gulos/icone.png
+usr/share/gulos/grub.png
+usr/share/gulos/watermark.png
+# Écrits ou retirés par un crochet de construction.
+usr/lib/libreoffice/share/registry/gulos.xcd
+ghost: usr/share/applications/gulos-navigateur.desktop

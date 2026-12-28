@@ -127,6 +127,7 @@ entretien() {
     mkdir -p /etc/snapper/configs /var/lib/gulos
     cp /usr/share/gulos/snapper.conf /etc/snapper/configs/root
     sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/default/snapper
+    systemctl stop snapperd.service 2> /dev/null || true # il ne lit sa configuration qu'en démarrant : APT le rappellera
     touch /var/lib/gulos/instantanes
     copier_boot
     snapper --no-dbus -c root create -c important -d "$(t "système installé" "installed system")"
@@ -153,6 +154,8 @@ maj() {
   apt-get "${apt[@]}" full-upgrade "$@"
   rm -f "$pause"
   if command -v flatpak > /dev/null; then flatpak update --system "${flat[@]}" "$@"; fi
+  # Outils pris chez leur éditeur, à la version du catalogue que vient de donner le dépôt de GulOS
+  if [[ -x /usr/lib/gulos/outil-editeur ]]; then /usr/lib/gulos/outil-editeur maj; fi
 }
 
 retour() {
@@ -196,6 +199,10 @@ docteur() {
   voir '[[ ! -e $pause ]]' "$(t "mises à jour automatiques actives" "automatic updates active")$u" \
     "$(t "mises à jour automatiques en pause 7 jours après un retour arrière ; gulo update les relance" \
       "automatic updates paused for 7 days after a rollback; gulo update resumes them")"
+  voir '[[ $(apt-cache policy "gulos-$(. /etc/os-release; echo "$VARIANT_ID")") == *//* ]]' \
+    "$(t "outils de GulOS mis à jour par son dépôt" "GulOS tools updated from its repository")" \
+    "$(t "outils de GulOS sans mise à jour : dépôt absent ou jamais lu (gulo update)" \
+      "GulOS tools get no updates: repository missing or never read (gulo update)")"
   voir 'systemctl -q is-active nftables' "$(t "pare-feu actif" "firewall active")" "$(t "pare-feu arrêté" "firewall stopped")"
   voir '[[ $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null) == Y ]]' "AppArmor" "$(t "AppArmor inactif" "AppArmor inactive")"
   if [[ -d /sys/firmware/efi ]]; then
@@ -214,7 +221,7 @@ rapport() {
     titre "lspci"; lspci -nnk 2>/dev/null || true
     titre "lsblk"; lsblk -o NAME,SIZE,FSTYPE,FSUSE%,MOUNTPOINTS
     titre "memory"; free -m
-    titre "packages"; tail -n 60 /var/log/dpkg.log 2>/dev/null || true
+    titre "packages"; dpkg-query -W 'gulos-*' 2>/dev/null || true; tail -n 60 /var/log/dpkg.log 2>/dev/null || true
     titre "errors"; journalctl -b -p err --no-pager 2>/dev/null | tail -n 200 || true
   } | sed -e "s/\b$(hostname)\b/HOTE/g" -e "s/\b$compte\b/COMPTE/g" > "$f"
   t "Rapport écrit dans $f. Rien n'a été envoyé ; relis-le avant de le partager." \

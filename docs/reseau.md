@@ -13,6 +13,7 @@ exige avant une version stable **n'est pas faite** : une connexion rare a pu nou
 |---|---|---|---|
 | `2.debian.pool.ntp.org` (UDP 123) | Mettre l'horloge à l'heure | Toutes, sauf Ghost et le live de Hunter | `sudo timedatectl set-ntp false` |
 | `deb.debian.org`, `security.debian.org` | Chercher et installer les correctifs de Debian, environ une fois par jour | Toutes, une fois installées ; Ghost par Tor | `sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer`. Il faut alors lancer `gulo update` soi-même |
+| `github.com`, `release-assets.githubusercontent.com` | Chercher et installer les mises à jour de GulOS lui-même, avec celles de Debian ([ADR 0012](adr/0012-depot-gulos.md)) | Toutes, une fois installées ; Ghost par Tor | Écrire `Enabled: no` dans `/etc/apt/sources.list.d/gulos.sources`. Les outils de GulOS ne reçoivent alors plus aucun correctif |
 | `brave-browser-apt-release.s3.brave.com` | Installer Brave pendant l'installation de GulOS (ou au démarrage suivant, s'il n'y avait pas de réseau), puis chercher ses mises à jour avec celles de Debian | Kit, Den, Frenzy, Hunter, Master | Désinstaller Brave, puis `sudo rm /etc/apt/sources.list.d/brave-browser-release.sources`. Pour qu'il ne s'installe jamais : installer GulOS sans réseau, puis `sudo systemctl disable --now gulos-navigateur.service` avant de le brancher |
 | `dl.flathub.org` | Tenir à jour la liste des applications Flatpak, si vous en avez installé une | Celles qui ont `gulo setup` | Retirer ces applications et le dépôt : `flatpak remote-delete flathub` |
 
@@ -60,7 +61,7 @@ connexion : visiter une adresse en `http://`, par exemple `http://neverssl.com`.
 
 | Vous lancez | Destination |
 |---|---|
-| `gulo update`, la fenêtre « Entretien », la logithèque | Debian, Brave et Flathub |
+| `gulo update`, la fenêtre « Entretien », la logithèque | Debian, GulOS, Brave et Flathub ; `gulo update` joint aussi l'éditeur des outils pris chez lui (GitHub, PyPI) |
 | `gulo setup` | Debian et Flathub ; pour certains outils de Hunter et Master, `github.com`, `pypi.org` ou `downloads.mitmproxy.org` |
 | `fwupdmgr refresh`, ou la recherche de micrologiciels de la logithèque | Le service LVFS, par `fwupd`. GulOS a coupé sa recherche automatique |
 | Installer Immich sur Burrow | `ghcr.io` et `docker.io`, images figées par empreinte |

@@ -69,6 +69,10 @@ class Ghost(Gtk.Window):
         self.arme = Gtk.Label(xalign=0)
         b.pack_start(self.arme, False, False, 0)
 
+        self.whonix = Gtk.Button(no_show_all=True)  # seulement si le paquet gulos-ghost annonce une version plus récente
+        self.whonix.connect("clicked", lambda *_: self.faire([ACTION, "telecharger", "LXQt"]))
+        b.pack_start(self.whonix, False, False, 0)
+
         bas = Gtk.Box(spacing=6)
         n = Gtk.Button(label="Nouvelle identité jetable")
         n.connect("clicked", self.nouvelle)
@@ -120,6 +124,9 @@ class Ghost(Gtk.Window):
         self.liste.show_all()
         m = re.search(r"^Détruire : (\S+)$", t, re.M)
         self.arme.set_text("Détruire : " + (m.group(1) if m else "inconnu"))
+        m = re.search(r"^Whonix (\S+) disponible", t, re.M)
+        self.whonix.set_label(f"Mettre à jour Whonix et son Tor : {m.group(1)} (1 à 2 Go, par Tor)" if m else "")
+        self.whonix.set_visible(bool(m))
 
     def faire(self, args, entree=None):
         self.message.set_text("en cours : " + " ".join(args[1:2] + args[2:3]) + "…")

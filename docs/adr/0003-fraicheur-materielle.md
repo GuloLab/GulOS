@@ -12,7 +12,7 @@
   Aucun dépôt ni binaire de ces distributions dans le système : seules leurs sources, signature du dépôt et empreintes
   vérifiées, compilées sans réseau. Un paquet qui remplacerait un paquet de Debian n'est pas construit. Les
   rétroportages de Debian ne servent qu'à compiler (debhelper, Go, Rust). Ce qu'aucun des deux ne fournit
-  (ordonnanceurs scx, Volatility 3 récent, Autopsy 4) reste à empaqueter.
+  (ordonnanceurs scx, Volatility 3 récent, Autopsy 4) reste à empaqueter. Leurs mises à jour : [ADR 0012](0012-depot-gulos.md).
 
 **Pourquoi Debian.** Son shim est signé par les autorités Microsoft de 2011 et 2023, celui d'Ubuntu par la seule
 autorité de 2011 : un PC qui n'accepte que 2023 refuserait l'ISO sous Secure Boot.

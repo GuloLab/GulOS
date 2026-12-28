@@ -3,6 +3,7 @@
 # Le second argument choisit le noyau (kernels/) ; debian par défaut.
 # GULOS_WORK : dossier de construction (défaut : /srv/gulos-work), sur ext4, btrfs ou xfs.
 # GULOS_MIRROR : miroir Debian utilisé pendant la construction seulement.
+# GULOS_PAQUET=1 : ne construit que out/gulos-<edition>_<version>_all.deb, le paquet des mises à jour (docs/publication.md).
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -32,11 +33,12 @@ fi
 
 mirror=${GULOS_MIRROR:-http://deb.debian.org/debian/}
 export GULOS_WORK=${GULOS_WORK:-/srv/gulos-work}
-"$root/tools/check-env.sh"
-[[ $EUID -eq 0 ]] || exec sudo GULOS_WORK="$GULOS_WORK" GULOS_MIRROR="$mirror" GULOS_ESSAI="${GULOS_ESSAI:-}" GULOS_BUREAU="${GULOS_BUREAU:-}" "$root/build.sh" "$edition" "$kernel"
+paquet=${GULOS_PAQUET:-}
+[[ $paquet ]] || "$root/tools/check-env.sh"
+[[ $EUID -eq 0 ]] || exec sudo GULOS_WORK="$GULOS_WORK" GULOS_MIRROR="$mirror" GULOS_ESSAI="${GULOS_ESSAI:-}" GULOS_BUREAU="${GULOS_BUREAU:-}" GULOS_PAQUET="$paquet" "$root/build.sh" "$edition" "$kernel"
 
 version=$(tr -d '[:space:]' < "$root/VERSION")
-work=$GULOS_WORK/$edition-$kernel
+work=$GULOS_WORK/$edition-${paquet:+paquet-}$kernel
 mkdir -p "$work" "$root/out"
 # Hors de $work : live-build y utilise déjà son propre fichier .lock.
 exec 9> "$work.lock"
@@ -44,10 +46,11 @@ flock -n 9 || { echo "Une construction de $edition est déjà en cours." >&2; ex
 cd "$work"
 
 # Le cache de paquets est conservé d'une construction à l'autre.
-[[ -d config ]] && lb clean
+[[ -d config && ! $paquet ]] && lb clean
 rm -rf config auto arsenal
 
-lb config \
+[[ ! $paquet ]] || { mkdir -p config/{includes.chroot{,_before_packages},hooks/normal}; rm -f gulos-*.deb; }
+[[ $paquet ]] || lb config \
   --mode debian --distribution trixie --architectures amd64 \
   --archive-areas "main contrib non-free-firmware" \
   --security true --updates true --backports true \
@@ -89,7 +92,8 @@ done
 # Hunter : outils absents de Debian, recompilés par tools/gulo-tools/construire (live-build installe chaque paquet donné).
 if [[ " $edition ${EDITIONS:-} " == *" hunter "* ]]; then
   gt=${GULO_TOOLS:-/srv/gulos-work/gulo-tools/hunter}
-  if compgen -G "$gt/*.deb" > /dev/null; then mkdir -p config/packages.chroot && cp "$gt"/*.deb config/packages.chroot/
+  if [[ $paquet ]]; then :
+  elif compgen -G "$gt/*.deb" > /dev/null; then mkdir -p config/packages.chroot && cp "$gt"/*.deb config/packages.chroot/
   else echo "Attention : $gt est vide, Hunter sera construit sans gulo-tools (tools/gulo-tools/construire)." >&2; fi
   # Domaines et espaces de l'arsenal, pour gulo arsenal et le menu : une seule source, les listes de paquets.
   mkdir -p config/includes.chroot/usr/share/gulos
@@ -128,7 +132,7 @@ EOF
 fi
 
 # Ghost : images de Whonix préparées par tools/ghost-images, dans leur propre SquashFS, que l'installateur copie.
-if [[ $edition == ghost ]]; then
+if [[ $edition == ghost && ! $paquet ]]; then
   gi=${GHOST_IMAGES:-/srv/gulos-work/ghost-images}
   if [[ -d $gi ]]; then
     [[ $gi.$zstd.squashfs -nt $gi ]] || { rm -f "$gi.neuf" # interrompu, il ne doit pas servir à la construction suivante
@@ -212,6 +216,11 @@ cp "$root/packages/catalogue.yaml" "$share/"
 cp -r "$root/packages/outils" "$share/" # versions et sommes des outils Python téléchargés chez l'éditeur
 [[ ! -f $root/editions/$edition/accueil.yaml ]] || cp "$root/editions/$edition/accueil.yaml" "$share/"
 cp "$share/logo.png" "$share/icone.png" config/includes.chroot/etc/calamares/branding/gulos/
+
+# Les fichiers de GulOS dans un paquet, que le dépôt de GulOS met à jour ; le crochet 9890-paquet l'installe dans l'image.
+"$root/tools/paquet-gulos" config/includes.chroot "$edition" .
+if [[ $paquet ]]; then cp gulos-"$edition"_*.deb "$root/out/"; echo "Paquet : $root/out/$(ls gulos-"$edition"_*.deb)"; exit 0; fi
+mkdir -p config/includes.chroot/var/cache/gulos && mv gulos-"$edition"_*.deb config/includes.chroot/var/cache/gulos/
 
 # Hunter et Master : l'arsenal dans un second SquashFS, pour qu'aucun fichier de l'ISO n'atteigne 4 Gio (clés en FAT32). Les
 # deux ne partagent aucun fichier : live-boot les empile et l'installateur les déroule l'un après l'autre.

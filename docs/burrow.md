@@ -199,7 +199,7 @@ Aucun port n'est ouvert vers Internet tant que WireGuard n'est pas activé. Samb
 
 ## Services (`gulo-service`)
 
-`gulo-service liste | installer | sauvegarder | restaurer | retirer`. Un compte `svc-<service>` sans connexion, ses
+`gulo-service liste | installer | sauvegarder | restaurer | mettre-a-jour | retirer`. Un compte `svc-<service>` sans connexion, ses
 conteneurs Podman sans droits d'administrateur (Quadlet), ses données dans `/srv/burrow/<service>`, son port ouvert au réseau
 local seulement tant que le service est installé.
 
@@ -210,7 +210,7 @@ compris sur un dossier créé par la première ISO 0.1.0, remplacée sous le mê
 lien à la place d'un de ces dossiers, il s'arrête sans rien toucher, et la sauvegarde de la nuit le signale. Essai :
 `garde.sh`, étape `compte`.
 
-**Immich** (fiche `/usr/share/gulos/services/immich/`) : serveur v4.0.0, PostgreSQL 19 avec VectorChord 1.5.0, Valkey 9, images
+**Immich** (fiche `/usr/share/gulos/services/immich/`) : serveur v4.0.1, PostgreSQL 19 avec VectorChord 1.5.0, Valkey 9, images
 figées par empreinte `sha256`. Sans apprentissage automatique : `immich-machine-learning` n'est pas installé (1,5 Go de plus,
 et une image de plus), donc ni recherche par contenu ni reconnaissance des visages.
 
@@ -229,6 +229,12 @@ manque. La sauvegarde est relue en entier à côté des données avant que rien 
 fichier abîmé, tout reste en place, phrase comprise. Il faut donc la place des deux à la fois. Si Immich contient déjà des
 données, la commande demande un accord (`--oui` le donne d'avance), car ce qui a été ajouté depuis la sauvegarde est perdu.
 L'ancienne phrase reste dans `/etc/gulos/sauvegarde.cle.<date>`. Essai : `editions/burrow/tests/donnees.sh`, étape `restaurer`.
+
+**Mise à jour** : le paquet `gulos-burrow` porte les versions contrôlées par GulOS ([ADR 0012](adr/0012-depot-gulos.md)). Quand il en
+annonce une nouvelle, la nuit suivante l'installe, après la sauvegarde ; à la main : `gulo-service mettre-a-jour immich`. Les
+images sont téléchargées d'abord, puis le serveur s'arrête, une sauvegarde complète est faite, et la nouvelle version démarre. Si
+elle ne répond pas en 15 minutes, l'ancienne revient avec la base d'avant, une alerte le dit, et cette version n'est pas réessayée
+chaque nuit (`--encore` la réessaie). Essai : `donnees.sh`, étape `version`.
 
 **Retour arrière** : `/srv` a son propre sous-volume (`@srv`), que `gulo rollback` et le retour automatique de la nuit ne touchent
 pas. Après un retour à un état d'avant l'installation d'un service, le réinstaller lui rend ses données ; la phrase de la

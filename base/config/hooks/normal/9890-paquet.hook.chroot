@@ -1,0 +1,10 @@
+#!/bin/sh
+# Enregistre les fichiers de GulOS dans la base des paquets : gulos-<édition>, que son dépôt met à jour (docs/adr/0012-depot-gulos.md).
+# Après tous les crochets, qui changent certains réglages.
+set -e
+GULOS_IMAGE=1 dpkg -i /var/cache/gulos/gulos-*.deb
+rm -r /var/cache/gulos
+# Seulement maintenant : la construction ne lit pas le dépôt de GulOS.
+for f in sources.list.d/gulos.sources preferences.d/gulos.pref; do
+	[ ! -e "/usr/share/gulos/reglages/etc/apt/$f" ] || cp "/usr/share/gulos/reglages/etc/apt/$f" "/etc/apt/$f"
+done

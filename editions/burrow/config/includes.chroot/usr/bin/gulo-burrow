@@ -149,6 +149,11 @@ sauvegarder() {
   return $rate
 }
 
+maj_services() { # chacun se sauvegarde avant, et revient seul à l'ancienne version si la nouvelle ne répond pas
+  local s
+  for s in $(services); do gulo-service mettre-a-jour "$s" || alerte "Mise à jour de $s annulée : voir journalctl -u gulos-nuit."; done
+}
+
 # --- Actions de la page d'accueil : hors de la session du navigateur (l'onglet peut se fermer), une seule à la fois ---------
 action() { # installer <service> | sauvegarder | oublier ; sans argument, où en est la dernière (JSON)
   local s=${2:-}
@@ -306,7 +311,7 @@ case ${1:-} in
   _verifier) verifier ;;
   _nuit) # une installation lancée depuis la page se termine avant : la mise à jour peut redémarrer
     while systemctl -q is-active burrow-action.service; do sleep 10; done
-    sauvegarder || true; maj ;;
+    if sauvegarder; then maj_services; fi; maj ;;
   _alerte) shift; alerte "$*" ;;
   _action) shift; faire "$@" ;;
   *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 64 ;;

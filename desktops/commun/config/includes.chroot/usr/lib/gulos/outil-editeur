@@ -3,6 +3,7 @@
 
 outil-editeur installer <id>   télécharge, contrôle la somme SHA-256 du catalogue, pose dans /opt/gulos/outils/<id>
 outil-editeur retirer <id>     retire l'outil et ses commandes
+outil-editeur maj              remet chaque outil installé à la version du catalogue ; un échec laisse l'ancien en place
 
 Un fichier dont la somme diffère est effacé sans être ouvert. Outils en Python : versions et sommes de toutes les
 dépendances dans /usr/share/gulos/outils/<python>.txt, roues seulement, donc aucun programme lancé pendant l'installation.
@@ -27,6 +28,7 @@ VERROUS = Path("/usr/share/gulos/outils")
 OUTILS = Path("/opt/gulos/outils")
 LIENS = Path("/usr/local/bin")
 MENU = Path("/usr/local/share/applications")
+GELS = Path("/var/lib/gulos/arsenal/gels")  # gulo arsenal geler
 
 
 def finir(texte):
@@ -151,8 +153,37 @@ def installer(ident):
         raise
 
 
+def maj():
+    """Chaque outil dans son propre processus : l'échec de l'un n'arrête pas les autres."""
+    packs = yaml.safe_load(Path(CATALOGUE).read_text(encoding="utf-8"))
+    voulues = {a["id"]: str(a["version"]) for p in packs["packs"] for a in p["applications"] if a["source"] == "editeur"}
+    vieux = [v.parent for v in sorted(OUTILS.glob("*/version")) if voulues.get(v.parent.name, v.read_text().strip()) != v.read_text().strip()]
+    if vieux and GELS.is_dir() and any(GELS.iterdir()):
+        return print("Versions gelées pour une affaire, non mises à jour : " + ", ".join(d.name for d in vieux))
+    for d in vieux:
+        ident, avant = d.name, d.with_name("." + d.name + ".avant")
+        print(f"{ident} : {(d / 'version').read_text().strip()} -> {voulues[ident]}", flush=True)
+        poses = {l: os.readlink(l) for l in liens(ident)}
+        menu = MENU / f"gulos-outil-{ident}.desktop"
+        fiche = menu.read_bytes() if menu.exists() else None
+        shutil.rmtree(avant, ignore_errors=True)
+        shutil.copytree(d, avant, symlinks=True)
+        if subprocess.run([sys.executable, __file__, "installer", ident]).returncode:
+            shutil.rmtree(d, ignore_errors=True)
+            avant.rename(d)
+            for l, cible in poses.items():
+                if not os.path.lexists(l):
+                    l.symlink_to(cible)
+            if fiche:
+                menu.write_bytes(fiche)
+            print(f"{ident} : l'ancienne version reste en place", flush=True)
+        shutil.rmtree(avant, ignore_errors=True)
+
+
 if __name__ == "__main__":
     os.umask(0o022)
+    if sys.argv[1:] == ["maj"]:
+        sys.exit(maj())
     if len(sys.argv) != 3 or sys.argv[1] not in ("installer", "retirer"):
         sys.exit(__doc__)
     entree(sys.argv[2])
