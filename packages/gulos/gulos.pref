@@ -1,0 +1,4 @@
+# Le dépôt de GulOS ne remplace jamais un paquet de Debian : à 100, il ne met à jour que ce que Debian ne fournit pas.
+Package: *
+Pin: release o=GulOS
+Pin-Priority: 100

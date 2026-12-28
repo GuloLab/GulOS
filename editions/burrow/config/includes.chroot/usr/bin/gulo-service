@@ -6,6 +6,8 @@
 #   gulo-service sauvegarder <service>                    [--depot DOSSIER]
 #   gulo-service restaurer <service> --depot DOSSIER --cle FICHIER [--oui]   (installe d'abord le service s'il manque ;
 #       demande avant de remplacer des données, sauf --oui)
+#   gulo-service mettre-a-jour <service> [--encore]       (versions de la fiche, tenues par le paquet gulos-burrow ; sauvegarde
+#       d'abord, et l'ancienne version revient si la nouvelle ne répond pas. --encore : réessaie une version déjà refusée)
 #   gulo-service retirer <service> garder|effacer         (effacer supprime aussi les données)
 # La phrase de la sauvegarde est créée au premier usage dans /etc/gulos/sauvegarde.cle : la noter hors du serveur.
 # ponytail: un seul service (immich) ; en ajouter un = un dossier de fiche et ses deux fonctions avant_sauv / apres_rest.
@@ -15,7 +17,7 @@ cmd=${1:-} svc=${2:-}
 fiches=/usr/share/gulos/services
 cle=/etc/gulos/sauvegarde.cle ici=/srv/burrow/sauvegardes
 depot=$ici fournie='' oui=0
-usage() { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 64; }
+usage() { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 64; }
 
 if [[ $cmd == liste ]]; then
   for f in "$fiches"/*/fiche.conf; do
@@ -23,7 +25,7 @@ if [[ $cmd == liste ]]; then
         "$([[ -d $DONNEES/.config/containers/systemd ]] && echo installé || echo disponible)" )
   done; exit 0
 fi
-[[ $cmd =~ ^(installer|sauvegarder|restaurer|retirer)$ && $svc =~ ^[a-z]+$ && -f $fiches/$svc/fiche.conf ]] || usage
+[[ $cmd =~ ^(installer|sauvegarder|restaurer|mettre-a-jour|retirer)$ && $svc =~ ^[a-z]+$ && -f $fiches/$svc/fiche.conf ]] || usage
 shift 2
 . "$fiches/$svc/fiche.conf"
 uid() { id -u "$COMPTE"; }
@@ -140,6 +142,18 @@ adopter() { # la phrase qui vient d'ouvrir la sauvegarde devient celle du serveu
   install -m 600 "$fournie" "$cle"
 }
 
+# La base repart, vide, de l'export $DONNEES/dump ; le serveur et la base sont arrêtés avant.
+recharger_base() {
+  chez podman volume rm -f immich-db > /dev/null && unite start immich-db.service || return 1
+  # Par TCP : à sa première initialisation, l'image lance un serveur provisoire, joignable par sa socket seulement, puis
+  # l'arrête. Une restauration commencée à ce moment-là est coupée.
+  attendre 120 chez podman exec immich-db pg_isready -h 127.0.0.1 -U postgres || { echo "La base de $NOM ne démarre pas ; voir : journalctl _UID=$(uid)" >&2; return 1; }
+  gunzip -c "$DONNEES/dump/immich.sql.gz" \
+    | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+    | chez podman exec -i immich-db psql -q --dbname=postgres --username=postgres 2>&1 >/dev/null \
+    | { grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true; }
+}
+
 # Rien n'est effacé ni remplacé, phrase comprise, avant que la sauvegarde ait été relue en entier à côté des données.
 restaurer() {
   options "$@"
@@ -164,25 +178,58 @@ restaurer() {
     { echo "Sauvegarde illisible en partie, ou place insuffisante ($(df --output=avail -h "$base" | tail -n 1 | tr -d ' ') libres). Rien n'a été effacé." >&2; exit 1; }
   adopter
   unite stop immich-server.service immich-db.service
-  chez podman volume rm -f immich-db >/dev/null
   install -d -o root -g root -m 700 "$DONNEES/upload"  # fermé au compte pendant que root efface
   rm -rf "$DONNEES/upload" "$DONNEES/dump"
   mv "$d/upload" "$d/dump" "$DONNEES/"
   proteger
   chown -R "$COMPTE:$COMPTE" "$DONNEES/upload"
   chez sh -c 'umask 077; cat > "$HOME/.config/immich.env"' < "$neuf/immich.env"
-  unite start immich-db.service
-  # Par TCP : à sa première initialisation, l'image lance un serveur provisoire, joignable par sa socket seulement, puis
-  # l'arrête. Une restauration commencée à ce moment-là est coupée.
-  attendre 120 chez podman exec immich-db pg_isready -h 127.0.0.1 -U postgres || { echo "La base de $NOM ne démarre pas ; voir : journalctl _UID=$(uid)" >&2; exit 1; }
-  gunzip -c "$DONNEES/dump/immich.sql.gz" \
-    | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
-    | chez podman exec -i immich-db psql -q --dbname=postgres --username=postgres 2>&1 >/dev/null \
-    | { grep -v -e 'current user cannot be dropped' -e 'role "postgres" already exists' || true; } \
-    || { echo "La base de $NOM n'a pas été restaurée ; la sauvegarde est intacte, la même commande recommence." >&2; exit 1; }
+  recharger_base || { echo "La base de $NOM n'a pas été restaurée ; la sauvegarde est intacte, la même commande recommence." >&2; exit 1; }
   unite start immich-server.service
   attendre 300 curl -fs "http://127.0.0.1:$PORT/api/server/ping" || { echo "$NOM ne répond pas après restauration." >&2; exit 1; }
   echo "$NOM restauré depuis $depot."
+}
+
+version_de() { sed -n 's/^Image=[^@]*immich-server:v\([0-9.]*\)@.*/\1/p'; }
+
+# Les fiches installées sont au compte du service : elles se lisent, se copient et se remplacent par lui (chez).
+mettre_a_jour() {
+  installe || { echo "$NOM n'est pas installé."; return 0; }
+  local u=$DONNEES/.config/containers/systemd refus=/var/lib/gulos/$svc-refusee f img neuve='' base=non ici_v fiche_v somme
+  for f in "$fiches/$svc"/*.{container,network,volume}; do
+    chez cmp -s "$f" "$u/${f##*/}" || { neuve=1; [[ $f != */immich-db.container ]] || base=oui; }
+  done
+  [[ -n $neuve ]] || { echo "$NOM est à jour."; return 0; }
+  fiche_v=$(version_de < "$fiches/$svc/immich-server.container") ici_v=$(chez cat "$u/immich-server.container" | version_de)
+  # Après un retour arrière du système, la fiche est plus ancienne que les données, qui ne reviennent pas avec lui.
+  [[ $(printf '%s\n' "$ici_v" "$fiche_v" | sort -V | tail -n 1) == "$fiche_v" ]] || { echo "$NOM $ici_v est plus récent que la fiche ($fiche_v) : rien à faire."; return 0; }
+  somme=$(cat "$fiches/$svc"/*.{container,network,volume} | sha256sum | cut -c1-64)
+  [[ ${1:-} == --encore || $(cat "$refus" 2> /dev/null) != "$somme" ]] || { echo "$NOM $fiche_v n'a pas marché ici ; réessayer : gulo-service mettre-a-jour $svc --encore"; return 0; }
+  echo "$NOM $ici_v -> $fiche_v"
+  for img in $(grep -h '^Image=' "$fiches/$svc"/*.container | cut -d= -f2); do
+    chez podman pull -q "$img" > /dev/null || { echo "Image non téléchargée (réseau ?) : rien n'a changé." >&2; return 1; }
+  done
+  # Serveur arrêté d'abord : aucune photo ne s'ajoute entre la sauvegarde et le changement. À part : « set -e » n'agit pas après ||.
+  unite stop immich-server.service
+  "$0" sauvegarder "$svc" && gunzip -t "$DONNEES/dump/immich.sql.gz" ||
+    { unite start immich-server.service; echo "Sauvegarde impossible : $NOM n'a pas été mis à jour." >&2; return 1; }
+  chez sh -c 'rm -rf "$1.avant"; cp -r "$1" "$1.avant"' sh "$u"
+  if relancer "$fiches/$svc" $base; then
+    rm -f "$refus"; chez rm -rf "$u.avant"; chez podman image prune -af > /dev/null || true
+    echo "$NOM $fiche_v répond."; return 0
+  fi
+  echo "$NOM $fiche_v ne répond pas : retour à $ici_v." >&2; mkdir -p "${refus%/*}"; echo "$somme" > "$refus"
+  # La nouvelle version a pu transformer la base : elle repart de la sauvegarde faite à l'instant.
+  if relancer "$u.avant" oui; then chez rm -rf "$u.avant"; echo "$NOM $ici_v répond, avec ses données." >&2
+  else echo "$NOM $ici_v ne répond pas non plus ; ses données sont dans la sauvegarde ($ici)." >&2; fi
+  return 1
+}
+
+relancer() { # <dossier des unités> <oui : la base repart de l'export>
+  unite stop immich-server.service immich-db.service immich-redis.service
+  chez sh -c 'install -m 644 "$1"/*.container "$1"/*.network "$1"/*.volume "$2/"' sh "$1" "$DONNEES/.config/containers/systemd" && unite daemon-reload || return 1
+  [[ $2 != oui ]] || recharger_base || return 1
+  unite start immich-server.service && attendre "${ATTENTE:-900}" curl -fs "http://127.0.0.1:$PORT/api/server/ping"
 }
 
 retirer() {
@@ -202,4 +249,4 @@ retirer() {
 }
 
 if [[ -d $DONNEES ]] && id "$COMPTE" >/dev/null 2>&1; then proteger; fi
-"$cmd" "$@"
+"${cmd//-/_}" "$@"

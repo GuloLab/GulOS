@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Prépare un dossier d'ISO à publier : inventaire des logiciels, sommes de contrôle, signature.
+"""Prépare un dossier d'ISO à publier (inventaire des logiciels, sommes de contrôle, signature), ou le dépôt des mises à jour.
 
   tools/publier preparer <dossier>              écrit <iso>.spdx.json et SHA256SUMS
   tools/publier signer   <dossier> <clé>        écrit SHA256SUMS.asc avec la clé privée du trousseau de gpg
   tools/publier verifier <dossier> <clé.asc>    contrôle la signature, puis chaque fichier
+  tools/publier depot    <dossier> <clé>        fait des .deb du dossier un dépôt APT signé : Packages.xz, InRelease, et ce
+                                                qu'il faut pour l'ajouter à un GulOS déjà installé
 
 Rien n'est envoyé nulle part. La clé privée reste dans le trousseau de gpg, jamais dans le dépôt.
 Mode d'emploi et création de la clé : docs/publication.md. Essai : tests/publier.sh.
 """
-import datetime, hashlib, json, mmap, os, re, subprocess, sys, tempfile
+import datetime, hashlib, json, lzma, mmap, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.parse import quote
 
 SOMMES, SIGNATURE = "SHA256SUMS", "SHA256SUMS.asc"
+DEPOT = "https://github.com/GuloLab/GulOS/releases/download/depot"  # aussi dans tools/paquet-gulos
 # Sources de Kali et de Parrot recompilées pour Hunter : la version seule ne le dit pas toujours (radare2).
 RECOMPILES = {l.strip() for l in (Path(__file__).resolve().parent / "gulo-tools/paquets").read_text("utf-8").splitlines()
               if l.strip() and not l.startswith("#")}
@@ -217,7 +220,38 @@ def verifier(dossier, publique):
     controle(dossier)
 
 
-commandes = {"preparer": (preparer, 1), "signer": (signer, 2), "verifier": (verifier, 2)}
+def depot(dossier, cle):
+    """Tout à plat : la version « depot » de GitHub, d'où il est servi, n'a pas de sous-dossier."""
+    vus = {}
+    for deb in sorted(dossier.glob("*.deb")) or fin(f"aucun .deb dans {dossier}"):
+        c = lance("dpkg-deb", "-W", "--showformat", "${Package} ${Version} ${Architecture}", deb).stdout.decode().split()
+        if len(c) != 3:
+            fin(f"{deb.name} : paquet illisible")
+        if c[0] in vus:
+            fin(f"deux versions de {c[0]} : {vus[c[0]]} et {deb.name}")
+        vus[c[0]] = deb.name
+        # GitHub change lui-même les caractères spéciaux d'un nom de fichier ; l'index doit donner le nom servi.
+        deb.rename(dossier / (re.sub(r"[^A-Za-z0-9.-]", ".", c[0]) + "_" + re.sub(r"[^A-Za-z0-9.-]", ".", c[1]) + f"_{c[2]}.deb"))
+    index = lance("apt-ftparchive", "packages", ".", cwd=dossier)
+    if index.returncode or not index.stdout:
+        fin("index refusé par apt-ftparchive\n" + index.stderr.decode()[-400:])
+    (dossier / "InRelease").unlink(missing_ok=True)
+    (dossier / "Packages").write_bytes(index.stdout)
+    (dossier / "Packages.xz").write_bytes(lzma.compress(index.stdout))
+    champs = {"Origin": "GulOS", "Label": "GulOS", "Suite": "stable", "Architectures": "amd64 all"}
+    s = lance("apt-ftparchive", *(x for k, v in champs.items() for x in ("-o", f"APT::FTPArchive::Release::{k}={v}")), "release", ".", cwd=dossier)
+    (dossier / "Packages").unlink()
+    g = subprocess.run(["gpg", "--yes", "--digest-algo", "SHA512", "--local-user", cle, "--clearsign", "--output", str(dossier / "InRelease")],
+                       input=s.stdout)
+    if s.returncode or g.returncode:
+        fin("signature refusée par gpg")
+    (dossier / "gulos.gpg").write_bytes(lance("gpg", "--export", cle).stdout)
+    source = (Path(__file__).resolve().parent.parent / "packages/gulos/gulos.sources").read_text("utf-8")
+    (dossier / "gulos.sources").write_text(source.replace("@DEPOT@", os.environ.get("GULOS_DEPOT", DEPOT)), encoding="utf-8")
+    print(f"OK    dépôt signé : {len(vus)} paquets. Envoyer InRelease en dernier.")
+
+
+commandes = {"preparer": (preparer, 1), "signer": (signer, 2), "verifier": (verifier, 2), "depot": (depot, 2)}
 if __name__ == "__main__":
     fonction, combien = commandes.get(sys.argv[1] if len(sys.argv) > 1 else "", (None, 0))
     if not fonction or len(sys.argv) != 2 + combien:

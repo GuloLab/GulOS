@@ -1,4 +1,4 @@
-# Publier et vérifier une ISO
+# Publier et vérifier une ISO, publier une mise à jour
 
 Phase 7 de [PROMPT.md](../PROMPT.md). La préversion 0.1.0, du 23 décembre 2026, est
 publiée sur GitHub avec ses sommes de contrôle et ses inventaires, mais sans signature : aucune clé n'existe à ce jour.
@@ -6,6 +6,7 @@ publiée sur GitHub avec ses sommes de contrôle et ses inventaires, mais sans s
 | Élément | État |
 |---|---|
 | Sommes de contrôle, signature, inventaire des logiciels (SBOM) | Outil écrit et essayé : `tools/publier` |
+| Paquets des mises à jour et dépôt signé ([ADR 0012](adr/0012-depot-gulos.md)) | Outils écrits et essayés : `GULOS_PAQUET=1 ./build.sh`, `tools/publier depot` |
 | Clé de signature du projet | À créer par le responsable du projet |
 | Contrôles automatiques à chaque demande de fusion, sans ISO | `tests/controles.sh`, lancé par `.github/workflows/controles.yml` |
 | Construction automatique des ISO | Non faite |
@@ -51,25 +52,26 @@ En cas d'échec, ne pas utiliser l'ISO : la télécharger à nouveau.
 
 ## Publier
 
-Une fois : créer la clé, sur une machine de confiance. gpg demande une phrase secrète.
+Une fois : créer la clé, sur une machine de confiance. gpg demande une phrase secrète. Elle signe les ISO et le dépôt des mises à
+jour : `build.sh` la met dans chaque ISO, à faire donc avant de construire.
 
 ```sh
-gpg --quick-generate-key "GulOS (signature des ISO) <gulolab@gulolab.fr>" ed25519 sign 3y
-gpg --armor --export gulolab@gulolab.fr > cle-gulos.asc
+gpg --quick-generate-key "GulOS (signature) <gulolab@gulolab.fr>" ed25519 sign 3y
+gpg --armor --export gulolab@gulolab.fr > packages/gulos/cle-gulos.asc
 gpg --fingerprint gulolab@gulolab.fr
 ```
 
 - La clé privée et sa phrase restent chez le responsable, hors du dépôt et hors de GitHub.
 - En garder une copie hors ligne (`gpg --armor --export-secret-keys`), avec le certificat de révocation que gpg range dans
   `~/.gnupg/openpgp-revocs.d/`. Sans eux, une clé perdue ou volée ne peut être ni remplacée ni annulée proprement.
-- `cle-gulos.asc`, la partie publique, va dans le dépôt ; son empreinte aussi sur le site, pour que l'un confirme l'autre.
+- `packages/gulos/cle-gulos.asc`, la partie publique, va dans le dépôt ; son empreinte aussi sur le site, pour que l'un confirme l'autre.
 
 À chaque publication, dans un dossier qui ne contient que les ISO et le `.iso.sha256` écrit par leur construction :
 
 ```sh
 tools/publier preparer <dossier>
 tools/publier signer   <dossier> gulolab@gulolab.fr
-tools/publier verifier <dossier> cle-gulos.asc
+tools/publier verifier <dossier> packages/gulos/cle-gulos.asc
 ```
 
 - `preparer` relit chaque ISO sur le disque, sans passer par le cache, et s'arrête si elle a changé depuis la construction.
@@ -85,6 +87,21 @@ split -b 2040M -a 3 --numeric-suffixes=1 gulos-hunter-….iso gulos-hunter-….i
 
 Aucune de ces commandes n'envoie quoi que ce soit. `tests/publier.sh` les éprouve en une seconde sur une ISO miniature et
 des clés jetables.
+
+## Publier une mise à jour
+
+Pour un correctif, sans refaire d'ISO :
+
+1. Augmenter le nombre de `packages/gulos/revision`, puis faire les sept paquets : `GULOS_PAQUET=1 ./build.sh <édition>`, une
+   seconde chacun, dans `out/`.
+2. Les réunir dans un dossier avec les paquets de `tools/gulo-tools/construire`, puis `tools/publier depot <dossier> gulolab@gulolab.fr`.
+   Il refuse deux versions d'un même paquet.
+3. Essayer : un système installé, qui lit ce dossier au lieu de GitHub, reçoit la mise à jour et en revient (`gulo rollback`).
+4. Envoyer dans la version `depot` de GitHub les paquets d'abord, puis `Packages.xz`, et `InRelease` en dernier :
+   `gh release upload depot <fichiers> --clobber`. Retirer ensuite les paquets remplacés.
+
+La clé expire au bout de 3 ans : la prolonger (`gpg --quick-set-expire`) et publier un paquet qui la porte bien avant, sinon les
+systèmes installés refusent le dépôt. `tests/depot.sh` éprouve le paquet et le dépôt avec le vrai APT et des clés jetables.
 
 La page de téléchargement doit aussi rappeler les lois d'exportation ([licenses.md](licenses.md#micrologiciels)) et dire où
 trouver les sources des logiciels libres.

@@ -1,0 +1,5 @@
+# Dépôt de GulOS : ses propres outils, et ceux de l'arsenal qu'il recompile. Le couper : « Enabled: no », ici.
+Types: deb
+URIs: @DEPOT@
+Suites: ./
+Signed-By: /usr/share/keyrings/gulos.gpg

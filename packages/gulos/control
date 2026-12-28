@@ -1,0 +1,15 @@
+Package: gulos-@EDITION@
+Version: @VERSION@
+Architecture: all
+Maintainer: GuloLab <gulolab@gulolab.fr>
+Installed-Size: @TAILLE@
+Section: admin
+Priority: required
+Protected: yes
+Provides: gulos-edition
+Conflicts: gulos-edition
+Homepage: https://github.com/GuloLab/GulOS
+Description: GulOS tools and settings for the @EDITION@ edition
+ Files written by GulOS itself: the gulo commands, the application
+ catalogue, services and default settings. Updates come from the signed
+ GulOS repository. Settings you changed are kept.

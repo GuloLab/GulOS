@@ -140,7 +140,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 Limites connues :
 
-- **Un correctif de GulOS n'atteint pas un système installé.** Ce que GulOS écrit (`gulo`, `gulo setup` et son catalogue, `gulo-service`, `gulo-ghost`, `gulo-case`, le bloqueur, les réglages) n'est dans aucun paquet, et il n'existe pas de dépôt GulOS. Même chose pour les 52 outils recompilés de Hunter et Master, les images de Whonix et celles d'Immich, figés à la version de l'ISO. Seuls Debian, Brave et Flathub se mettent à jour ; pour le reste, il faut réinstaller. À faire : un paquet par édition et un dépôt signé, une fois la clé de signature créée ([publication.md](publication.md)).
+- **La clé de signature n'existe pas encore**, donc le dépôt des mises à jour non plus : ses outils sont prêts et essayés ([ADR 0012](adr/0012-depot-gulos.md)). D'ici là, un correctif de GulOS n'atteint pas un système installé. Même avec lui, l'installateur, la marque et ce que produisent les crochets de construction restent ceux de l'ISO.
 - **Frenzy, promis et pas écrits :** session Salon, `gulo game`, `gulo-game-check` et `gulo-gpu`. Ils attendent du matériel réel. Pas de pilote NVIDIA non plus, seulement le pilote libre ([frenzy.md](frenzy.md)).
 - **Den, promis et pas écrits :** l'assistant de reprise depuis Windows et le choix de la disposition du bureau au premier lancement. La reprise se fait à la main ([den.md](den.md#venir-de-windows)).
 - Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. L'installateur ne coche pas le chiffrement d'office, et il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).

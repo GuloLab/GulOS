@@ -24,7 +24,7 @@ jobs:
           sed -i -e 's/^Components: .*/Components: main contrib non-free-firmware/' \
             -e 's/^Suites: trixie trixie-updates$/& trixie-backports/' /etc/apt/sources.list.d/debian.sources
           apt-get update -q
-          apt-get install -y -q --no-install-recommends ca-certificates git gpg gpg-agent python3-yaml shellcheck squashfs-tools xorriso
+          apt-get install -y -q --no-install-recommends apt-utils ca-certificates git gpg gpg-agent python3-yaml shellcheck squashfs-tools xorriso
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

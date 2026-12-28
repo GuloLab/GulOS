@@ -1,0 +1,44 @@
+#!/bin/sh
+# Pose les réglages de GulOS (/usr/share/gulos/reglages) dans /etc et ailleurs. Un fichier changé ou retiré par l'utilisateur
+# reste tel quel ; les autres suivent la version de GulOS. Pourquoi pas des « conffiles » : la mise à jour automatique saute un
+# paquet dont un conffile a été modifié, et certains de ces fichiers sont à d'autres paquets.
+set -e
+[ "$1" = configure ] || exit 0
+# DPKG_ROOT : vide, sauf « dpkg --root » (tests/depot.sh)
+r=$DPKG_ROOT src=$r/usr/share/gulos/reglages suivi=$r/var/lib/gulos/reglages avant=$r/var/lib/gulos/reglages-avant
+mkdir -p "$r/var/lib/gulos"
+somme() { # un lien compte par sa cible
+	if [ -L "$1" ]; then echo "lien:$(readlink "$1")"; elif [ -f "$1" ]; then sha256sum < "$1" | cut -d' ' -f1; fi
+}
+neuf=$(mktemp "$suivi.XXXXXX"); change=
+(cd "$src" && find . \( -type f -o -type l \) | sed 's|^\./||' | sort) > "$neuf.liste"
+trap 'rm -f "$neuf" "$neuf.liste"' EXIT
+while IFS= read -r f; do
+	n=$(somme "$src/$f") a=$(somme "$r/$f") v=$(awk -v f="$f" '$2 == f { print $1 }' "$suivi" 2>/dev/null || true)
+	echo "$n $f" >> "$neuf"
+	# Dans l'image : build.sh a déjà posé les fichiers, et les crochets y ont ajouté leurs réglages.
+	[ -z "$GULOS_IMAGE" ] && [ "$n" != "$a" ] || continue
+	if [ -n "$v" ] && [ "$v" != "$a" ]; then echo "gulos : /$f a été changé ici, il reste tel quel."; continue; fi
+	# Fichier dont rien ne dit qui l'a écrit (GulOS d'avant ce paquet) : l'ancien est gardé.
+	[ -n "$v" ] || [ -z "$a" ] || { mkdir -p "$avant/$(dirname "$f")"; cp -a "$r/$f" "$avant/$f"
+		echo "gulos : /$f remplacé, l'ancien est dans /var/lib/gulos/reglages-avant."; }
+	mkdir -p "$(dirname "$r/$f")"; cp -a "$src/$f" "$r/$f.gulos-neuf"; mv -T "$r/$f.gulos-neuf" "$r/$f"; change="$change $f"
+done < "$neuf.liste"
+# Réglages que GulOS ne livre plus
+[ ! -e "$suivi" ] || while read -r v f; do
+	[ -e "$src/$f" ] || [ -L "$src/$f" ] || [ "$(somme "$r/$f")" != "$v" ] || { rm -f "$r/$f"; change="$change $f"; }
+done < "$suivi"
+chmod 644 "$neuf"; mv "$neuf" "$suivi"
+[ -z "$GULOS_IMAGE$r" ] || exit 0
+
+cp /usr/share/gulos/os-release /usr/lib/os-release
+case $change in *etc/dconf/*) dconf update ;; esac
+case $change in *etc/default/grub*) update-grub ;; esac
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload || true
+	udevadm control --reload || true
+fi
+# Rien n'est redémarré ici : les réglages des services et du pare-feu prennent effet au prochain démarrage.
+[ -z "$change" ] || touch /run/reboot-required
+# ponytail: l'initramfs est toujours refait (une minute) ; ne le faire que si ses crochets ont changé si cela gêne.
+update-initramfs -u

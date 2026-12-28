@@ -1278,8 +1278,8 @@ def fenetre(packs, accueil, nom, document=None):
         changes = []
         ed = [texte(apps[i]["nom"]) for i in inst if apps[i]["source"] == "editeur"]
         if ed:
-            changes.append(t(f"Téléchargé chez l'éditeur, version contrôlée puis figée, sans mise à jour automatique : {', '.join(ed)}",
-                             f"Downloaded from the publisher, version checked then pinned, no automatic updates: {', '.join(ed)}"))
+            changes.append(t(f"Téléchargé chez l'éditeur, version contrôlée par GulOS, mis à jour par gulo update : {', '.join(ed)}",
+                             f"Downloaded from the publisher, version checked by GulOS, updated by gulo update: {', '.join(ed)}"))
         if fl and "flathub" not in sortie("flatpak", "remotes", "--columns=name"):
             changes.append(t("Flathub ajouté comme source ; la première fois, environ 1 Go de composants communs en plus",
                              "Flathub added as a source; the first time, about 1 GB of shared components on top"))
