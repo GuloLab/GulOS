@@ -6,15 +6,18 @@ Famille de systèmes Linux basés sur Debian 13, démarrables en live et install
 encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données et ne l'installez pas sur votre machine principale.
 
 > [!WARNING]
-> **24 décembre 2026 : Burrow, Hunter, Master et la clé Master ont été remplacées**, sous le même nom. Si vous les avez téléchargées avant, reprenez-les : les précédentes avaient des défauts graves.
+> **28 décembre 2026 : toutes les ISO ont été remplacées**, sous le même nom. Si vous en avez téléchargé une avant, reprenez-la.
 >
-> - **Burrow :** une restauration ou un retour arrière du système pouvait effacer des données.
-> - **Hunter,** seule ou depuis la clé Master : le live pouvait changer l'horloge de l'ordinateur examiné, et ouvrir un dossier d'enquête reçu d'un tiers était dangereux.
-> - **Master :** son rapport d'enquête annonçait une protection en écriture que Master n'a pas. Master n'a toujours pas de bloqueur : n'y branchez aucune preuve sans bloqueur matériel. Le risque des dossiers reçus d'un tiers la touchait aussi.
+> - **Ghost,** seule ou depuis la clé Master : une clé USB branchée pendant la session n'était pas bloquée, et le nom d'une identité pouvait rester dans l'historique du terminal.
+> - **Burrow :** remplacer un disque du miroir pouvait échouer quand l'autre était presque plein, et une sauvegarde manquée, serveur éteint, n'était pas rattrapée.
+> - **Toutes, sauf Burrow :** le noyau, les pilotes graphiques récents et Brave ne se mettaient pas à jour seuls.
+> - **Burrow, Hunter, Master et clé Master d'avant le 24 décembre :** ne les utilisez plus. Burrow pouvait effacer des données ; Hunter pouvait changer l'horloge de l'ordinateur examiné ; Master annonçait à tort une protection en écriture ; ouvrir un dossier d'enquête reçu d'un tiers était dangereux.
 >
-> Les mises à jour automatiques ne corrigent pas un système déjà installé : il faut le réinstaller. Pour Burrow, sauvegardez d'abord vos données hors du serveur ([marche à suivre](docs/burrow.md)).
+> Master n'a toujours pas de bloqueur d'écriture : n'y branchez aucune preuve sans bloqueur matériel.
 >
-> Début des nouvelles sommes SHA-256 : Burrow `9f712dbbbefd`, Hunter `f663a8735e55`, Master `24353bde1b65`, clé Master `e09887d08c3f`. Ces ISO correspondent au commit [5908c4f](https://github.com/GuloLab/GulOS/tree/5908c4f), et non à l'étiquette v0.1.0.
+> Les mises à jour automatiques n'apportent pas ces corrections à un système déjà installé : il faut le réinstaller. Sauvegardez d'abord vos données ; pour Burrow, hors du serveur ([marche à suivre](docs/burrow.md)).
+>
+> Début des sommes SHA-256 : Kit `d75992a25699`, Den `cfb5a49a2a6b`, Frenzy `a7ca7ef74475`, Hunter `47e481e80c25`, Ghost `4c75b0dbec38`, Master `0119768fd250`, Burrow `ec59e7a58965`, clé Master `a67516ae4b50`. Ces ISO correspondent au commit [e1abc4a](https://github.com/GuloLab/GulOS/tree/e1abc4a), et non à l'étiquette v0.1.0.
 
 ## Télécharger
 
@@ -64,8 +67,8 @@ le mot de passe sert au verrouillage de l'écran et à une reconnexion.
 **Carte NVIDIA.** GulOS n'a que le pilote libre, sans celui de NVIDIA, et aucune carte n'a été essayée. Démarrez d'abord en live et
 vérifiez que vos jeux tournent assez vite.
 
-**Mises à jour.** Les correctifs de Debian s'installent seuls. Le noyau, les pilotes graphiques récents, Brave et les applications Flathub demandent `gulo update`,
-sauf sur Burrow, qui le lance chaque nuit. **Les outils de GulOS, eux, ne se mettent pas à jour** : ce qui est corrigé dans une nouvelle ISO n'atteint pas un
+**Mises à jour.** Les correctifs de Debian, le noyau, les pilotes graphiques récents et Brave s'installent seuls. Les applications Flathub demandent `gulo update`.
+**Les outils de GulOS, eux, ne se mettent pas à jour** : ce qui est corrigé dans une nouvelle ISO n'atteint pas un
 système installé, il faut le réinstaller. C'est aussi le cas des 52 outils recompilés de Hunter et Master, d'Immich sur Burrow et de la passerelle Tor de Ghost.
 
 **Connexions.** Aucune télémétrie. Tout ce que GulOS contacte, pourquoi, et comment le couper : [docs/reseau.md](docs/reseau.md).
