@@ -6,13 +6,16 @@
 # La preuve vient de l'extérieur de la VM : l'empreinte inscrite par gulo-case doit être celle du fichier témoin,
 # calculée par l'hôte. Réussi si les acquisitions brute et E01 donnent cette empreinte, si le secteur illisible est
 # noté sans arrêter l'acquisition, si HPA et DCO sont relevés, si le journal est chaîné, en ajout seul, et qu'une
-# retouche est détectée, si un dossier reçu d'un tiers ne fait rien exécuter, si les preuves sont immuables, si le rapport HTML et PDF porte les empreintes, et si les
+# retouche est détectée, si un dossier tient sur un disque branché (« --sur ») et s'y retrouve, si un dossier reçu d'un tiers ne fait rien exécuter, si les preuves sont immuables, si le rapport HTML et PDF porte les empreintes, et si les
 # témoins n'ont reçu aucune écriture.
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit
 src=$(readlink -f "${1:?disque.qcow2}")
 W=${GULOS_WORK:-/srv/gulos-work}; n=hunter-case; d=$W/vm-$n; export GULOS_WORK=$W
 mkdir -p "$d"; rm -f "$d/disk.qcow2" "$d/vars"
+[[ -z ${COUCHE:-} ]] || tar -C "$COUCHE" -czf "$d/couche.tgz" . # COUCHE=<includes.chroot> : ces fichiers remplacent ceux de l'ISO
+# Destination de « --sur » : un disque ext4 de 4 Go, creux, et un disque FAT32
+rm -f "$d"/{dest,fat}.img; truncate -s 4G "$d/dest.img"; mkfs.ext4 -q -E root_owner=1000:1000 "$d/dest.img"; truncate -s 64M "$d/fat.img"; mkfs.vfat "$d/fat.img" > /dev/null
 qemu-img create -q -f qcow2 -F qcow2 -b "$src" "$d/disk.qcow2"
 # Données aléatoires sans système de fichiers : mkfs efface (discard) presque tout, et un secteur nul ne prouverait rien.
 head -c 64M /dev/urandom > "$d/sain.img"; cp "$d/sain.img" "$d/abime.img"
@@ -47,11 +50,16 @@ cas() { cmd "cd /root; export SUDO_USER=test LANG=fr_FR.UTF-8; $1" "${2:-60}"; }
 VM_PLUS="-m 4096 -device ich9-ahci,id=a0
   -drive if=none,id=ts,format=raw,file=$d/sain.img -device ide-hd,bus=a0.0,drive=ts,serial=T-SAIN
   -drive if=none,id=ta,format=raw,file=blkdebug:$d/blkdebug.conf:$d/abime.img -device ide-hd,bus=a0.1,drive=ta,serial=T-ABIME
+  -drive if=none,id=td,format=raw,file=$d/dest.img -device ide-hd,bus=a0.2,drive=td,serial=T-DEST
+  -drive if=none,id=tf,format=raw,file=$d/fat.img -device ide-hd,bus=a0.3,drive=tf,serial=T-FAT
+  $([[ -z ${COUCHE:-} ]] || echo "-drive if=none,id=co,format=raw,readonly=on,file=$d/couche.tgz -device virtio-blk-pci,drive=co,serial=COUCHE")
   -device virtio-serial -chardev socket,id=c0,path=$d/cmd,server=on,wait=off -device virtserialport,chardev=c0,name=gulos.cmd
   -smbios type=11,$(cred systemd.extra-unit.gulos-canal.service "$canal"),$(cred systemd.unit-dropin.sysinit.target $'[Unit]\nWants=gulos-canal.service\n')" \
   bash tests/vm.sh start "$n"
 [[ -z ${PHRASE:-} ]] || { sleep 35; bash tests/vm.sh act "$n" "t:$PHRASE" k:ret > /dev/null; }
 for ((i = 0; i < 60; i++)); do sleep 5; cmd 'systemctl is-active multi-user.target' 3 | grep -qx active && break; done
+
+[[ -z ${COUCHE:-} ]] || cmd 'tar -C / --no-same-owner --keep-directory-symlink -xzf /dev/disk/by-id/virtio-COUCHE' > /dev/null
 
 dev() { cmd "readlink -f /dev/disk/by-id/ata-QEMU_HARDDISK_$1" | head -n 1; }
 s=$(dev T-SAIN) a=$(dev T-ABIME)
@@ -92,6 +100,27 @@ verdict "rapport HTML : empreintes et chaîne de possession" "$(cmd "grep -c '$s
 verdict "rapport PDF" "$(cmd 'head -c 4 /home/test/Affaires/T1/exports/rapport-T1-*.pdf; echo' | head -n 1)" "%PDF"
 
 verdict "rapport : protection réelle du système, et de chaque disque lu" "$(cmd "grep -c 'Bloqueur de GulOS Hunter actif\|<td>oui</td>' /home/test/Affaires/T1/exports/rapport-T1-*.html" | head -n 1)" 5
+
+# Dossier sur un disque branché
+q=$(dev T-DEST) f=$(dev T-FAT)
+cmd "mkdir -p /mnt/dest /mnt/ailleurs /mnt/fat; mount -o ro $q /mnt/dest; gulo-blocker deverrouiller T-FAT; mount $f /mnt/fat" > /dev/null
+verdict "--sur un disque encore protégé : refusé, avec la marche à suivre" "$(cas 'echo p | gulo-case nouvelle S1 --sur /mnt/dest' | grep -c 'gulo-blocker deverrouiller')" 1
+verdict "--sur un disque FAT32 : refusé" "$(cas 'echo p | gulo-case nouvelle S1 --sur /mnt/fat' | grep -c 'FAT32')" 1
+verdict "--sur la mémoire vive : refusé" "$(cas 'echo p | gulo-case nouvelle S1 --sur /run' | grep -c 'mémoire vive')" 1
+cmd "umount /mnt/dest; gulo-blocker deverrouiller T-DEST; mount $q /mnt/dest" > /dev/null
+cmd 'runuser -u test -- ln -s /etc/piege /mnt/dest/S2.luks' > /dev/null
+cas 'echo phrase-du-test | gulo-case nouvelle S2 --sur /mnt/dest' > /dev/null
+verdict "--sur : un lien à la place du dossier n'est pas suivi par root" "$(cmd 'ls /etc/piege 2> /dev/null | wc -l' | head -n 1)" 0
+cmd 'rm -f /mnt/dest/S2.luks /etc/piege /home/test/Affaires/S2.luks' > /dev/null
+cas 'echo phrase-du-test | gulo-case nouvelle S1 --sur /mnt/dest' > /dev/null
+verdict "--sur un disque déverrouillé : le dossier y est, à sa taille" "$(cmd 'stat -c "%s %U" /mnt/dest/S1.luks; readlink /home/test/Affaires/S1.luks' | head -n 2 | tr '\n' ' ')" "$((2 << 30)) test /mnt/dest/S1.luks "
+cas "gulo-case acquerir S1 $s brut" 300 > /dev/null
+verdict "image écrite sur ce disque : empreinte de l'hôte" "$(cmd 'sed -n "s/^sha256_image=//p" /home/test/Affaires/S1/preuves/P001.empreintes' | head -n 1)" "$sain"
+cas 'gulo-case fermer S1' > /dev/null; cmd 'umount /mnt/dest' > /dev/null
+verdict "disque débranché : dit, par la liste et à l'ouverture" "$(cas 'gulo-case liste; echo phrase-du-test | gulo-case ouvrir S1' | grep -c "S1  disque absent\|n'est pas là")" 2
+cmd "mount $q /mnt/ailleurs" > /dev/null
+verdict "disque monté ailleurs : rouvert, preuves identiques" "$(cas 'echo phrase-du-test | gulo-case ouvrir S1 --sur /mnt/ailleurs; gulo-case verifier S1' 120 | grep -c 'chaîne intacte\|empreinte identique')" 2
+cas 'gulo-case fermer S1' > /dev/null; cmd 'umount /mnt/ailleurs /mnt/fat' > /dev/null
 
 # Dossier reçu d'un tiers : ses fichiers sont du texte, ses liens ne se suivent pas.
 cas 'echo phrase-du-test | gulo-case nouvelle T2 --taille 1' > /dev/null

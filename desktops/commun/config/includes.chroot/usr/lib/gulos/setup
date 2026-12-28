@@ -53,7 +53,8 @@ APT = ["apt-get", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=30
 ENV = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "DISABLE_APT_SNAPSHOT": "yes", "LC_ALL": "C.UTF-8"}
 
 # Format du catalogue. Obligatoires : CHAMPS. source : debian, flathub, ou editeur (paquets: [outil:<id>], version, commandes,
-# puis url et sha256, ou python: <nom> du verrou packages/outils/<nom>.txt). Facultatifs : paquets_kde, paquets_gtk, besoin, conseille (true, kde, gtk),
+# puis url et sha256, ou python: <nom> du verrou packages/outils/<nom>.txt ; données d'un autre outil : pour et dans, au lieu de
+# commandes). Facultatifs : paquets_kde, paquets_gtk, besoin, conseille (true, kde, gtk),
 # windows (logiciels Windows qu'il remplace, cherchés et affichés), ecoute (ce qu'il écoute sur le réseau),
 # service (service ou droits système ajoutés). Pack : id, nom, editions, besoins, applications.
 CHAMPS = {"id", "nom", "usage", "source", "taille", "licence", "donnees"}
@@ -704,8 +705,8 @@ def verifier(catalogue=CATALOGUE, *accueils):
             if a.get("source") not in ("debian", "flathub", "editeur"):
                 fautes.append(f"{a['id']} : source {a.get('source')} inconnue")
             if a.get("source") == "editeur":
-                if a.get("paquets") != ["outil:" + a["id"]] or not a.get("commandes") or not a.get("version"):
-                    fautes.append(f"{a['id']} : il faut paquets: [outil:{a['id']}], commandes et version")
+                if a.get("paquets") != ["outil:" + a["id"]] or not (a.get("commandes") or a.get("pour") and a.get("dans")) or not a.get("version"):
+                    fautes.append(f"{a['id']} : il faut paquets: [outil:{a['id']}], version, et commandes (ou pour et dans)")
                 if a.get("python"):
                     lignes = lire_liste(f"{VERROUS_PYTHON}/{a['python']}.txt")
                     if not any(l.lower().startswith(f"{a['python']}=={a['version']} ") for l in lignes):

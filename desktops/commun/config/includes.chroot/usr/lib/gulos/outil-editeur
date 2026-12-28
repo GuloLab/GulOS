@@ -5,6 +5,9 @@ outil-editeur installer <id>   télécharge, contrôle la somme SHA-256 du catal
 outil-editeur retirer <id>     retire l'outil et ses commandes
 outil-editeur maj              remet chaque outil installé à la version du catalogue ; un échec laisse l'ancien en place
 
+Données d'un autre outil (« pour: <id> », « dans: <dossier de ses modules Python> ») : le fichier reste tel quel, et l'outil le voit
+par un lien, tant que les deux sont installés.
+
 Un fichier dont la somme diffère est effacé sans être ouvert. Outils en Python : versions et sommes de toutes les
 dépendances dans /usr/share/gulos/outils/<python>.txt, roues seulement, donc aucun programme lancé pendant l'installation.
 Le fichier « version » est écrit en dernier : sans lui, l'outil n'est pas installé et l'essai suivant repart de zéro.
@@ -81,6 +84,8 @@ def telecharger(url, somme, cible):
 def binaire(a, d):
     f = d / a["url"].rsplit("/", 1)[1]
     telecharger(a["url"], a["sha256"], f)
+    if a.get("pour"):
+        return {}
     if f.name.endswith(".tar.gz"):
         with tarfile.open(f) as z:
             z.extractall(d, filter="data")  # refuse les chemins hors du dossier, les périphériques et les droits spéciaux
@@ -122,8 +127,20 @@ def python(a, d):
     return {c: d / "bin" / c for c in a["commandes"]}
 
 
+def relier():
+    """Les données installées pour un outil, vues par lui ; un lien vers des données retirées le ferait échouer."""
+    packs = yaml.safe_load(Path(CATALOGUE).read_text(encoding="utf-8"))
+    for a in (a for p in packs["packs"] for a in p["applications"] if a.get("pour")):
+        f = OUTILS / a["id"] / a["url"].rsplit("/", 1)[1]
+        for d in (OUTILS / a["pour"]).glob("lib/python3*/site-packages/" + a["dans"]):
+            (d / f.name).unlink(missing_ok=True)
+            if (f.parent / "version").exists():
+                (d / f.name).symlink_to(f)
+
+
 def installer(ident):
     a, d = entree(ident), OUTILS / ident
+    a.setdefault("commandes", [])
     retirer(ident)
     pris = [c for c in a["commandes"] if os.path.lexists(LIENS / c)]
     if pris:
@@ -187,4 +204,7 @@ if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in ("installer", "retirer"):
         sys.exit(__doc__)
     entree(sys.argv[2])
-    {"installer": installer, "retirer": retirer}[sys.argv[1]](sys.argv[2])
+    try:
+        {"installer": installer, "retirer": retirer}[sys.argv[1]](sys.argv[2])
+    finally:
+        relier()

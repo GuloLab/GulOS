@@ -125,6 +125,8 @@ abandonne KVM.
 
 `gulo-ghost`, en ligne de commande, et la fenêtre « Ghost » qui l'appelle : `reseau`, `telecharger`, `importer`, `ouvrir`, `fermer`, `liste`,
 `couper`, `reprendre`, `eteindre`, `cle-usb`, `armer`, `desarmer`, `detruire`.
+Les deux parlent français ou anglais, selon la langue de la session (limites de Détruire comprises) ; les mots des commandes restent en
+français. Pour armer Détruire, « détruire » et « destroy » sont acceptés.
 
 - **Images intactes.** Signature OpenPGP exigée, avec la clé de Whonix livrée dans l'ISO et le nom du fichier signé : une
   archive modifiée, ou une ancienne version renommée, est refusée. De leurs définitions de VM ne changent que le disque,
@@ -349,8 +351,14 @@ ouverte à l'écran, essayée à part ; aucun nom d'identité dans l'historique 
 revient) ; `uvcvideo` refusé (règle ignorée : il se charge) ; aucun micro dans PipeWire, haut-parleur présent (règle
 retirée : le micro paraît) ; chaque action polkit n'ouvre que son programme ; la fenêtre tient 25 s dans un GNOME sans
 écran et ne demande que l'état et la liste ; l'écran d'une identité répond au compte qui l'a ouverte, pas à un autre ;
-horloge reculée de 6 h : l'état le dit, puis Tor revient. Non essayés : le dessin de la fenêtre et ses dialogues à
-l'écran, la caméra IPU6 et le micro Bluetooth (pas de tel matériel émulé).
+horloge reculée de 6 h : l'état le dit, puis Tor revient. Non essayés : la caméra
+IPU6 et le micro Bluetooth (pas de tel matériel émulé).
+
+Messages en deux langues : suites rejouées dans la nuit du 28 au 29 décembre 2026 sur un Ghost chiffré, installé depuis l'ISO publiée,
+fichiers de l'arbre posés dedans : `urgence` 58 essais conformes sur 58, `nuke` 3 sur 3, `hote` 43 sur 43.
+
+Fenêtre vue à l'écran le 28 décembre 2026, en session live anglaise (1 280 × 800) : les trois questions, Urgence, Armer Détruire.
+Ce dernier dialogue dépassait de l'écran, boutons compris : corrigé, et chaque champ porte son nom au-dessus.
 
 Essai débutant, à faire par une personne qui ne connaît pas Ghost, chronomètre en main, sans aide : allumer, ouvrir la
 session, suivre les trois questions avec le fichier `.ovpn` ou `.conf` d'un VPN de test, puis « Nouvelle identité

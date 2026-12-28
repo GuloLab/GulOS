@@ -4,6 +4,25 @@
 [71-burrow-logiciels.md](prompts/71-burrow-logiciels.md). Chaque ligne « essayé » renvoie à un essai rejouable dans
 `editions/burrow/tests/`. Le reste est dit « construit, non essayé » ou « non fait ».
 
+## Restaurer ses données, en cinq gestes
+
+Sur le même serveur, ou sur un neuf après une panne ou un vol. Il faut le disque de sauvegarde et la **phrase de sauvegarde**, celle que
+la page « Burrow » vous a proposé de noter. Sans elle, personne ne peut lire la copie.
+
+1. **Serveur neuf seulement** : installez Burrow, connectez-vous à la page web, et créez le miroir si vous en voulez un. N'installez pas
+   Immich : la restauration s'en charge.
+2. Branchez le disque de sauvegarde. Dans la page web, ouvrez **Stockage** et montez-le. Retenez son dossier, par exemple `/media/sauvegarde`.
+3. Dans la page « Burrow », ouvrez **« Restaurer Immich depuis une sauvegarde »**, copiez la première commande et collez-la dans le
+   terminal. Remplacez `/media/…` par le dossier de la copie, celui donné à `gulo-burrow hors-site` :
+   `sudo gulo-service restaurer immich --depot /media/sauvegarde/burrow`
+4. Tapez la phrase quand la commande la demande. Il n'y a aucun fichier à créer : elle est enregistrée sur le nouveau serveur une fois
+   la sauvegarde lue. Si Immich contient déjà des photos, la commande demande votre accord avant de les remplacer.
+5. Attendez « Immich restauré », ouvrez Immich, puis relancez la copie de la nuit : `sudo gulo-burrow hors-site /media/sauvegarde/burrow`.
+
+**Revenir à une date** (photo effacée par erreur) : `sudo gulo-service sauvegardes immich` liste les sauvegardes, puis
+`sudo gulo-service restaurer immich --instantane <ID>` rend celle que vous choisissez. Ce qui a été ajouté depuis cette date est retiré :
+téléchargez d'abord les photos récentes, ou restaurez, récupérez la photo effacée, puis restaurez la dernière sauvegarde.
+
 ## Essayé
 
 ISO d'essai (`GULOS_ESSAI=1`, zstd 3) du 2026-12-21, sous QEMU/KVM. Rejouer : `GULOS_TEST_MDP=… editions/burrow/tests/burrow.sh <iso>`.
@@ -29,6 +48,8 @@ Rejoué le 2026-12-23 avec la page d'accueil, en deux moitiés simultanées (voi
 Rejoué le 2026-12-24 sur le disque installé par l'ISO du jour, avec `donnees.sh` et `accueil.sh` : aucun échec.
 Rejoué le 2026-12-28 avec la nuit manquée (`eteint`) et le remplacement d'un disque quand l'autre est presque plein : aucun échec
 (38 et 22 vérifications).
+Rejoué le même jour avec la restauration en cinq gestes et l'effacement des anciennes sauvegardes : `donnees.sh`, 26 vérifications sur 26 ;
+`garde.sh`, étapes `miroir eteint hors compte restaure`, 24 sur 24, dont la restauration sur une autre machine, phrase tapée, en 74 s.
 
 | Promesse | Essai (`garde.sh`, étape) | Résultat |
 |---|---|---|
@@ -126,8 +147,8 @@ jamais une bonne nouvelle. Français et anglais, clair et sombre, ordinateur et 
   toutes les 5 minutes, seulement si l'onglet est visible.
 - **Actions** : `gulo-burrow action installer <service>` ou `sauvegarder`, dans l'unité `burrow-action.service`, hors de la session du
   navigateur : fermer l'onglet n'arrête rien. Une seule à la fois ; refusées pendant la sauvegarde de la nuit, qui attend de son
-  côté la fin d'une action (6 h au plus). Suivi et sortie dans `/run/gulos/action*`. Miroir, remplacement d'un disque et copie hors
-  site restent des commandes à copier dans le terminal : elles effacent un disque ou demandent un dossier.
+  côté la fin d'une action (6 h au plus). Suivi et sortie dans `/run/gulos/action*`. Miroir, remplacement d'un disque, copie hors
+  site et restauration restent des commandes à copier dans le terminal : elles effacent un disque, ou demandent un dossier ou la phrase.
 - **Droits** : tout passe par `sudo`, comme le reste de Cockpit. En « Accès limité », la page l'explique et se relit dès que les
   droits changent. Aucun port, aucun service permanent, aucun fichier d'un paquet Debian modifié. La phrase des sauvegardes n'est
   jamais affichée : la page donne la commande qui la montre.
@@ -138,7 +159,8 @@ jamais une bonne nouvelle. Français et anglais, clair et sombre, ordinateur et 
   connexion, la navigation et l'accueil sont habillés : les autres pages de Cockpit gardent leur dessin.
 
 Rejouer, en root : `editions/burrow/tests/accueil.sh <base.qcow2>` (deux VM en parallèle, 2 min environ ; Firefox de l'édition, piloté
-sans rien installer). Passage du 2026-12-23 : **37 vérifications sur 37**, sur le système installé depuis l'ISO.
+sans rien installer). Passage du 2026-12-28, avec le volet « Restaurer » : **41 vérifications sur 41**, sur le système installé depuis l'ISO, fichiers
+de l'arbre posés dedans.
 
 | Promesse | Essai | Résultat |
 |---|---|---|
@@ -199,7 +221,7 @@ Aucun port n'est ouvert vers Internet tant que WireGuard n'est pas activé. Samb
 
 ## Services (`gulo-service`)
 
-`gulo-service liste | installer | sauvegarder | restaurer | mettre-a-jour | retirer`. Un compte `svc-<service>` sans connexion, ses
+`gulo-service liste | installer | sauvegarder | sauvegardes | restaurer | mettre-a-jour | retirer`. Un compte `svc-<service>` sans connexion, ses
 conteneurs Podman sans droits d'administrateur (Quadlet), ses données dans `/srv/burrow/<service>`, son port ouvert au réseau
 local seulement tant que le service est installé.
 
@@ -224,11 +246,16 @@ Licences relevées de mémoire des projets, non relues dans les images : à conf
 
 **Sauvegarde** : restic (dépôt chiffré). La phrase est créée au premier usage dans `/etc/gulos/sauvegarde.cle` (root, 0600) et
 **doit être notée hors du serveur**. La sauvegarde contient les photos, un export complet de la base et le secret de la base.
-**Restauration** : `gulo-service restaurer immich --depot <dépôt> --cle <fichier de la phrase>`. Immich est installé d'abord s'il
+Chaque dépôt garde toutes les sauvegardes des 2 derniers jours, puis une par jour sur 7 jours, une par semaine sur 5 semaines et une par
+mois sur 12 mois. Les autres sont effacées après chaque sauvegarde réussie. **Les ISO 0.1.0 gardaient tout** : à la première nuit
+avec cette version, les états intermédiaires sont effacés. Une photo supprimée d'Immich depuis plus d'un an n'est donc plus récupérable.
+**Restauration** : `gulo-service restaurer immich [--depot <dépôt>] [--instantane <ID>]` ([marche à suivre](#restaurer-ses-données-en-cinq-gestes)).
+La phrase est demandée si celle du serveur n'ouvre pas le dépôt ; `--cle <fichier>` la donne sans question. Immich est installé d'abord s'il
 manque. La sauvegarde est relue en entier à côté des données avant que rien ne soit effacé : dépôt absent, phrase fausse ou
 fichier abîmé, tout reste en place, phrase comprise. Il faut donc la place des deux à la fois. Si Immich contient déjà des
 données, la commande demande un accord (`--oui` le donne d'avance), car ce qui a été ajouté depuis la sauvegarde est perdu.
-L'ancienne phrase reste dans `/etc/gulos/sauvegarde.cle.<date>`. Essai : `editions/burrow/tests/donnees.sh`, étape `restaurer`.
+L'ancienne phrase reste dans `/etc/gulos/sauvegarde.cle.<date>`. Essai : `editions/burrow/tests/donnees.sh`, étapes `restaurer` et
+`dates`.
 
 **Mise à jour** : le paquet `gulos-burrow` porte les versions contrôlées par GulOS ([ADR 0012](adr/0012-depot-gulos.md)). Quand il en
 annonce une nouvelle, la nuit suivante l'installe, après la sauvegarde ; à la main : `gulo-service mettre-a-jour immich`. Les
@@ -247,7 +274,7 @@ USB, noter la phrase, réinstaller avec une ISO plus récente, puis restaurer. `
 ## Non fait
 
 Retrait avec export, ajout d'un conteneur Quadlet « hors catalogue », retrait et restauration d'un service
-depuis la page web (ligne de commande seulement), les autres services du tableau du prompt 71, `borgbackup` (retiré), clés `libpam-u2f`,
+par un bouton de la page web (elle donne la commande de restauration à copier), les autres services du tableau du prompt 71, `borgbackup` (retiré), clés `libpam-u2f`,
 UPS (`nut-client` installé, arrêté), Burrow comme cible de sauvegarde de Kit, Den, Frenzy, sauvegarde hors site par SFTP
 (il faudrait `openssh-client`), restauration mensuelle complète (le contrôle mensuel relit un douzième des données),
 chien de garde matériel, miroir du disque système, retrait d'un appareil WireGuard (à la main dans `wg0.conf`), test du

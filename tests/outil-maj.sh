@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mise à jour des outils pris chez leur éditeur (outil-editeur maj) : réussie, en échec, gelée. Demande root et le réseau (10 Mo).
+# Mise à jour des outils pris chez leur éditeur (outil-editeur maj) : réussie, en échec, gelée ; données liées à un outil. Demande root et le réseau (10 Mo).
 #   tests/outil-maj.sh
 # Tout se passe dans un espace de montage à part : /opt, /usr/local et /var/lib de la machine ne changent pas.
 set -uo pipefail
@@ -29,4 +29,17 @@ sed -i "s/$somme/${somme//[0-9]/0}/" "$GULOS_CATALOGUE"; maj
 dit "somme fausse : l'ancien reste, commande comprise" '[[ $(cat $o/version) == 0.1 && -e $o/temoin && -x /usr/local/bin/avml ]] && ! ls -d /opt/gulos/outils/.*.avant 2>/dev/null'
 cp packages/catalogue.yaml "$t/"; maj
 dit "mise à jour : $v, sans reste de l'ancien" '[[ $(cat $o/version) == "$v" && ! -e $o/temoin && -x /usr/local/bin/avml ]] && ! ls -d /opt/gulos/outils/.*.avant 2>/dev/null'
+
+# Données d'un autre outil (« pour », « dans ») : vues par lui tant qu'elles sont installées, jamais un lien mort
+h=/opt/gulos/outils/hote/lib/python3.13/site-packages/hote/donnees; mkdir -p $h
+python3 - "$GULOS_CATALOGUE" <<'P'
+import sys, yaml
+c = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); l = next(p["applications"] for p in c["packs"] if any(a["id"] == "avml" for a in p["applications"]))
+a = {k: v for k, v in next(a for a in l if a["id"] == "avml").items() if k != "commandes"}
+l.append(a | {"id": "donnees-essai", "pour": "hote", "dans": "hote/donnees"}); yaml.safe_dump(c, open(sys.argv[1], "w", encoding="utf-8"), allow_unicode=True)
+P
+python3 $outil installer donnees-essai > /dev/null 2>&1
+dit "données installées : vues par l'outil" '[[ $(find -L $h -type f | wc -l) == 1 ]]'
+sed -i "s/$somme/${somme//[0-9]/0}/" "$GULOS_CATALOGUE"; python3 $outil installer donnees-essai > /dev/null 2>&1
+dit "réinstallation ratée : aucun lien mort" '[[ -z $(ls -A $h) ]]'
 exit $rates

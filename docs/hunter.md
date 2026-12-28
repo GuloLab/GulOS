@@ -112,12 +112,18 @@ root dans la VM, et la couleur de l'icône sur l'écran (étapes en images dans 
 
 ## Dossier d'affaire : `gulo-case`
 
-`gulo-case nouvelle <affaire> [--taille Go] [--pentest <périmètre>]` crée `~/Affaires/<affaire>.luks` (LUKS2, fichier
+`gulo-case nouvelle <affaire> [--sur <dossier>] [--taille Go] [--pentest <périmètre>]` crée `~/Affaires/<affaire>.luks` (LUKS2, fichier
 creux) et l'ouvre sur `~/Affaires/<affaire>` : `preuves/`, `travail/`, `notes/`, `exports/`, `journal/`. Puis
 `ouvrir`, `fermer`, `acquerir <affaire> <disque> [e01|brut]`, `lancer <affaire> <outil...>`, `note`, `verifier`,
 `rapport`, `liste`. Rappel du cadre légal à la première affaire ; horloge relevée (écart avec l'horloge matérielle) à
 chaque ouverture.
 
+- **Sur un disque branché** (`--sur <dossier>`) : le conteneur est écrit sur ce disque, et `~/Affaires/<affaire>.luks` devient un
+  lien. C'est le seul moyen d'acquérir un disque entier en live, où `~/Affaires` est en mémoire vive et disparaît à l'arrêt ;
+  sans `--sur`, le live le dit et ne prend que la moitié de la mémoire libre. Hunter protège tout disque branché, celui-ci
+  compris : le déverrouiller (icône du bloqueur, ou `sudo gulo-blocker deverrouiller <série>`), puis le monter. Sans
+  `--taille`, le conteneur peut prendre tout le disque, moins 1 Go. FAT32 est refusé (4 Go au plus par fichier) ; exFAT
+  convient, mais la place y est prise d'un coup. Disque monté ailleurs : `gulo-case ouvrir <affaire> --sur <dossier>`.
 - **Journal** `journal/journal.tsv` : une ligne par action (date, compte, outil et version, commande), chaînée par
   l'empreinte SHA-256 de la ligne précédente ; `chattr +a` : en ajout seul, même pour root. `verifier` refait la
   chaîne et l'empreinte de chaque preuve.
@@ -144,6 +150,10 @@ l'hôte ; les écritures reçues sont comptées par QEMU.
 Passe du 2026-12-24, sur l'ISO du jour installée en clair : 30 vérifications sur 30, dont le dossier reçu d'un tiers ; espaces
 9 sur 9 ; bloqueur en live 423 sur 423 ; `horloge.sh`, trois passages sur trois.
 
+Passe du 2026-12-29, avec `--sur` : 38 vérifications sur 38 (disque protégé, FAT32 et mémoire vive refusés, disque absent dit,
+dossier rouvert depuis un autre point de montage). En live, 6 Go de mémoire : disque de 7 Go acquis vers un second disque, image
+identique, aucune écriture reçue par le témoin.
+
 | Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
 |---|---|
 | Dossier chiffré créé, ouvert, horloge relevée ; refermé ; phrase fausse refusée | conforme |
@@ -166,6 +176,15 @@ essayés le 27 décembre 2026 sur Hunter installé, en ligne de commande (`virt-
 17 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
 bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl) sans carte graphique.
 
+**Volatility 3 et les mémoires de Windows : à préparer avant l'intervention.** Pour lire l'image mémoire d'un Windows, Volatility a
+besoin des symboles de sa version exacte. Il va les chercher en ligne chez Microsoft : sur place, sans réseau, `vol` ne liste
+aucun processus. « Compléter GulOS » propose « Volatility 3, symboles Windows » (840 Mo), le lot publié par l'éditeur ; il
+s'installe avec Volatility et sert hors ligne. Faire une première analyse avant de partir : elle parcourt tout le lot (3 min dans une
+VM), les suivantes prennent quelques secondes. **Ce lot s'arrête à octobre 2019 : il ne couvre ni Windows 11, ni les versions de
+Windows 10 sorties depuis.** Pour celles-là, analyser une fois, en ligne, une image de la même version (`vol -f image.raw
+windows.pslist`) : Volatility garde les symboles téléchargés dans `~/.cache/volatility3`. En live, ce qui est installé
+disparaît à l'arrêt : partir d'un Hunter installé.
+
 | Passe du 2026-12-21, Hunter installé chiffré + couche + arsenal installé par apt | Résultat |
 |---|---|
 | `gulo-arsenal doctor`, compte test | 13 sur 13 |
@@ -180,17 +199,33 @@ aircrack-ng emporte wifite et bully, qui en dépendent.
 ## Trois espaces : `gulo-espace`
 
 Même compte et même bureau ; chaque espace est une unité `systemd-run` (lancée par pkexec, `auth_admin_keep`) dont le
-réseau et la vue des fichiers sont imposés par le noyau, et que garde tout ce qui s'y lance, sudo compris :
+réseau et la vue des fichiers sont imposés par le noyau. Ce qui s'y lance les garde, y compris par `sudo`. **Exceptions** : ce qu'un
+service du système démarre à votre place tourne hors de l'espace, avec le réseau de l'ordinateur. C'est le cas d'un `sudo systemctl
+start`, d'un `sudo systemd-run`, et surtout **des VM de libvirt** (virt-manager, `virsh`), même lancées depuis le Labo : pour
+analyser un programme suspect, retirer la carte réseau de la VM, ou la mettre sur un réseau isolé.
+
+Du bureau, un espace ne voit que l'écran, le son, l'accessibilité (Orca) et les notifications : le reste du bus de session est
+filtré (`xdg-dbus-proxy`). Un programme de l'espace ne peut donc pas faire ouvrir un lien ou un fichier par une application du
+bureau. Conséquence : un lien cliqué dans le Labo ne s'ouvre pas dans le navigateur déjà ouvert, et c'est voulu.
+
 
 - **Labo** (vert) : `PrivateNetwork=yes`, réseau coupé ; lit les preuves.
 - **Attaque** (rouge) : `gulo-espace attaque <affaire>`, affaire de pentest seulement ; espace réseau `gulos-attaque`
   dont la sortie (chaîne `inet filter gulos_attaque`) n'autorise que le DNS et les adresses du périmètre déclaré à la
-  création de l'affaire, le reste est compté puis refusé ; `~/Affaires` inaccessible.
+  création de l'affaire, le reste est compté puis refusé ; `~/Affaires` inaccessible. Deux façons de sortir :
+  - **d'office**, à travers l'ordinateur, par la route de chaque cible : un VPN déjà connecté (`tun0`, `wg0`) est donc suivi. Une
+    cible du périmètre qui se connecte à l'ordinateur (`nc -l`, retour de Metasploit) arrive dans l'espace, qui affiche
+    l'adresse à lui donner. ARP, DHCP et le Wi-Fi brut n'y passent pas ;
+  - **avec une carte** : `gulo-espace attaque <affaire> --interface <carte>` (menu : « Hunter : Attaque, avec une carte réseau »).
+    La carte quitte l'ordinateur pour l'espace : `arp-scan`, `responder`, mode moniteur et injection Wi-Fi marchent. Le périmètre
+    reste filtré à la sortie de la carte, paquets fabriqués compris ; ARP et trames Wi-Fi brutes, qui n'ont pas d'adresse IP,
+    passent. L'ordinateur perd cette connexion pendant ce temps ; la carte lui revient quand la dernière fenêtre d'Attaque se ferme.
+    Le nom des cibles se résout alors par cette carte. L'adresse est reprise telle quelle : si le bail expire, `sudo dhcpcd <carte>`.
 - **Enquête** (violet) : espace réseau `gulos-enquete`, sortie libre ; profil de navigateur propre à l'affaire
   (`~/.local/share/gulos/enquete/<affaire>`, alias `navigateur`) ; `~/Affaires` inaccessible ; rappel sur les traces
   visibles par la personne recherchée et sur les données personnelles.
 
-Sans commande, un terminal Konsole titré et coloré à l'espace (menu : « Hunter : Labo », « Hunter : Attaque », « Hunter : Enquête » ; depuis le menu, Attaque et Enquête prennent la seule affaire ouverte qui convient).
+Sans commande, un terminal Konsole titré et coloré à l'espace (menu : « Hunter : Labo », « Hunter : Attaque », « Hunter : Attaque, avec une carte réseau », « Hunter : Enquête » ; depuis le menu, Attaque et Enquête prennent la seule affaire ouverte qui convient).
 `gulo-espace etat` dit ce qui est ouvert et le périmètre d'Attaque.
 
 `editions/hunter/tests/espaces.sh <disque.qcow2>` : l'hôte (10.0.2.2:3142) sert de cible autorisée, 192.0.2.1 de cible
@@ -203,6 +238,19 @@ hors périmètre.
 | Attaque : preuves illisibles ; périmètre joint ; hors périmètre bloqué, compté par la règle de refus | conforme |
 | Enquête : preuves illisibles ; réseau ouvert ; profil `test:700` | conforme |
 | Ports en écoute en plus ; terminal du Labo affiché, marqué | aucun ; conforme |
+
+| Passe du 2026-12-29, Hunter installé + fichiers de la branche : 33 essais conformes sur 33 | Résultat |
+|---|---|
+| Carte Ethernet confiée : `arp-scan` voit le réseau local ; hors périmètre, bloqué, paquets fabriqués par scapy compris ; carte rendue à la fermeture | conforme |
+| Carte Wi-Fi simulée (`mac80211_hwsim`) : mode moniteur, balise d'un point d'accès entendue ; à la fermeture, elle revient en mode ordinaire, sous son nom même si l'outil l'a renommée | conforme |
+| Cible du périmètre qui se connecte à l'ordinateur : elle arrive dans l'espace, avec ou sans carte confiée ; cible derrière une route partielle, comme celle d'un VPN (interface `tun0` simulée), jointe | conforme |
+| Dans un espace, `systemd-run --user` et ouverture d'un lien dans le navigateur du bureau (témoins hors des espaces : les deux marchent) | refusés |
+| Lien ou dossier posé d'avance par un autre programme dans le `/tmp` d'un espace | sans effet, ou ouverture refusée |
+| Règles refusées par nftables, ou espace refusé après avoir reçu la carte | la carte revient à l'ordinateur |
+| Adresse impossible dans le périmètre (`192.168.1.300`) | ignorée, et dite dans le terminal de l'espace |
+| Depuis le menu : choix de la carte, mot de passe, terminal, retour de la connexion (vu à l'écran, à part) | conforme |
+
+Non essayé : une vraie carte Wi-Fi, l'injection sur un vrai réseau, un vrai VPN de client.
 
 Écart avec le prompt 11 (§ 2) : un compte système par espace y était recommandé. Ici, même compte, avec des espaces de
 noms : la session Wayland reste utilisable, et le confinement réseau et fichiers tient quand même pour tout ce qui est

@@ -190,6 +190,10 @@ def page():
     ok('commande du miroir : les deux grands disques vides, ni la clé USB ni le petit disque', commande in t, t)
     ok('modèle de disque piégé affiché en toutes lettres', '<img' in t and 'onerror' in t and f.js("document.images.length") == 0, t)
     f.captures('premier-demarrage')
+    volet = lambda: f.js("[...document.querySelectorAll('details')].find(d => d.textContent.startsWith('Restaurer Immich')).querySelector('summary').click()")
+    volet(); t = f.texte()
+    ok('serveur neuf : restaurer est expliqué, avec sa commande', 'phrase que vous avez notée' in t and 'sudo gulo-service restaurer immich --depot /media/…' in t and '--instantane' not in t, t)
+    f.captures('restaurer'); volet()
 
     f.cliquer('#verdict h1')  # le clavier va au cadre de la page
     actif, vus = "document.activeElement.textContent", []
@@ -316,6 +320,12 @@ def immich():
     ok('phrase de sauvegarde absente de la page, de l’état et des journaux', len(cle) > 20 and cle not in tout)
     f.attendre("!document.querySelector('#annonce').textContent", 10)
     f.captures('tout-va-bien')
+    Path('/etc/gulos/hors-site').write_text("/media/l'ailleurs/burrow\n"); f.relire()
+    f.js("[...document.querySelectorAll('details')].find(d => d.textContent.startsWith('Restaurer Immich')).querySelector('summary').click()")
+    code = f.js("[...document.querySelectorAll('details[open] code')].map(c => c.textContent)")
+    lu = sh(f"set -- {code[0]}; echo $6") if code else ''
+    ok('restaurer : le dossier de la copie, à recopier tel quel, et la restauration à une date', lu == "/media/l'ailleurs/burrow" and code[1:] == ['sudo gulo-service sauvegardes immich', 'sudo gulo-service restaurer immich --instantane …'], code)
+    f.captures('restaurer-date'); Path('/etc/gulos/hors-site').unlink()
 
     sh('cd / && runuser -u svc-immich -- env XDG_RUNTIME_DIR=/run/user/$(id -u svc-immich) systemctl --user stop immich-server.service')
     f.relire()

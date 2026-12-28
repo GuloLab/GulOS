@@ -3,6 +3,7 @@
 # La version suivie avance avec le paquet gulos-ghost ; les images posées servent jusqu'à « telecharger », jamais en arrière, et
 # les anciennes ne partent que lorsque plus rien ne s'appuie dessus.
 set -euo pipefail
+export LANG=fr_FR.UTF-8 LC_ALL= # gulo-ghost parle la langue du système ; ses messages français sont lus ici
 g=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/editions/ghost/config/includes.chroot/usr/bin/gulo-ghost
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; I=$t/images; mkdir -p "$I" "$t/garde/"{alice,bob} "$t/vif"
 ko=0; verdict() { if [[ $2 == "$3" ]]; then echo "OK    $1"; else echo "ECHEC $1 (attendu $3, obtenu $2)"; ko=1; fi; }

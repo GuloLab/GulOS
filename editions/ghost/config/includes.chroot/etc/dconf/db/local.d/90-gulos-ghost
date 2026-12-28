@@ -3,16 +3,16 @@
 custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-couper/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-eteindre/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-detruire/']
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-couper]
-name='Ghost : Couper'
+name='Ghost : Couper / Cut'
 command='pkexec /usr/lib/gulos/ghost-urgence couper'
 binding='<Control><Alt>x'
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-eteindre]
-name='Ghost : Éteindre (tenir 2 s)'
+name='Ghost : Éteindre (tenir 2 s) / Power off (hold 2 s)'
 command='pkexec /usr/lib/gulos/ghost-urgence eteindre'
 binding='<Control><Alt>End'
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-detruire]
-name='Ghost : Détruire (armé, tenir 3 s)'
+name='Ghost : Détruire (armé, tenir 3 s) / Destroy (armed, hold 3 s)'
 command='pkexec /usr/lib/gulos/ghost-urgence detruire'
 binding='<Control><Alt><Shift>End'
