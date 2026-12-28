@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hunter: Attack, with a network card
+Name[fr]=Hunter : Attaque, avec une carte réseau
+Comment=Hands an Ethernet or Wi-Fi card to the Attack space: ARP, listening on the local network, Wi-Fi
+Comment[fr]=Confie une carte Ethernet ou Wi-Fi à l'espace Attaque : ARP, écoute du réseau local, Wi-Fi
+Icon=network-card
+Exec=konsole --hide-menubar -e gulo-espace attaque "" --interface
+Terminal=false
+Categories=System;Security;

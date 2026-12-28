@@ -51,6 +51,8 @@ const T = FR ? {
   actionRatee: 'une action a échoué', detail: 'Voir le détail', oublier: 'Fermer ce message',
   copieHors: 'Ajouter une copie hors du serveur', copieHorsTexte: 'Branchez un disque USB, montez-le depuis Stockage, puis lancez cette commande avec son dossier. Une copie chiffrée y partira chaque nuit.',
   phraseCle: 'Noter la phrase de sauvegarde', phraseCleTexte: 'Sans elle, les sauvegardes sont illisibles. Affichez-la dans le terminal et gardez-la hors du serveur.',
+  restaurer: n => `Restaurer ${n} depuis une sauvegarde`, restaurerDisque: 'Branchez le disque de sauvegarde, montez-le depuis Stockage, puis lancez cette commande avec le dossier de la copie. Elle demande la phrase que vous avez notée, et votre accord avant de remplacer des photos déjà présentes.',
+  restaurerDate: 'Pour revenir à une date, sans disque : la première commande liste les sauvegardes de ce serveur, la seconde restaure celle dont vous donnez l’identifiant. Les photos ajoutées depuis cette date seront retirées.',
   sansMiroir: 'Un seul exemplaire : sans miroir, une panne de disque peut vous faire perdre vos données.', copieDisque: 'Copie hors du serveur',
   unites: ['o', 'ko', 'Mo', 'Go', 'To', 'Po'],
   quand: (d, h) => ({ nuit: `cette nuit à ${h}`, jour: `aujourd’hui à ${h}`, hier: `hier à ${h}` })[d] ?? `il y a ${d} jours`,
@@ -103,6 +105,8 @@ const T = FR ? {
   actionRatee: 'an action failed', detail: 'Show details', oublier: 'Close this message',
   copieHors: 'Add an off-site copy', copieHorsTexte: 'Plug in a USB disk, mount it from Storage, then run this command with its folder. An encrypted copy will go there every night.',
   phraseCle: 'Write down the backup passphrase', phraseCleTexte: 'Without it, the backups cannot be read. Show it in the terminal and keep it away from the server.',
+  restaurer: n => `Restore ${n} from a backup`, restaurerDisque: 'Plug in the backup disk, mount it from Storage, then run this command with the folder of the copy. It asks for the passphrase you wrote down, and for your consent before replacing photos already here.',
+  restaurerDate: 'To go back to a date, without a disk: the first command lists the backups of this server, the second restores the one whose ID you give. Photos added since that date will be removed.',
   sansMiroir: 'Single copy: without a mirror, a disk failure can cost you your data.', copieDisque: 'Off-site copy',
   unites: ['B', 'kB', 'MB', 'GB', 'TB', 'PB'],
   quand: (d, h) => ({ nuit: `last night at ${h}`, jour: `today at ${h}`, hier: `yesterday at ${h}` })[d] ?? `${d} days ago`,
@@ -238,7 +242,14 @@ function sauvegardes(e) {
   return section(T.sauvegardes, el('div', { class: 'ligne' },
     el('div', {}, l(T.ici, derniere), l(T.ailleurs, hors.derniere)), bouton(T.sauver, () => faire('action', 'sauvegarder'), false, empechement(e))),
     el('div', { class: 'volets' }, !hors.dossier && volet(T.copieHors, el('p', { class: 'discret' }, T.copieHorsTexte), el('div', { class: 'ligne' }, commande('sudo gulo-burrow hors-site /media/…'), terminal())),
-    e.sauvegarde.cle && volet(T.phraseCle, el('p', { class: 'discret' }, T.phraseCleTexte), el('div', { class: 'ligne' }, commande('sudo cat /etc/gulos/sauvegarde.cle'), terminal()))));
+    e.sauvegarde.cle && volet(T.phraseCle, el('p', { class: 'discret' }, T.phraseCleTexte), el('div', { class: 'ligne' }, commande('sudo cat /etc/gulos/sauvegarde.cle'), terminal())), restaurer(e)));
+}
+
+function restaurer(e) {
+  const { dossier } = e.sauvegarde?.hors_site ?? {}, depot = dossier ? `'${dossier.replaceAll("'", "'\\''")}'` : '/media/…';
+  const ligne = (args, ...suite) => el('div', { class: 'ligne' }, commande(`sudo gulo-service ${args}`), suite);
+  return e.services.map(s => volet(T.restaurer(s.nom), el('p', { class: 'discret' }, T.restaurerDisque), ligne(`restaurer ${s.id} --depot ${depot}`, terminal()),
+    s.etat !== 'disponible' && [el('p', { class: 'discret' }, T.restaurerDate), ligne(`sauvegardes ${s.id}`), ligne(`restaurer ${s.id} --instantane …`)]));
 }
 
 function service(e, s, principal) {
@@ -257,7 +268,8 @@ function commencer(e) {
     e.miroir === 'aucun' && el('li', {}, el('h3', {}, T.etapeMiroir), el('p', { class: 'discret' }, possible ? T.etapeMiroirTexte : T.etapeMiroirManque),
       possible && el('div', { class: 'ligne' }, commande(`sudo gulo-burrow miroir ${libres.map(d => d.nom).sort().join(' ')}`), terminal())),
     el('li', {}, el('h3', {}, T.etapeService), e.services.map(s => service(e, s, verdict(e).etat !== 'grave'))),
-    el('li', {}, el('h3', {}, T.etapeCopie), el('p', { class: 'discret' }, T.etapeCopieTexte))));
+    el('li', {}, el('h3', {}, T.etapeCopie), el('p', { class: 'discret' }, T.etapeCopieTexte))),
+    el('div', { class: 'volets' }, restaurer(e)));
 }
 
 function confirmer(e, s) {

@@ -235,7 +235,7 @@ menu() {
     echo '<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">'
     echo '<Menu><Name>Applications</Name>'
     for esp in labo attaque enquete; do
-      echo "<Menu><Name>gulos-$esp</Name><Directory>gulos-espace-$esp.directory</Directory><Include><Filename>gulos-espace-$esp.desktop</Filename></Include>"
+      echo "<Menu><Name>gulos-$esp</Name><Directory>gulos-espace-$esp.directory</Directory><Include><Filename>gulos-espace-$esp.desktop</Filename><Filename>gulos-espace-$esp-carte.desktop</Filename></Include>"
       for n in "${dom[@]}"; do [[ ${n#* } == "$esp" ]] || continue
         echo "<Menu><Name>gulos-${n% *}</Name><Directory>gulos-${n% *}.directory</Directory><Include><Category>X-GulOS-${n% *}</Category></Include></Menu>"; done
       echo '</Menu>'

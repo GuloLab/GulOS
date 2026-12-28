@@ -2,7 +2,7 @@
 
 **Généré** depuis `packages/catalogue.yaml` par `tools/catalogue-reference.py` : ne pas modifier à la main.
 
-784 logiciels en 21 catégories, proposés par `gulo setup` et jamais cochés d'avance, sauf les rares recommandés de chaque édition (`editions/<édition>/accueil.yaml`). Règles : [prompt 7](prompts/07-catalogue.md). Existence, licence, taille et fin de vie sont relevées par `tools/releve-catalogue.sh` ; les paquets Debian, par `gulo setup --verifier` à chaque construction.
+785 logiciels en 21 catégories, proposés par `gulo setup` et jamais cochés d'avance, sauf les rares recommandés de chaque édition (`editions/<édition>/accueil.yaml`). Règles : [prompt 7](prompts/07-catalogue.md). Existence, licence, taille et fin de vie sont relevées par `tools/releve-catalogue.sh` ; les paquets Debian, par `gulo setup --verifier` à chaque construction.
 
 - **D** Debian 13 · **F** Flathub · **É** chez son éditeur, version et somme figées · **P** propriétaire, jamais conseillé.
 - « Conseillé » : le premier choix pour ce besoin, en tête dans la fenêtre ; un par bureau au plus (Plasma pour Den, Frenzy et Hunter ; Xfce et GNOME pour Kit et Ghost).
@@ -249,7 +249,7 @@
 |---|---|---|
 | Acquisition | – | guymager (D), ewf-tools (D), dc3dd (D), dcfldd (D), ddrescueview (D), hashdeep (D), xmount (D), afflib-tools (D), blktrace (D), hdparm (D), nvme-cli (D), sg3-utils (D), lshw (D), dmidecode (D), ssdeep (D), AVML (É) |
 | Disques et fichiers | – | sleuthkit (D), plaso (D), yara (D), regripper (D), reglookup (D), chntpw (D), scalpel (D), magicrescue (D), recoverjpeg (D), rifiuti2 (D), ext4magic (D), extundelete (D), dislocker (D), pst-utils (D), undbx (D), apfsprogs (D), libvshadow-utils (D), libbde-utils (D), libfsntfs-utils (D), libfsapfs-utils (D), libfvde-utils (D), libluksde-utils (D), libesedb-utils (D), libevtx-utils (D), libevt-utils (D), libregf-utils (D), liblnk-utils (D), libmsiecf-utils (D), libvhdi-utils (D), libvmdk-utils (D), libqcow-utils (D), libfsxfs-utils (D), libfsext-utils (D), libfshfs-utils (D), libscca-utils (D) |
-| Mémoire et incidents | – | aeskeyfind (D), rsakeyfind (D), unhide (D), rkhunter (D), chkrootkit (D), Volatility 3 (É), Velociraptor (É), Hayabusa (É), Chainsaw (É) |
+| Mémoire et incidents | – | aeskeyfind (D), rsakeyfind (D), unhide (D), rkhunter (D), chkrootkit (D), Volatility 3 (É), Symboles Windows pour Volatility 3 (É), Velociraptor (É), Hayabusa (É), Chainsaw (É) |
 | Mobile | – | adb (D), fastboot (D), libimobiledevice-utils (D), libplist-utils (D), ifuse (D), ideviceinstaller (D), apktool (D), androguard (D), heimdall-flash (D), ALEAPP (É), iLEAPP (É), MVT (logiciels espions) (É) |
 | Logiciels malveillants | – | edb-debugger (D), binwalk (D), upx-ucl (D), strace (D), ltrace (D), readpe (D), wabt (D), checksec (D), nasm (D), patchelf (D), capa (É), FLOSS (É), oletools (É), Ghidra (É) |
 | Dossier et rapport | – | gtkhash (D), asciinema (D), pandoc (D), weasyprint (D) |

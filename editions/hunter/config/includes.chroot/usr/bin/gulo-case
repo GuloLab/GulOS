@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# gulo-case : dossiers d'enquête de GulOS Hunter. Un conteneur LUKS2 par affaire, ouvert dans ~/Affaires/<nom> :
+# gulo-case : dossiers d'enquête de GulOS Hunter. Un conteneur LUKS2 par affaire, dans ~/Affaires ou, avec --sur, sur un
+# disque branché (~/Affaires/<nom>.luks est alors un lien) ; ouvert dans ~/Affaires/<nom> :
 #   preuves/  images acquises et leurs empreintes, immuables (chattr +i) dès qu'elles sont relevées
 #   travail/  exports/  à l'enquêteur
 #   journal/  journal.tsv en ajout seul (chattr +a) ; chaque ligne porte l'empreinte SHA-256 de la précédente
@@ -11,8 +12,9 @@ erreur() { t "gulo-case : $1" "gulo-case: $2" >&2; exit 1; }
 tty=; [[ -t 0 ]] && tty=1
 
 usage() {
-  t "gulo-case nouvelle <affaire> [--taille <Go>] [--pentest <périmètre>]   crée le dossier chiffré, puis l'ouvre
-gulo-case ouvrir <affaire>                 ouvre le dossier et contrôle l'horloge
+  t "gulo-case nouvelle <affaire> [--sur <dossier>] [--taille <Go>] [--pentest <périmètre>]   crée le dossier chiffré, puis l'ouvre ;
+                                           --sur : sur un disque branché et déverrouillé, au lieu de ~/Affaires
+gulo-case ouvrir <affaire> [--sur <dossier>]   ouvre le dossier et contrôle l'horloge
 gulo-case fermer <affaire>
 gulo-case acquerir <affaire> <disque> [e01|brut]   image du disque, double empreinte, secteurs illisibles notés
 gulo-case lancer <affaire> <commande...>   lance un outil dans travail/ et l'inscrit au journal
@@ -20,8 +22,9 @@ gulo-case note <affaire> <texte...>
 gulo-case verifier <affaire>               chaîne du journal et empreintes des preuves
 gulo-case rapport <affaire>                rapport HTML et PDF dans exports/
 gulo-case liste" \
-"gulo-case nouvelle <case> [--taille <GB>] [--pentest <scope>]   creates the encrypted case folder, then opens it
-gulo-case ouvrir <case>                    opens it and checks the clock
+"gulo-case nouvelle <case> [--sur <folder>] [--taille <GB>] [--pentest <scope>]   creates the encrypted case folder, then opens it;
+                                           --sur: on a connected, unlocked disk instead of ~/Affaires
+gulo-case ouvrir <case> [--sur <folder>]   opens it and checks the clock
 gulo-case fermer <case>                    closes it
 gulo-case acquerir <case> <disk> [e01|brut]   disk image, two hashes, unreadable sectors recorded
 gulo-case lancer <case> <command...>       runs a tool in travail/ and records it in the log
@@ -127,12 +130,26 @@ monter() {
     erreur "ce dossier contient un lien à la place d'un de ses dossiers : il n'est pas ouvert." "this case folder has a link in place of one of its folders: not opened."; }
 }
 
+en_memoire() { case $(findmnt -no FSTYPE -T "$1") in overlay | tmpfs | ramfs) return 0 ;; esac; return 1; } # session live
+destination() { # dossier : $sur, sur un disque où un grand conteneur peut être écrit
+  local e
+  sur=$(readlink -f -- "$1") && [[ -d $sur ]] || erreur "dossier absent : $1 (disque branché et monté ?)" "no such folder: $1 (is the disk connected and mounted?)"
+  ! en_memoire "$sur" || erreur "$sur est en mémoire vive : donner le dossier d'un disque branché." "$sur is in memory: give a folder on a connected disk."
+  [[ $(findmnt -no FSTYPE -T "$sur") != vfat ]] || erreur "ce disque est en FAT32, qui limite un fichier à 4 Go : le reformater en exFAT ou en ext4." \
+    "this disk is FAT32, which limits a file to 4 GB: reformat it as exFAT or ext4."
+  if ! e=$(mktemp "$sur/.gulo-case.XXXXXX" 2> /dev/null); then
+    erreur "écriture impossible dans $sur. Hunter protège tout disque branché : démonter celui-ci, le déverrouiller (icône du bloqueur, ou gulo-blocker deverrouiller <série>), puis le remonter." \
+      "cannot write to $sur. Hunter protects every connected disk: unmount this one, unlock it (blocker icon, or gulo-blocker deverrouiller <serial>), then mount it again."
+  fi
+  rm -f "$e"
+}
 nouvelle() {
-  local taille= perimetre= type=forensic libre
+  local taille= perimetre= type=forensic libre sur='' o
   nommer "${1:-}"; shift
   while (($#)); do
     case $1 in
       --taille) taille=${2:-}; shift 2 ;;
+      --sur) destination "${2:-}"; shift 2 ;;
       --pentest) type=pentest perimetre=${2:-}; shift 2 ;;
       *) usage ;;
     esac
@@ -140,30 +157,51 @@ nouvelle() {
   [[ $type != pentest || -n $(net "$perimetre") ]] ||
     erreur "un dossier de pentest exige son périmètre autorisé : --pentest \"10.0.0.0/24, exemple.fr (contrat n° …)\"" \
       "a pentest case needs its authorised scope: --pentest \"10.0.0.0/24, example.org (contract no. …)\""
-  [[ ! -e $c ]] || erreur "l'affaire $a existe déjà." "case $a already exists."
+  o=${sur:+$sur/$a.luks} o=${o:-$c}
+  [[ ! -e $c && ! -L $c && ! -e $o && ! -L $o ]] || erreur "l'affaire $a existe déjà." "case $a already exists."
   cadre
   install -d -o "$u" -m 700 "$base"
-  libre=$(($(df --output=avail -B1G "$base" | tail -n 1) - 5))
+  # D'office : presque tout le disque donné, 5 Go laissés au système ; en mémoire vive, la moitié de ce qui reste.
+  libre=$(($(df --output=avail -BM "${sur:-$base}" | tail -n 1 | tr -dc 0-9) / 1024))
+  if [[ -n $sur ]]; then libre=$((libre - 1))
+  elif en_memoire "$base"; then
+    libre=$((libre / 2)); ((libre)) || libre=1
+    t "Session live : ce dossier est en mémoire vive, il disparaît à l'arrêt. Pour le garder, ou acquérir un disque entier : gulo-case nouvelle $a --sur <dossier d'un disque branché>, déverrouillé puis monté." \
+      "Live session: this folder is in memory and disappears at shutdown. To keep it, or to acquire a whole disk: gulo-case nouvelle $a --sur <folder on a connected disk>, unlocked then mounted."
+  else libre=$((libre - 5)); fi
   taille=${taille:-$libre}
   [[ $taille =~ ^[0-9]+$ ]] && ((taille >= 1)) || erreur "pas assez de place, ou taille invalide." "not enough space, or invalid size."
   # Fichier creux : il ne prend sur le disque que ce qui y est écrit.
-  truncate -s "${taille}G" "$c" && chown "$u" "$c" && chmod 600 "$c" || exit 1
+  # conv=excl et chown -h : root ne suit pas un lien posé là entre-temps.
+  (umask 077; dd if=/dev/null of="$o" bs=1G seek="$taille" count=0 conv=excl status=none) || { [[ -L $o || -s $o ]] || rm -f "$o"; exit 1; }
+  chown -h "$u" "$o" 2> /dev/null || [[ -n $sur ]] || exit 1 # exFAT et NTFS n'ont pas de propriétaire
+  [[ -z $sur ]] || runuser -u "$u" -- ln -s "$o" "$c" || exit 1
   t "Sans sa phrase secrète, le dossier est perdu : personne ne peut la retrouver." \
     "Without its passphrase the folder is lost: nobody can recover it."
   phrase confirmer
-  printf %s "$p" | cryptsetup luksFormat --type luks2 -q --key-file=- "$c" || { rm -f "$c"; erreur "chiffrement refusé." "encryption failed."; }
+  printf %s "$p" | cryptsetup luksFormat --type luks2 -q --key-file=- "$c" || { rm -f "$c" "$o"; erreur "chiffrement refusé." "encryption failed."; }
   ouvrir_luks
   mkfs.ext4 -q -L "${a:0:16}" "/dev/mapper/$mp" || exit 1
   monter
   install -d -m 755 "$m/preuves" "$m/journal"; install -d -o "$u" -m 755 "$m/travail" "$m/exports"
   : > "$j"; chattr +a "$j" || erreur "journal en ajout seul impossible." "cannot make the log append-only."
-  inscrire "création" "gulo-case, $(version cryptsetup)" "type=$type perimetre=${perimetre:--} taille=${taille}G enqueteur=$u"
+  inscrire "création" "gulo-case, $(version cryptsetup)" "${sur:+conteneur=$o }type=$type perimetre=${perimetre:--} taille=${taille}G enqueteur=$u"
   horloge
   t "Affaire $a ouverte dans $m" "Case $a open in $m"
 }
 
 ouvrir() {
-  nommer "${1:-}"; [[ -e $c ]] || erreur "affaire inconnue : $a" "unknown case: $a"
+  local sur=''
+  nommer "${1:-}"
+  if [[ ${2:-} == --sur ]]; then
+    destination "${3:-}"
+    [[ -f $sur/$a.luks ]] || erreur "pas d'affaire $a dans $sur." "no case $a in $sur."
+    [[ -L $c || ! -e $c ]] || erreur "une autre affaire $a est déjà dans $base." "another case $a is already in $base."
+    install -d -o "$u" -m 700 "$base"; runuser -u "$u" -- ln -sfn "$sur/$a.luks" "$c" || exit 1
+  fi
+  [[ -e $c || ! -L $c ]] || erreur "le disque de l'affaire $a n'est pas là : $(readlink "$c"). Monté ailleurs : gulo-case ouvrir $a --sur <dossier>" \
+    "the disk of case $a is missing: $(readlink "$c"). Mounted elsewhere: gulo-case ouvrir $a --sur <folder>"
+  [[ -e $c ]] || erreur "affaire inconnue : $a" "unknown case: $a"
   cadre
   ouvert || monter
   inscrire "ouverture" "gulo-case" "$c"
@@ -349,7 +387,8 @@ H
 liste() {
   local f
   for f in "$base"/*.luks; do
-    [[ -e $f ]] || continue
+    [[ -e $f || -L $f ]] || continue
+    if [[ ! -e $f ]]; then t "$(basename "$f" .luks)  disque absent : $(readlink "$f")" "$(basename "$f" .luks)  disk missing: $(readlink "$f")"; continue; fi
     f=${f##*/} f=${f%.luks}
     if mountpoint -q "$base/$f"; then t "$f  ouverte" "$f  open"; else t "$f  fermée" "$f  closed"; fi
   done

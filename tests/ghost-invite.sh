@@ -2,7 +2,7 @@
 # Partie de tests/ghost.sh qui s'exécute en root sur l'hôte Ghost. Sortie : « T|essai|code attendu|code obtenu|détail ».
 # Porte d'essai : un shell root dans chaque VM par son port série, ouvert par une copie modifiée de gulo-ghost.
 # Le port reste ouvert de stty à bash : refermé un instant après PRET, une commande envoyée aussitôt pouvait perdre son début.
-export LC_ALL=C.UTF-8; E=/run/essai; mkdir -p $E; touch $E/debut # repère : fichiers de l'hôte écrits pendant l'essai
+export LC_ALL=C.UTF-8 LANG=fr_FR.UTF-8; E=/run/essai; mkdir -p $E; touch $E/debut # repère : fichiers de l'hôte écrits pendant l'essai
 cat > /usr/sbin/cree-essai <<'C'
 #!/bin/bash
 b64() { printf "$1" | base64 -w0; }

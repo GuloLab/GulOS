@@ -6482,6 +6482,21 @@ packs:
         licence: VSL-1.0
         donnees: {fr: "télécharge chez Microsoft les symboles du Windows analysé, s'ils manquent ; « --offline » l'empêche", en: "downloads missing symbols of the analysed Windows from Microsoft; \"--offline\" prevents it"}
         niveau: {hunter: A4}
+      - id: volatility3-symboles
+        nom: {fr: "Symboles Windows pour Volatility 3", en: "Windows symbols for Volatility 3"}
+        besoin: memoire
+        usage: {fr: "Pour analyser sans réseau la mémoire d'un Windows d'avant octobre 2019 ; à prendre avant l'intervention", en: "Analyses offline the memory of Windows versions from before October 2019; get it before the job"}
+        source: editeur
+        paquets: ['outil:volatility3-symboles']
+        version: "2019.10"
+        url: https://github.com/volatilityfoundation/volatility3-test-data/releases/download/v0.0.1/windows.zip
+        sha256: 231d69735b9a5482b16bdbf1ec356e0a95574c44079e68dfb02ebddb34d55f3e
+        pour: volatility3
+        dans: volatility3/symbols
+        taille: 840
+        licence: {fr: "non précisée par l'éditeur ; tirés des fichiers de débogage publics de Microsoft", en: "not stated by the publisher; derived from Microsoft's public debug files"}
+        donnees: {fr: "rien : un fichier lu sur place", en: "nothing: a file read locally"}
+        niveau: {hunter: D1}
       - id: velociraptor
         nom: Velociraptor
         besoin: memoire

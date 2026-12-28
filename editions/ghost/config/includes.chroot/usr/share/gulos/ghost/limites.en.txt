@@ -1,0 +1,7 @@
+Before arming Destroy:
+- an SSD may keep an old copy of the key area; "cryptsetup erase" does not check for it;
+- any backup of the LUKS header, or copy of the disk made earlier, together with the passphrase, defeats the destruction;
+- the hash of the destruction passphrase is in /boot, in the clear: an examination shows that the function is armed and
+  can try to guess the passphrase. It must be strong and different from all the others;
+- destroying data targeted by an investigation, or in front of someone who is coercing you, can make things worse and
+  may be a criminal offence depending on the country. This is not legal advice.

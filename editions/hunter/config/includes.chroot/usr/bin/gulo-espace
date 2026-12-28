@@ -5,6 +5,9 @@
 #   attaque <affaire>         réseau limité au périmètre déclaré de l'affaire de pentest ; ~/Affaires inaccessible
 #   enquete <affaire>         réseau à part ; profil de navigateur propre à l'affaire ; ~/Affaires inaccessible
 # Sans commande, un terminal marqué de la couleur de l'espace.
+# Du bureau, un espace ne voit que l'écran, le son, l'accessibilité et les notifications : un lien ne s'ouvre pas dans le
+# navigateur du dehors, et rien ne se lance hors de l'espace par la session. /tmp y est /tmp/gulos-espaces/<espace>.
+# Contre l'erreur, pas contre la malveillance : un mot de passe d'administration, une VM de libvirt ou l'accessibilité en sortent.
 set -uo pipefail
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 case ${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}} in fr*) fr=1 ;; *) fr= ;; esac
@@ -12,50 +15,76 @@ t() { if [[ -n $fr ]]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
 erreur() { t "gulo-espace : $1" "gulo-espace: $2" >&2; exit 1; }
 usage() {
   t "gulo-espace labo [commande...]                réseau coupé, preuves lisibles
-gulo-espace attaque <affaire> [commande...]   réseau limité au périmètre de l'affaire de pentest, sans les preuves
+gulo-espace attaque <affaire> [--interface <carte>] [commande...]
+                                              réseau limité au périmètre de l'affaire de pentest, sans les preuves ;
+                                              --interface lui confie une carte Ethernet ou Wi-Fi, rendue à la fermeture
 gulo-espace enquete <affaire> [commande...]   réseau à part, navigateur propre à l'affaire, sans les preuves
 gulo-espace etat" \
 "gulo-espace labo [command...]                 network cut, evidence readable
-gulo-espace attaque <case> [command...]       network limited to the pentest case's scope, no evidence
+gulo-espace attaque <case> [--interface <card>] [command...]
+                                              network limited to the pentest case's scope, no evidence;
+                                              --interface hands it an Ethernet or Wi-Fi card, given back on closing
 gulo-espace enquete <case> [command...]       separate network, browser profile per case, no evidence
 gulo-espace etat                              state of the spaces"
   exit 64
 }
 
+cartes() { local i; for i in /sys/class/net/*/device; do [[ ! -e $i ]] || { i=${i%/device}; echo "${i##*/}"; }; done; } # les vraies, pas tun ni veth
+
 # --- Compte de l'enquêteur : pkexec ne garde pas l'environnement graphique, on le passe en arguments.
 if ((EUID != 0)); then
   [[ ${1:-} =~ ^(labo|attaque|enquete|etat)$ ]] || usage
+  if [[ ${1:-} == attaque && ${*: -1} == --interface ]]; then # sans nom, depuis le menu : la choisir ici
+    t "Carte à confier à l'espace Attaque. L'hôte ne l'aura plus jusqu'à la fermeture de l'espace." \
+      "Card to hand to the Attack space. The host loses it until the space is closed."
+    PS3="> "; mapfile -t l < <(for i in $(cartes); do echo "$i  $(cat "/sys/class/net/$i/operstate")  $(ip -4 -o addr show dev "$i" | awk '{print $4; exit}')"; done)
+    ((${#l[@]})) || erreur "aucune carte réseau." "no network card."
+    select i in "${l[@]}"; do [[ -z $i ]] || break; done; [[ -n ${i:-} ]] || exit 1
+    set -- "$@" "${i%% *}"
+  fi
   exec pkexec "$0" _env "${WAYLAND_DISPLAY:-}" "${DISPLAY:-}" "${XAUTHORITY:-}" "${LANG:-}" "$@"
 fi
-w= x= xa= lg=
+w='' x='' xa='' lg=''
 if [[ ${1:-} == _env ]]; then w=$2 x=$3 xa=$4 lg=$5; shift 5; fi
-[[ $w =~ ^[A-Za-z0-9._/-]*$ && $x =~ ^[A-Za-z0-9.:_-]*$ && $xa =~ ^[A-Za-z0-9._/-]*$ && $lg =~ ^[A-Za-z0-9._@-]*$ ]] || exit 64
+[[ $w =~ ^[A-Za-z0-9_-]*$ && $x =~ ^[A-Za-z0-9.:_-]*$ && $xa =~ ^[A-Za-z0-9._/-]*$ && $lg =~ ^[A-Za-z0-9._@-]*$ ]] || exit 64
 uid=${PKEXEC_UID:-${SUDO_UID:-0}}
 u=$(id -nu "$uid") maison=$(getent passwd "$uid" | cut -d: -f6)
 espace=${1:-}; shift || true
-[[ $espace =~ ^(labo|attaque|enquete|etat)$ ]] || usage
+[[ $espace =~ ^(labo|attaque|enquete|etat|_rendre)$ ]] || usage
 
-# --- Réseaux à part : une paire veth, NAT vers l'interface de la route par défaut, filtre dans inet filter.
+# --- Réseaux à part : une paire veth, NAT vers la sortie que l'hôte prend pour chaque destination (VPN compris), filtre dans
+# inet filter. Ce qu'une cible du périmètre ouvre vers ce PC (retour de shell) arrive dans l'espace Attaque, jamais sur l'hôte.
 declare -A n=([attaque]=1 [enquete]=2)
+espace_reseau() { # nom : l'espace réseau, où « ping » marche sans droits comme sur l'hôte
+  ip netns list | grep -qw "$1" || ip netns add "$1"
+  ip -n "$1" link set lo up; ip netns exec "$1" sysctl -qw "net.ipv4.ping_group_range=0 2147483647"
+  mkdir -p "/etc/netns/$1"
+}
+dns_hote() { grep '^nameserver [0-9.]*$' /etc/resolv.conf > "/etc/netns/$1/resolv.conf"; }
 reseau() { # espace [destinations autorisées...] ; sans destination, tout est permis
-  local e=$1 ns=gulos-$1 h=gulos-${1:0:3}0 i=${n[$1]} sortie dest r
+  local e=$1 ns=gulos-$1 h=gulos-${1:0:3}0 i=${n[$1]} sortie dest r v entree=''
   shift
   sortie=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)
   [[ -n $sortie ]] || erreur "aucune route vers le réseau." "no network route."
-  ip netns list | grep -qw "$ns" || ip netns add "$ns"
+  espace_reseau "$ns"; dns_hote "$ns"
   if ! ip link show "$h" > /dev/null 2>&1; then
     ip link add "$h" type veth peer name eth0 netns "$ns"
     ip addr add "10.213.$i.1/30" dev "$h"; ip link set "$h" up
     ip -n "$ns" addr add "10.213.$i.2/30" dev eth0
-    ip -n "$ns" link set lo up; ip -n "$ns" link set eth0 up; ip -n "$ns" route add default via "10.213.$i.1"
+    ip -n "$ns" link set eth0 up; ip -n "$ns" route add default via "10.213.$i.1"
   fi
   sysctl -qw "net.ipv4.conf.$h.forwarding=1" "net.ipv4.conf.$sortie.forwarding=1"
-  mkdir -p "/etc/netns/$ns"; grep '^nameserver [0-9.]*$' /etc/resolv.conf > "/etc/netns/$ns/resolv.conf"
-  nft -f - <<N || erreur "règles réseau refusées." "network rules refused."
-table ip gulos_espaces
-delete table ip gulos_espaces
-table ip gulos_espaces {
-  chain nat { type nat hook postrouting priority srcnat; ip saddr 10.213.0.0/16 oifname "$sortie" masquerade; }
+  for dest in "$@"; do
+    r=$(ip -4 route get "${dest%/*}" 2> /dev/null) && v=$(sed -n '1s/.* dev \([^ ]*\).*/\1/p' <<< "$r") && [[ -n $v && $v != lo ]] || continue
+    sysctl -qw "net.ipv4.conf.$v.forwarding=1"; adresse=${adresse:-$(sed -n '1s/.* src \([^ ]*\).*/\1/p' <<< "$r")}
+    entree+="ip saddr $dest iifname != \"gulos-*\" fib daddr type local meta l4proto { tcp, udp } dnat to 10.213.$i.2; "
+  done
+  nft -f - <<N || refusees
+table ip gulos_$e
+delete table ip gulos_$e
+table ip gulos_$e {
+  chain sortie { type nat hook postrouting priority srcnat; ip saddr 10.213.$i.0/30 oifname != "gulos-*" masquerade; }
+  chain entree { type nat hook prerouting priority dstnat; $entree }
 }
 N
   nft list chain inet filter gulos_espaces > /dev/null 2>&1 || nft add chain inet filter gulos_espaces
@@ -65,18 +94,68 @@ N
   nft flush chain inet filter "gulos_$e"
   nft list chain inet filter gulos_espaces | grep -q "jump gulos_$e" || {
     nft add rule inet filter gulos_espaces ct state established,related accept
+    nft add rule inet filter gulos_espaces oifname "$h" ct status dnat accept
     nft add rule inet filter gulos_espaces iifname "$h" jump "gulos_$e"
   }
   if (($#)); then
     for r in $(sed -n 's/^nameserver //p' "/etc/netns/$ns/resolv.conf"); do
-      nft add rule inet filter "gulos_$e" oifname "$sortie" ip daddr "$r" meta l4proto '{ tcp, udp }' th dport 53 accept
+      nft add rule inet filter "gulos_$e" ip daddr "$r" meta l4proto '{ tcp, udp }' th dport 53 accept
     done
-    for dest in "$@"; do nft add rule inet filter "gulos_$e" oifname "$sortie" ip daddr "$dest" accept; done
+    for dest in "$@"; do nft add rule inet filter "gulos_$e" ip daddr "$dest" accept; done
   else
     nft add rule inet filter "gulos_$e" oifname "$sortie" accept
   fi
   nft add rule inet filter "gulos_$e" counter drop
 }
+
+# --- Carte confiée à l'espace Attaque : lui seul la voit, donc ARP, diffusion, écoute du réseau local et Wi-Fi y marchent.
+carte=/run/gulos-espace-carte # « nom phy » de la carte confiée ; phy : « - » si elle n'est pas Wi-Fi
+rendre() { # NetworkManager la reprend seul, sauf en mode moniteur : elle redevient ordinaire, sous son nom (airmon-ng le change)
+  local c p i ns=gulos-attaque; read -r c p 2> /dev/null < "$carte" || return 0
+  if [[ $p == - ]]; then ip -n $ns link set "$c" netns 1
+  else
+    for i in $(ip netns exec $ns iw dev | awk '$1 == "Interface" {print $2}'); do
+      if [[ $i != "$c" ]] && ip -n $ns link show "$c" > /dev/null 2>&1; then ip netns exec $ns iw dev "$i" del; continue; fi
+      ip -n $ns link set "$i" down; [[ $i == "$c" ]] || ip -n $ns link set "$i" name "$c"; ip netns exec $ns iw dev "$c" set type managed
+    done
+    ip netns exec $ns iw phy "$p" set netns 1
+  fi
+  rm -f "$carte"; logger -t gulo-espace -- "carte $c rendue à l'hôte"
+}
+confier() { # carte destinations... : le filtre est posé sur la carte encore éteinte
+  local c=$1 ns=gulos-attaque p a g
+  [[ $c =~ ^[A-Za-z0-9._-]{1,15}$ && -e /sys/class/net/$c/device ]] ||
+    erreur "« $c » n'est pas une carte réseau de ce PC : $(cartes | paste -sd' '). Un VPN (tun, wg) n'a pas à être confié : sa route est suivie." \
+      "\"$c\" is not a network card of this PC: $(cartes | paste -sd' '). A VPN (tun, wg) needs no handing over: its route is followed."
+  p=$(cat "/sys/class/net/$c/phy80211/name" 2> /dev/null || echo -)
+  # Son adresse la suit. ponytail: figée ; un bail très court expirerait pendant l'essai, « sudo dhcpcd <carte> » le renouvelle.
+  a=$(ip -4 -o addr show dev "$c" scope global | awk '{print $4; exit}') g=$(ip -4 route show default dev "$c" | sed -n 's/^default via \([^ ]*\).*/\1/p' | head -n 1)
+  espace_reseau $ns; dns_hote $ns
+  ip link del gulos-att0 2> /dev/null # l'ancienne sortie par l'hôte : la carte la remplace
+  if [[ $p == - ]]; then ip link set "$c" netns $ns; else iw phy "$p" set netns name $ns; fi || erreur "carte $c refusée par le noyau." "the kernel refused card $c."
+  echo "$c $p" > $carte
+  if ! filtrer "${@:2}"; then rendre; refusees; fi
+  ip -n $ns link set "$c" up
+  [[ -z $a ]] || ip -n $ns addr add "$a" brd + dev "$c"
+  [[ -z $g ]] || ip -n $ns route replace default via "$g"
+  logger -t gulo-espace -- "carte $c confiée à Attaque${a:+, $a}"
+}
+filtrer() { # destinations : à la sortie de la carte, donc aussi pour les paquets fabriqués par nmap ou scapy. ARP et Wi-Fi brut passent.
+  local c d ns=gulos-attaque l=''; read -r c _ < $carte
+  for d in "$@" 224.0.0.0/4 255.255.255.255; do l+="ip daddr $d accept; "; done
+  for d in $(sed -n 's/^nameserver //p' /etc/netns/$ns/resolv.conf); do l+="ip daddr $d meta l4proto { tcp, udp } th dport 53 accept; "; done
+  # ip link : le nom d'aujourd'hui, si airmon-ng l'a changé
+  ip -n $ns link show "$c" > /dev/null 2>&1 || c=$(ip -n $ns -o link show | awk -F': ' '$2 != "lo" {print $2; exit}')
+  ip netns exec $ns nft -f - <<N || return 1
+table netdev gulos
+delete table netdev gulos
+table netdev gulos {
+  chain sortie { type filter hook egress device "$c" priority 0; policy accept; $l meta protocol { ip, ip6 } counter drop; }
+}
+N
+  nom_carte=$c
+}
+refusees() { erreur "règles réseau refusées." "network rules refused."; }
 
 affaire() { # affaire type : le dossier doit être ouvert ; écrit le périmètre déclaré dans $perimetre
   local j l; af=${1:-}
@@ -94,35 +173,76 @@ affaire() { # affaire type : le dossier doit être ouvert ; écrit le périmètr
 }
 
 cibles() { # périmètre en texte libre : adresses et réseaux IPv4, noms résolus maintenant
-  local m
+  local m o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
   for m in $(tr ',;()' '    ' <<< "$1"); do
-    if [[ $m =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$ ]]; then echo "$m"
-    elif [[ $m =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then getent ahostsv4 "$m" | awk '{print $1}' | sort -u; fi
+    if [[ $m =~ ^$o(\.$o){3}(/(3[0-2]|[12]?[0-9]))?$ ]]; then echo "$m"
+    elif [[ $m =~ ^[0-9]+(\.[0-9]+)+([/:-][0-9-]*)?$ ]]; then echo "!$m" # ni nom ni adresse : à dire, pas à deviner
+    elif [[ $m =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
+      if [[ -e $carte ]]; then ip netns exec gulos-attaque getent ahostsv4 "$m"; else getent ahostsv4 "$m"; fi | awk '{print $1}' | sort -u; fi
   done
 }
 
+bus() { # le bus de session réduit à l'accessibilité (Orca) et aux notifications : ni systemd --user, ni portails, ni navigateur ouvert
+  local rt=/run/user/$uid
+  systemctl -q is-active "gulos-bus-$uid" && return
+  rm -f "$rt/gulos-bus"
+  systemd-run --quiet --collect --unit="gulos-bus-$uid" --uid="$uid" --gid="$(id -g "$uid")" \
+    xdg-dbus-proxy "unix:path=$rt/bus" "$rt/gulos-bus" --filter --talk=org.a11y.Bus --talk=org.freedesktop.Notifications
+  for _ in $(seq 50); do [[ ! -S $rt/gulos-bus ]] || return 0; sleep .1; done; return 1
+}
+a_root() { # dossier, créé au besoin ; un seul appel dit type, droits et propriétaire : rien à échanger entre deux contrôles
+  mkdir -m 755 "$1" 2> /dev/null; [[ $(stat -c %u:%f "$1") == 0:41ed ]] || erreur "$1 n'est pas à root." "$1 is not owned by root."
+}
+info='' adresse='' nom_carte=''
 lancer() { # espace couleur titre propriétés... -- commande...
-  local e=$1 c=$2 titre=$3 p=() rt=/run/user/$uid
+  local e=$1 c=$2 titre=$3 p=() rt=/run/user/$uid tmp=/tmp/gulos-espaces f
   shift 3
   while [[ $1 != -- ]]; do p+=(-p "$1"); shift; done; shift
+  # Tout compte écrit dans ce /tmp : ce qui s'y monte passe par un dossier de root, que personne d'autre ne remplace. Le reste va
+  # dans $rt, neuf : un lien posé là par un programme ferait monter le fichier de son choix ailleurs, sur /etc par exemple.
+  a_root $tmp; mkdir -m 755 "$tmp/$e" 2> /dev/null; a_root "$tmp/$e/.X11-unix"; chmod 1777 "$tmp/$e"
+  p+=(-p "BindPaths=$tmp/$e:/tmp" -p "BindReadOnlyPaths=-/tmp/.X11-unix" -p "TemporaryFileSystem=$rt:mode=0700,uid=$uid,gid=$(id -g "$uid"),nosuid,nodev")
+  ! bus || p+=(-p "BindPaths=-$rt/gulos-bus:$rt/bus")
+  for f in "${w:+$rt/$w}" "$rt/pulse" "$rt/pipewire-0" "$rt/at-spi" "$xa"; do # au compte lui-même, sans lien
+    [[ -n $f && ! -L $f && $(stat -c %u "$f" 2> /dev/null) == "$uid" ]] || continue
+    if [[ $f == "$xa" ]]; then p+=(-p "BindReadOnlyPaths=$f:$rt/xauth"); else p+=(-p "BindPaths=$f"); fi
+  done
   (($#)) || set -- konsole --hide-menubar -p "LocalTabTitleFormat=$titre · %d" -e bash --rcfile /usr/share/gulos/espaces/bashrc
   logger -t gulo-espace -- "$e ouvert par $u : $*"
-  systemd-run --quiet --collect --slice="gulos-$e.slice" --uid="$uid" --gid="$(id -g "$uid")" --working-directory="$maison" \
+  systemd-run --quiet --collect --unit="gulos-$e-$$-$RANDOM" --slice="gulos-$e.slice" --uid="$uid" --gid="$(id -g "$uid")" --working-directory="$maison" \
     -p "SupplementaryGroups=$(id -Gn "$uid" | tr ' ' '\n' | grep -vx "$(id -gn "$uid")" | paste -sd' ')" "${p[@]}" \
     --setenv=XDG_RUNTIME_DIR="$rt" --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
-    --setenv=WAYLAND_DISPLAY="$w" --setenv=DISPLAY="$x" --setenv=XAUTHORITY="$xa" --setenv=LANG="$lg" \
-    --setenv=GULOS_ESPACE="$e" --setenv=GULOS_ESPACE_COULEUR="$c" --setenv=GULOS_ESPACE_TITRE="$titre" -- "$@"
+    --setenv=WAYLAND_DISPLAY="$w" --setenv=DISPLAY="$x" --setenv=XAUTHORITY="${xa:+$rt/xauth}" --setenv=LANG="$lg" --setenv=QT_QPA_PLATFORMTHEME=kde \
+    --setenv=GULOS_ESPACE="$e" --setenv=GULOS_ESPACE_COULEUR="$c" --setenv=GULOS_ESPACE_TITRE="$titre" \
+    --setenv=GULOS_ESPACE_INFO="$info" -- "$@"
 }
 
 case $espace in
   labo) lancer labo 32 "LABO · réseau coupé" PrivateNetwork=yes -- "$@" ;;
   attaque)
-    affaire "${1:-}" pentest; shift || true; a=$af
-    mapfile -t d < <(cibles "$perimetre")
+    a=${1:-}; [[ $a != --interface ]] || a=''; [[ $a != "${1:-}" ]] || shift || true
+    c=; if [[ ${1:-} == --interface ]]; then c=${2:-}; [[ -n $c ]] || usage; shift 2; fi
+    affaire "$a" pentest; a=$af
+    mapfile -t d < <(cibles "$perimetre"); ignore=
+    for i in "${!d[@]}"; do [[ ${d[i]} != !* ]] || { ignore+=" ${d[i]#!}"; unset "d[i]"; }; done
+    [[ -z $ignore ]] || { ignore=$(t "périmètre, ignoré (ni adresse, ni réseau IPv4) :$ignore" "scope, ignored (neither an IPv4 address nor network):$ignore"); echo "$ignore" >&2; }
+    trap '"$0" _rendre' EXIT # tout échec d'ici à l'ouverture : la carte ne reste pas dans un espace fermé
     ((${#d[@]})) || erreur "aucune adresse dans le périmètre déclaré : « $perimetre »." "no address in the declared scope: “$perimetre”."
-    reseau attaque "${d[@]}"
+    if [[ -n $c && $c != "$(cut -d' ' -f1 $carte 2> /dev/null)" ]]; then rendre; confier "$c" "${d[@]}"; fi
+    if [[ -e $carte ]]; then
+      filtrer "${d[@]}" || refusees # refusées en bloc par nft : les précédentes restent
+      adresse=$(ip -n gulos-attaque -4 -o addr show dev "$nom_carte" | awk '{print $4; exit}')
+      info=$(t "carte $nom_carte, adresse : ${adresse:-aucune (sudo dhcpcd $nom_carte)}" "card $nom_carte, address: ${adresse:-none (sudo dhcpcd $nom_carte)}")
+    else
+      reseau attaque "${d[@]}"
+      info=$(t "une cible du périmètre qui se connecte à ${adresse:-ce PC} arrive dans cet espace" "a target in scope that connects to ${adresse:-this PC} lands in this space")
+    fi
+    info+=${ignore:+ ; $ignore}
     logger -t gulo-espace -- "attaque, affaire $a, périmètre : ${d[*]}"
-    lancer attaque 31 "ATTAQUE · $a" NetworkNamespacePath=/run/netns/gulos-attaque "InaccessiblePaths=-$maison/Affaires" -- "$@" ;;
+    lancer attaque 31 "ATTAQUE · $a" NetworkNamespacePath=/run/netns/gulos-attaque "InaccessiblePaths=-$maison/Affaires" \
+      "ExecStopPost=+/usr/bin/nsenter -t 1 -m -n /usr/bin/gulo-espace _rendre" -- "$@" && trap - EXIT ;;
+  _rendre) # à la fermeture d'une fenêtre d'Attaque : la carte revient avec la dernière
+    systemctl list-units --plain --no-legend --state=active 'gulos-attaque-*.service' | grep -q . || rendre ;;
   enquete)
     affaire "${1:-}" any; shift || true; a=$af
     reseau enquete
@@ -136,5 +256,6 @@ case $espace in
       k=$(systemctl list-units --plain --no-legend "gulos-$e.slice" 2>/dev/null | grep -c active)
       t "$e : $( ((k)) && echo ouvert || echo fermé)" "$e: $( ((k)) && echo open || echo closed)"
     done
-    nft list chain inet filter gulos_attaque 2>/dev/null | grep -o 'ip daddr [^ ]*' | sed 's/^/  attaque → /' ;;
+    if [[ -e $carte ]]; then t "  attaque : carte $(cut -d' ' -f1 $carte)" "  attaque: card $(cut -d' ' -f1 $carte)"; ip netns exec gulos-attaque nft list table netdev gulos
+    else nft list chain inet filter gulos_attaque; fi 2>/dev/null | grep -oE 'ip daddr [^ ]*|^  attaque.*' | sed 's/^ip/  attaque → ip/' ;;
 esac

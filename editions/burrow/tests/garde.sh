@@ -202,9 +202,9 @@ restaure)
   demarrer $n -drive "$(disque usb)" -device usb-storage,drive=usb,serial=USB1; attendre_agent
   read -r courriel mdpi < "$W/immich.txt"; id=$(sed -n 2p "$W/immich.txt")
   photo=$racine/branding/editions/burrow/wallpaper-sans-logo.jpg; attendu=$(sha256sum "$photo" | cut -c1-64)
-  d="autre machine : Immich restauré depuis le disque hors site"
+  d="autre machine : Immich restauré depuis le disque hors site, par la commande de la page, phrase tapée"
   t0=$SECONDS
-  ok vmx "printf %s $(cat "$W/cle.txt") > /root/cle.txt; set -o pipefail; mkdir -p /mnt/hors; mount $(par_id usb-QEMU_QEMU_HARDDISK_USB1-0:0) /mnt/hors && gulo-service restaurer immich --depot /mnt/hors/burrow --cle /root/cle.txt 2>&1 | tail -2"
+  ok vmx "set -o pipefail; mkdir -p /mnt/hors; mount $(par_id usb-QEMU_QEMU_HARDDISK_USB1-0:0) /mnt/hors && echo '$(cat "$W/cle.txt")' | script -qec 'gulo-service restaurer immich --depot /mnt/hors/burrow' /dev/null | tail -2"
   echo "      restauration : $((SECONDS - t0)) s, images comprises"
   # Immich peut couper une connexion juste après avoir répondu au ping (redémarrage de ses tâches) : jusqu'à 5 essais.
   for i in 1 2 3 4 5; do e=$(api empreinte $courriel "$mdpi" "$id" 2> "$W/api.err") && break; echo "      essai $i : $(tail -n 1 "$W/api.err")"; sleep 15; done

@@ -1,15 +1,17 @@
 #!/bin/bash
 # Burrow, sans miroir : aucune commande ne perd les données d'un service sans l'avoir dit. En root, sur le disque installé
-# laissé par burrow.sh (jamais modifié). Usage : editions/burrow/tests/donnees.sh <base.qcow2> [restaurer] [retour] [version]
+# laissé par burrow.sh (jamais modifié). Usage : editions/burrow/tests/donnees.sh <base.qcow2> [restaurer] [dates] [retour] [version]
 #   restaurer  dépôt absent, phrase fausse, accord non donné, dépôt abîmé : photo, phrase et Immich inchangés ; puis une vraie
 #              restauration, qui garde l'ancienne phrase
+#   dates      photo effacée puis sauvegardée : rendue par la sauvegarde d'avant ; quarante sauvegardes datées sur 400 jours : les
+#              anciennes s'effacent, une mensuelle se restaure ; phrase notée tapée au clavier
 #   retour     « gulo rollback » garde les photos ajoutées depuis l'instantané ; retour à un état d'avant Immich : réinstallé,
 #              il les retrouve
 #   version    Immich 4.0.0 installé, puis mis à jour à la version de la fiche ; une version qui ne répond pas, puis une base
 #              abîmée par elle : l'ancienne revient seule, avec ses photos, et n'est pas réessayée chaque nuit
 # GARDE_PORT, API_PORT : ports de l'hôte, pour lancer les deux étapes en même temps, chacune avec son GULOS_WORK.
 set -uo pipefail
-base=$(realpath "${1:?base.qcow2}"); shift; etapes=${*:-restaurer retour version}
+base=$(realpath "${1:?base.qcow2}"); shift; etapes=${*:-restaurer dates retour version}
 ici=$(cd "$(dirname "$0")" && pwd); racine=$(cd "$ici/../../.." && pwd)
 W=${GULOS_WORK:-/srv/gulos-work}/burrow-donnees; p=${API_PORT:-22284}; FWD=",hostfwd=tcp:127.0.0.1:$p-:2283"
 api() { python3 "$ici/immich_api.py" "http://127.0.0.1:$p" "$@"; }
@@ -53,6 +55,36 @@ restaurer)
   ok test "$(photo "$id1")" = "$s1"
   d="phrase remplacée, l'ancienne gardée ; les sauvegardes locales s'ouvrent avec la nouvelle"
   ok vmx 'cmp /etc/gulos/sauvegarde.cle /root/nouvelle && cmp /etc/gulos/sauvegarde.cle.* /root/ancienne && restic -r /srv/burrow/sauvegardes --password-file /root/nouvelle snapshots --compact && gulo-burrow sauvegarder'
+  ;;
+dates)
+  vmx 'cat > /root/r << "F"
+export RESTIC_REPOSITORY=/srv/burrow/sauvegardes RESTIC_PASSWORD_FILE=/etc/gulos/sauvegarde.cle RESTIC_CACHE_DIR=/var/cache/restic
+ids() { restic snapshots --json --tag immich | python3 -c "import json, sys; [print(s[\"short_id\"], s[\"time\"][:10]) for s in sorted(json.load(sys.stdin), key=lambda s: s[\"time\"])]"; }
+F'
+  id2=$(api envoyer $courriel "$mdpi" "$W/2.jpg"); vmx 'gulo-service sauvegarder immich > /dev/null 2>&1'
+  i=$(vmx '. /root/r; ids | tail -n 1 | cut -d" " -f1'); api effacer $courriel "$mdpi" "$id2"; sleep 10
+  d="photo effacée, puis deux sauvegardes : absente"; vmx 'gulo-service sauvegarder immich; gulo-service sauvegarder immich' > /dev/null 2>&1
+  ok test "$(photo "$id2")" = absente
+  d="la sauvegarde d'avant ($i) est dans la liste, et rend la photo"
+  ok contient "^$i " "$(vmx 'gulo-service sauvegardes immich')"
+  vmx "gulo-service restaurer immich --instantane $i --oui 2>&1 | tail -n 2" | sed 's/^/      /'; ok test "$(photo "$id1") $(photo "$id2")" = "$s1 $s2"
+  d="identifiant inconnu : refusé, rien n'a changé"; ok contient "Rien n'a été" "$(vmx 'gulo-service restaurer immich --instantane 0123abcd --oui')"; ok test "$(photo "$id2")" = "$s2"
+
+  d="quarante sauvegardes datées, de 1 à 400 jours : les anciennes sont effacées, le dépôt est sain"
+  vmx '. /root/r; for j in $(seq 400 -20 20) $(seq 19 -1 1); do echo $j > /srv/burrow/immich/upload/age
+      restic backup -q --time "$(date -d "-$j days" "+%F %T")" --tag immich /srv/burrow/immich/{upload,dump,.config/immich.env}; done; echo 0 > /srv/burrow/immich/upload/age
+    ids | wc -l; gulo-service sauvegarder immich > /dev/null 2>&1; ids; restic check -q && echo SAIN' > "$W/ids"
+  sed 's/^/      /' "$W/ids"; k=$(grep -c '^[0-9a-f]* 20' "$W/ids"); ok test "$(($(head -n 1 "$W/ids") >= 40)) $((k >= 15 && k <= 28)) $(tail -n 1 "$W/ids")" = "1 1 SAIN"
+  d="aucune alerte ; la plus ancienne, une mensuelle, se restaure"; ok vmx '[ ! -s /var/log/gulos/alertes ]'
+  a=$(vmx ". /root/r; i=\$(ids | head -n 1 | cut -d' ' -f1); gulo-service restaurer immich --instantane \$i --oui > /dev/null 2>&1; cat /srv/burrow/immich/upload/age"); echo "      rendue : il y a $a jours"
+  ok test "$((a >= 300))" = 1; ok test "$(photo "$id1")" = "$s1"
+  d="puis la dernière"; vmx 'gulo-service restaurer immich --oui > /dev/null 2>&1'; ok test "$(vmx 'cat /srv/burrow/immich/upload/age')" = 0
+
+  d="disque d'un autre serveur : la phrase notée se tape, fausse puis bonne ; elle ne reste pas dans /run"
+  vmx 'cp -a /srv/burrow/sauvegardes /root/autre; printf notee > /root/notee; restic -q -r /root/autre --password-file /etc/gulos/sauvegarde.cle key passwd --new-password-file /root/notee'
+  r=$(vmx "printf 'fausse\nno tee\noui\n' | script -qec 'gulo-service restaurer immich --depot /root/autre' /dev/null"); tail -n 4 <<< "$r" | sed 's/^/      /'
+  ok contient "Cette phrase n'ouvre pas" "$r"; ok contient 'Immich restauré depuis /root/autre' "$r"
+  ok vmx 'cmp /etc/gulos/sauvegarde.cle /root/notee && [ ! -e /run/gulos-phrase ]'
   ;;
 retour)
   d="instantané, puis seconde photo"
