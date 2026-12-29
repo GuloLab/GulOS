@@ -1,0 +1,5 @@
+#!/bin/sh
+# Hunter ne s'annonce pas sur le réseau où il arrive (PROMPT.md, Hunter) : ni mDNS, ni recherche d'imprimantes. Pour imprimer :
+# sudo systemctl enable --now avahi-daemon cups-browsed. Master ne reprend pas ce crochet, Den y imprime (exclure-hunter).
+set -e
+systemctl disable avahi-daemon.service avahi-daemon.socket cups-browsed.service

@@ -5,7 +5,7 @@
 #@ acquisition labo | Acquisition : images E01, AFF et brutes, empreintes, identité des disques | Acquisition: E01, AFF and raw images, hashes, disk identity
 guymager ewf-tools dc3dd dcfldd gddrescue ddrescueview hashdeep xmount afflib-tools blktrace hdparm nvme-cli sg3-utils lshw dmidecode ssdeep
 #@ disques labo | Disques et fichiers : registre Windows, fichiers effacés, volumes chiffrés, chronologie | Disks and files: Windows registry, deleted files, encrypted volumes, timeline
-sleuthkit testdisk plaso yara regripper reglookup chntpw scalpel foremost magicrescue recoverjpeg rifiuti2 ext4magic extundelete dislocker sqlitebrowser okteta pst-utils undbx apfsprogs mdadm lvm2 xfsprogs f2fs-tools
+sleuthkit testdisk plaso yara regripper reglookup chntpw scalpel foremost magicrescue recoverjpeg rifiuti2 ext4magic dislocker sqlitebrowser okteta pst-utils undbx apfsprogs mdadm lvm2 xfsprogs f2fs-tools
 #@ formats labo | Formats Windows, macOS et machines virtuelles (libyal) | Windows, macOS and virtual machine formats (libyal)
 libvshadow-utils libbde-utils libfsntfs-utils libfsapfs-utils libfvde-utils libluksde-utils libesedb-utils libevtx-utils libevt-utils libregf-utils liblnk-utils libmsiecf-utils libvhdi-utils libvmdk-utils libqcow-utils libfsxfs-utils libfsext-utils libfshfs-utils libscca-utils
 #@ memoire labo | Mémoire et incidents : clés en mémoire, contrôle d'un système suspect | Memory and incidents: keys in memory, suspect system checks
@@ -15,11 +15,11 @@ adb fastboot libimobiledevice-utils libplist-utils ifuse ideviceinstaller apktoo
 #@ malveillants labo | Logiciels malveillants : débogage, désassemblage, VM sans réseau | Malware: debugging, disassembly, offline VM
 gdb edb-debugger binwalk upx-ucl strace ltrace readpe python3-pefile python3-capstone wabt checksec nasm patchelf virt-manager qemu-system-x86 qemu-utils ovmf libvirt-daemon-system
 #@ reseau attaque | Réseau : capture et analyse | Network: capture and analysis
-wireshark tshark tcpdump tcpflow ngrep suricata ettercap-graphical dsniff netsniff-ng python3-scapy mtr-tiny traceroute whois bind9-dnsutils ncat socat p0f ssldump tcpreplay proxychains4 torsocks hping3 fping sslsplit
+wireshark tshark tcpdump tcpflow ngrep suricata suricata-update ettercap-graphical dsniff netsniff-ng python3-scapy mtr-tiny traceroute whois bind9-dnsutils ncat socat p0f ssldump tcpreplay proxychains4 torsocks hping3 fping sslsplit
 #@ pentest attaque | Pentest réseau et Active Directory | Network and Active Directory pentest
 nmap ncrack masscan python3-impacket smbclient smbmap ldap-utils arp-scan netdiscover dnsrecon dnsenum fierce nbtscan onesixtyone snmp krb5-user freerdp3-x11 remmina ike-scan sshuttle rlwrap weevely samdump2 swaks
 #@ web attaque | Pentest web | Web pentest
-sqlmap ffuf gobuster dirb dirsearch whatweb wfuzz wafw00f sublist3r sslscan testssl.sh cadaver jq httpie postgresql-client default-mysql-client redis-tools
+sqlmap ffuf gobuster dirb dirsearch whatweb wfuzz wafw00f sslscan testssl.sh cadaver jq httpie postgresql-client default-mysql-client redis-tools
 #@ motsdepasse attaque | Mots de passe, calcul sur processeur et carte graphique | Passwords, CPU and GPU cracking
 hashcat john hydra medusa crunch cewl hashid ophcrack fcrackzip pdfcrack rarcrack bruteforce-luks bruteforce-salted-openssl pocl-opencl-icd mesa-opencl-icd
 #@ radio attaque | Sans-fil et radio | Wireless and radio

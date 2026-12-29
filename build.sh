@@ -99,6 +99,10 @@ if [[ " $edition ${EDITIONS:-} " == *" hunter "* ]]; then
   mkdir -p config/includes.chroot/usr/share/gulos
   cat "$root/editions/hunter/config/package-lists/hunter.list.chroot" "$root/tools/gulo-tools/paquets" \
     > config/includes.chroot/usr/share/gulos/arsenal
+  # Paquets demandés aussi par le bureau, ou par Den et Frenzy dans Master : retirer un domaine ne les emporte pas.
+  autres=("${layers[@]}"); for e in ${EDITIONS:-}; do [[ $e == hunter ]] || autres+=("$root/editions/$e/config"); done
+  for src in "${autres[@]}"; do [[ ! -d $src/package-lists ]] || cat "$src"/package-lists/*.list.chroot; done |
+    sed 's/#.*//' | tr -s ' \t' '\n' | sort -u > config/includes.chroot/usr/share/gulos/arsenal-garde
   printf '  - source: "/run/live/medium/live/arsenal.squashfs"\n    sourcefs: "squashfs"\n    destination: ""\n' \
     >> config/includes.chroot/etc/calamares/modules/unpackfs.conf
   # Installateur : page « Outils », un élément par domaine, tous cochés ; gulosdomaines retire ceux qui sont décochés.

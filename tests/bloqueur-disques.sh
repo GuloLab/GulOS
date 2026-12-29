@@ -48,6 +48,6 @@ disque apfs; mkapfs "$p" > /dev/null
 
 sync; for l in "${boucles[@]}"; do losetup -d "$l"; done; boucles=()
 for i in 1 2; do mv "$D/btrfs$i.sale" "$D/btrfs$i.img"; done
-l=$(losetup -rPf --show "$D/btrfs1.img"); r=$(btrfs inspect-internal dump-super "${l}p1" | awk '/^log_root\t/ {print $2}'); losetup -d "$l"
+l=$(losetup -rPf --show "$D/btrfs1.img"); until [[ -b ${l}p1 ]]; do sleep .1; done; r=$(btrfs inspect-internal dump-super "${l}p1" | awk '/^log_root\t/ {print $2}'); losetup -d "$l"
 [[ $r != 0 ]] || { echo "btrfs : journal propre" >&2; exit 1; }
 ls -s --block-size=M "$D"

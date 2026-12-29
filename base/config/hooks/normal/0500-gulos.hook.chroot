@@ -90,6 +90,12 @@ if command -v grub-mkfont >/dev/null 2>&1 && [ -d /boot/grub/themes/gulos ]; the
 	fi
 fi
 
+# Lanceur de Debian : il contourne start-installer, et le lecteur d'écran se tairait. Reste « Installer GulOS ».
+echo 'NoDisplay=true' >> /usr/share/applications/calamares.desktop
+
+# Assistant d'arrêt de unattended-upgrades (18 à 27 Mo) : lancé avec la mise à jour automatique (drop-ins), plus au démarrage.
+systemctl disable unattended-upgrades.service
+
 systemctl enable nftables.service gulos-selftest.service gulos-navigateur.service gulos-entretien.timer
 # Les instantanés encadrent les mises à jour ; en prendre aussi au démarrage et chaque heure remplirait le disque.
 systemctl disable snapper-boot.timer snapper-timeline.timer

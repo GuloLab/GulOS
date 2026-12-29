@@ -122,6 +122,16 @@ cmd "mount $q /mnt/ailleurs" > /dev/null
 verdict "disque monté ailleurs : rouvert, preuves identiques" "$(cas 'echo phrase-du-test | gulo-case ouvrir S1 --sur /mnt/ailleurs; gulo-case verifier S1' 120 | grep -c 'chaîne intacte\|empreinte identique')" 2
 cas 'gulo-case fermer S1' > /dev/null; cmd 'umount /mnt/ailleurs /mnt/fat' > /dev/null
 
+# Acquisition coupée en route : gardée, dite partielle, et la suivante prend un autre numéro.
+cas 'echo phrase-du-test | gulo-case nouvelle T3 --taille 1' > /dev/null
+cmd 'gulo-blocker verrouiller T-DEST' > /dev/null
+verdict "acquisition coupée : dite" "$(cas "(sleep 2; pkill -KILL ewfacquire) & gulo-case acquerir T3 $q e01 2>&1" 300 | grep -c 'P001, partielle')" 1
+cas "gulo-case acquerir T3 $s brut" 300 > /dev/null
+verdict "suivante : autre numéro, la partielle intacte et immuable" "$(cmd 'cd /home/test/Affaires/T3/preuves; ls P001.partielle P002.empreintes; lsattr P001.partielle | cut -c5; ls P001.empreintes 2> /dev/null' | grep -v @@ | tr '\n' ' ')" "P001.partielle P002.empreintes i "
+cas 'gulo-case rapport T3' 180 > /dev/null
+verdict "rapport : la partielle y est, sans empreinte" "$(cmd 'grep -c "P001</td>.*PARTIELLE" /home/test/Affaires/T3/exports/rapport-T3-*.html' | head -n 1)" 1
+cas 'gulo-case fermer T3' > /dev/null
+
 # Dossier reçu d'un tiers : ses fichiers sont du texte, ses liens ne se suivent pas.
 cas 'echo phrase-du-test | gulo-case nouvelle T2 --taille 1' > /dev/null
 cmd 'cd /home/test/Affaires/T2/preuves; for c in preuve format octets date; do printf "%s=\$(touch /root/EXECUTE)\n" $c; done > P001.empreintes; cp P001.empreintes "<b>.empreintes"; printf "<i>1\t<i>2\t<i>3\t<i>4\t<i>5\t<i>6\t0\n" >> ../journal/journal.tsv' > /dev/null
@@ -129,6 +139,9 @@ verdict "dossier reçu : champs invalides signalés" "$(cas 'gulo-case verifier 
 cas 'gulo-case rapport T2' 180 > /dev/null
 verdict "dossier reçu : aucune balise du journal dans le rapport" "$(cmd 'grep -c "<i>" /home/test/Affaires/T2/exports/rapport-T2-*.html' | head -n 1)" 0
 verdict "dossier reçu : rapport écrit, rien d'exécuté" "$(cmd 'grep -c "empreintes invalide" /home/test/Affaires/T2/exports/rapport-T2-*.html; ls /root/EXECUTE 2>/dev/null' | grep -v @@ | tr '\n' ' ')" "2 "
+# Le numéro qui suit P9223372036854775807 déborde : P-9223372036854775808
+cmd 'cd /home/test/Affaires/T2/preuves; touch P9223372036854775807.x; ln -s /etc/piege2 P-9223372036854775808.identite' > /dev/null
+verdict "dossier reçu : numéro de preuve qui déborde refusé, le lien n'est pas suivi" "$(cas "gulo-case acquerir T2 $s brut 2>&1" | grep -c 'numéro de preuve anormal') $(cmd 'ls /etc/piege2 2> /dev/null | wc -l' | head -n 1)" "1 0"
 cmd 'cd /home/test/Affaires/T2; mv journal vrai; mkdir /root/cible; cp vrai/journal.tsv /root/cible; ln -s /root/cible journal; cd /; umount /home/test/Affaires/T2; cryptsetup close gulo-affaire-test-T2; sha256sum /root/cible/journal.tsv > /root/cible.sha' > /dev/null
 verdict "dossier reçu : lien à la place du journal refusé" "$(cas 'echo phrase-du-test | gulo-case ouvrir T2' | grep -c "n'est pas ouvert")" 1
 verdict "dossier reçu : refermé, cible du lien intacte" "$(cmd 'mountpoint -q /home/test/Affaires/T2 && echo monté; ls /dev/mapper | grep T2; sha256sum --quiet -c /root/cible.sha && echo intacte' | head -n 1)" intacte

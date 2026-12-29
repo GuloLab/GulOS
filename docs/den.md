@@ -86,7 +86,7 @@ Rien n'est coché, sauf l'Essentiel. Une seule application par fonction ; les va
 | **Bureautique** | LibreOffice (Writer, Calc, Impress) en français et intégré à Plasma, Thunderbird, Skanpage, polices Carlito et Caladea (mêmes largeurs que Calibri et Cambria) | OnlyOffice |
 | **Création** | Krita, Inkscape, darktable, Kdenlive, Audacity, colord-kde | GIMP, Blender, Ardour, digiKam |
 | **Développement et IA locale** | Podman, Distrobox, VSCodium | Visual Studio Code, Alpaca (modèles locaux) |
-| **Famille** | Timekpr-nExt (temps d'écran) ; filtrage des applications avec malcontent, à essayer sous Plasma | |
+| **Famille** | Timekpr-nExt (temps d'écran)  | |
 | **Communication** | Signal, KDE Connect | Zoom, Discord |
 
 ## Décisions (2026-12-19)
@@ -117,11 +117,11 @@ virtuel (Kup), un second disque virtio (Vorta). Fichiers de test dans `/home/tes
 
 - Kup se règle dans Configuration du système ▸ Sauvegardes. Une sauvegarde « manuelle » se lance par le composant « État de
   sauvegarde » de Plasma, absent du tableau de bord par défaut (l'essai l'a lancée par D-Bus). Par défaut, le plan attend
-  25 heures d'utilisation et demande une confirmation.
+  25 heures d'utilisation et demande une confirmation. *Corrigé depuis : chaque jour, sans question (`/etc/xdg/kuprc`).*
 - Sur un disque ext4 formaté en root, la racine n'appartient qu'à root : Kup n'a pas pu y créer son dossier
   « Sauvegardes » et n'a rien dit. Passé après `chown` du dossier. exFAT et NTFS : non essayés.
 - Un disque externe n'apparaît dans Kup que s'il est branché avant l'ouverture de la fenêtre.
 - Vorta affiche « For simple and secure backup hosting, try BorgBase » (lien commercial) et des titres en anglais
   (« Add New Repository »). Le dossier du dépôt doit exister avant d'être choisi.
 - LibreOffice affiche à la première ouverture un assistant de bienvenue, puis « Astuce du jour » ; enregistrer en `.docx`
-  ou `.xlsx` demande de confirmer le format.
+  ou `.xlsx` demande de confirmer le format. *Corrigé depuis (`gulos.xcd`).*

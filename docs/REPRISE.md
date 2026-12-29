@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 27 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 29 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -56,6 +56,12 @@ reçus dans Hunter, rapport d'enquête de Master). Essais rejoués sur ces ISO, 
 `accueil.sh` (37 sur 37) ; Hunter : bloqueur 423 sur 423 en live, dossier d'enquête 30 sur 30, espaces 9 sur 9, `horloge.sh` ; Master : 47 sur 47 ;
 clé : 789 835 fichiers comparés, démarrage 155 sur 155, garde 4 sur 4, Kit installé, bloqueur actif dans Hunter seulement. Ne pas lancer plus de quatre
 VM pendant une construction : une installation pilotée à la souris a alors manqué un clic.
+
+**Finitions du 29 décembre, pas encore publiées.** Les sept ISO et la clé de Master ont été reconstruites pour essai (compression rapide). Aucun
+échec : Hunter, bloqueur 429 sur 429 en live, puis installé sous Secure Boot, dossiers 42 sur 42, espaces 41 sur 41 ; Ghost installé chiffré,
+urgence 58, destruction 3, hôte 44, trousse 19, et 17 pour une vraie construction par Tor, 0 fuite ; Master, 49 vérifications ; clé, cinq éditions
+démarrées en BIOS, UEFI et Secure Boot. La fenêtre de Ghost a reçu ses deux dernières corrections après sa reconstruction : essayées sur le système
+installé, pas dans une ISO. `tests/bloqueur.sh` compte désormais la carte SD ; `CHIFFRE=1` lance toute suite de Ghost sur un disque chiffré.
 
 VirtualBox (`tests/virtualbox.ps1`) n'a pas été rejoué sur ces ISO. Sur celles du matin, les sept démarraient en BIOS, UEFI et Secure Boot, avec des blocages intermittents quand la machine était chargée.
 
@@ -143,7 +149,7 @@ Limites connues :
 - **La clé de signature n'existe pas encore**, donc le dépôt des mises à jour non plus : ses outils sont prêts et essayés ([ADR 0012](adr/0012-depot-gulos.md)). D'ici là, un correctif de GulOS n'atteint pas un système installé. Même avec lui, l'installateur, la marque et ce que produisent les crochets de construction restent ceux de l'ISO.
 - **Frenzy, promis et pas écrits :** session Salon, `gulo game`, `gulo-game-check` et `gulo-gpu`. Ils attendent du matériel réel. Pas de pilote NVIDIA non plus, seulement le pilote libre ([frenzy.md](frenzy.md)).
 - **Den, promis et pas écrits :** l'assistant de reprise depuis Windows et le choix de la disposition du bureau au premier lancement. La reprise se fait à la main ([den.md](den.md#venir-de-windows)).
-- Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. L'installateur ne coche pas le chiffrement d'office, et il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).
+- Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. Il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
 - Menu de Plasma, vu dans Hunter : les icônes des catégories (Aide, Développement, Graphisme…) sont gris foncé sur fond sombre, peu lisibles.
@@ -160,7 +166,7 @@ Limites connues :
 - Haruna (Den) a affiché un quadrillage noir sur une vidéo, en VM sans carte graphique : à revoir sur du matériel réel.
 - Le pare-feu refuse toute connexion entrante sauf mDNS : KDE Connect (catalogue de Den) ne peut sans doute pas être joint. Non essayé ; ouvrir un port demande une décision.
 - Plasma et Frenzy installés avant le 19 décembre à 22 h 48 : écran noir possible au démarrage, qu'un changement de console (Ctrl+Alt+F2 puis F1) débloque. Corrigé par `sddm.service.d/gulos.conf`.
-- Archives RAR : aucune solution retenue. Clavier visuel : Maliit est livré sous Plasma, à activer dans les réglages du clavier virtuel.
+- Archives RAR : « Archives RAR (unar) » dans « Compléter GulOS », pas dans les ISO. Clavier visuel : Maliit est livré sous Plasma, à activer dans les réglages du clavier virtuel.
 - Sous VirtualBox, le menu GRUB affiche une boîte noire à la place du texte des entrées ; le démarrage se fait quand même. Sur un PC où tourne WSL2, VirtualBox passe par Hyper-V et devient lent : machine chargée (construction, autre VM, copie), des démarrages restent bloqués sur l'animation de démarrage, processeurs occupés, plus de 10 minutes (Den en BIOS, Kit et Ghost sous Secure Boot). Non reproduit machine au repos.
 - `gulo profile` n'est pas écrit : il dépend de l'[ADR 0009](adr/0009-bureaux-et-couleurs.md). Les installations antérieures à `gulo` n'ont pas de sous-volume `@snapshots` : les réinstaller.
 
@@ -168,7 +174,7 @@ Limites connues :
 
 - **Ghost :** un mainteneur nommé. La préversion 0.1.0 est sortie sans lui, par décision du responsable du projet, et le dit.
 - **Second bureau sur un système installé :** proposition dans l'[ADR 0009](adr/0009-bureaux-et-couleurs.md), rien n'est écrit.
-- **Licences :** la trousse de Ghost, image de Whonix modifiée, suit leur politique de marque telle que lue ; Whonix n'a pas été consulté. Les 14 paquets de micrologiciels non libres sont redistribuables sous conditions, dont un rappel des lois d'exportation sur la page de téléchargement. Les ISO ne contiennent aucun binaire de Canonical ni de Brave. Voir [licenses.md](licenses.md).
+- **Licences :** la trousse de Ghost, image de Whonix modifiée, suit leur politique de marque telle que lue ; Whonix n'a pas été consulté. Les 16 paquets de micrologiciels non libres sont redistribuables sous conditions, dont un rappel des lois d'exportation sur la page de téléchargement. Les ISO ne contiennent aucun binaire de Canonical ni de Brave. Voir [licenses.md](licenses.md).
 
 ## Règles du projet
 

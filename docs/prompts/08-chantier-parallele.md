@@ -184,7 +184,7 @@ Séparer toujours « essayé », « construit, non essayé » et « non fait ».
    l'essai bloquant depuis cette branche. Le retour d'un agent n'est pas une preuve.
 2. Une fusion à la fois. Après chacune : construire l'édition touchée, `tests/boot.sh`, puis prévenir les agents actifs si un
    fichier commun a changé.
-3. Le bloqueur de Hunter (`tests/bloqueur.sh`, 423 sur 423) et `tests/ghost.sh` se rejouent après tout changement du socle.
+3. Le bloqueur de Hunter (`tests/bloqueur.sh`, 429 sur 429) et `tests/ghost.sh` se rejouent après tout changement du socle.
 4. **Fin de vague :** un seul message à l'utilisateur, avec le bilan, les captures de la fenêtre, trois décisions au plus
    avec une recommandation, et la demande de pousser et de fusionner.
 5. Un agent bloqué deux fois sur la même cause s'arrête ; sa place va au suivant.

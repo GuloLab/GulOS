@@ -11,7 +11,7 @@ pack.
 |---|---|
 | **Serveur domestique (Burrow, le terrier)** | Édition : allumé en permanence, administré à distance, il *doit* écouter le réseau, ce que le socle interdit partout ailleurs |
 | Développement, création, IA locale | Pack de Den |
-| Dépannage | Entrée « Réparer GulOS » dans chaque ISO |
+| Dépannage | Guide [reparer.md](../reparer.md), à suivre depuis une clé GulOS |
 | Éducation, enfants | Pack « Famille » de Den |
 | Console de salon | Session « Salon » de Frenzy |
 

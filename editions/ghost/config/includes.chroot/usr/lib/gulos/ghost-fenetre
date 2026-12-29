@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # Fenêtre « Ghost » (prompt 31, lot 5) : état du réseau mesuré, identités, réseau, urgence. Elle ne fait rien seule :
 # tout passe par pkexec : ghost-etat (lecture), ghost-action (liste fermée) ou ghost-urgence, qui appellent gulo-ghost.
-import os, re, random, subprocess, threading
+import base64, os, re, random, subprocess, threading
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -19,6 +19,9 @@ ICONE = "/usr/share/gulos/icone.png"  # l'emblème de Ghost
 AVERTISSEMENT = t("Ghost n'a passé aucun audit indépendant. Si votre sécurité ou votre liberté en dépendent, utilisez Tails : tails.net",
                   "Ghost has not been through any independent audit. If your safety or your freedom depends on it, use Tails: tails.net")
 VU = os.path.join(GLib.get_user_config_dir(), "gulos-ghost-vu")
+LIVE = "boot=live" in open("/proc/cmdline").read().split()
+# remote-viewer demanderait à GNOME de neutraliser ses raccourcis : Couper, Éteindre et Détruire partiraient dans le poste
+os.environ["SPICE_NOGRAB"] = "1"
 COULEURS = ["#3465a4", "#4e9a06", "#c4a000", "#75507b", "#ce5c00", "#06989a", "#a40000", "#5c3566"]
 
 
@@ -32,6 +35,18 @@ def plus_tard(args, fin=None, entree=None):  # pkexec dans un fil : la fenêtre 
         r = lancer(args, entree)
         if fin: GLib.idle_add(lambda: fin(*r) and False)  # False : une seule fois
     threading.Thread(target=fil, daemon=True).start()
+
+
+def incorporer(chemin, texte):
+    """Certificats posés à côté d'un .ovpn : mis dans le texte envoyé, car root n'ouvre aucun fichier désigné par l'utilisateur."""
+    def bloc(m):
+        nom, f, reste = m[1], os.path.basename(m[2].strip("\"'")), m[3].strip()
+        try:
+            with open(os.path.join(os.path.dirname(chemin), f), "rb") as h: d = h.read(65536)
+        except OSError: return m[0]  # gulo-ghost dira lequel manque
+        d = base64.encodebytes(d).decode() if nom == "pkcs12" else d.decode(errors="replace")
+        return (f"key-direction {reste}\n" if nom == "tls-auth" and reste in ("0", "1") else "") + f"<{nom}>\n{d.strip()}\n</{nom}>"
+    return re.sub(r"""^[ \t]*(ca|cert|key|tls-auth|tls-crypt-v2|tls-crypt|pkcs12)[ \t]+("[^"\n]+"|'[^'\n]+'|[^\s\[]\S*)([^\n]*)$""", bloc, texte, flags=re.M)
 
 
 class Ghost(Gtk.Window):
@@ -85,12 +100,19 @@ class Ghost(Gtk.Window):
         bas = Gtk.Box(spacing=6)
         n = Gtk.Button(label=t("Nouvelle identité jetable", "New disposable identity"))
         n.connect("clicked", self.nouvelle)
+        a = Gtk.Button(label=t("Identité gardée…", "Kept identity…"))
+        a.connect("clicked", self.gardee)
         u = Gtk.Button(label=t("Urgence", "Emergency"))
         u.get_style_context().add_class("destructive-action")
         u.connect("clicked", self.urgence)
         bas.pack_start(n, True, True, 0)
+        bas.pack_start(a, True, True, 0)
         bas.pack_end(u, False, False, 0)
         b.pack_start(bas, False, False, 0)
+        if not LIVE:  # la clé ne se modifie pas
+            m = Gtk.Button(label=t("Mettre à jour Tor Browser et les logiciels des identités (10 à 50 min)", "Update Tor Browser and the software of identities (10 to 50 min)"))
+            m.connect("clicked", lambda *_: self.faire([ACTION, "trousse"]))
+            b.pack_start(m, False, False, 0)
         self.message = Gtk.Label(xalign=0, wrap=True, selectable=True)
         b.pack_start(self.message, False, False, 0)
 
@@ -116,7 +138,11 @@ class Ghost(Gtk.Window):
         style.add_class("bon" if protege else "attention")
         self.etat.set_markup('<span size="x-large" weight="bold">%s</span>' % GLib.markup_escape_text((t("Protégé : ", "Protected: ") if protege else t("Non connecté : ", "Not connected: ")) + dit))
 
+    dit_liste = None
+
     def vu_liste(self, code, dit):
+        if dit == self.dit_liste: return  # la refaire toutes les 5 s ferait perdre un clic en cours, et la place au clavier
+        self.dit_liste = dit
         for e in self.liste.get_children(): self.liste.remove(e)
         for nom, n in re.findall(r"^([a-z][a-z0-9]*) (?:ouverte \(écran|open \(screen) (\d+)\)$", dit, re.M):
             l = Gtk.Box(spacing=6)
@@ -126,7 +152,7 @@ class Ghost(Gtk.Window):
             f = Gtk.Button(label=t("Fermer", "Close"))
             f.connect("clicked", lambda _, x=nom: self.faire([ACTION, "fermer", x]))
             v = Gtk.Button(label=t("Voir", "View"))
-            v.connect("clicked", lambda _, x=n: subprocess.Popen(["remote-viewer", "--title", "Ghost",
+            v.connect("clicked", lambda _, x=n, i=nom: subprocess.Popen(["remote-viewer", "--title", f"Ghost : {i}" if FR else f"Ghost: {i}",
                                                                    f"spice+unix:///run/gulos-ghost/ecrans/{x}/poste.sock"]))
             l.pack_end(f, False, False, 0)
             l.pack_end(v, False, False, 0)
@@ -160,12 +186,42 @@ class Ghost(Gtk.Window):
         if m in ("tor", "hors-ligne"): return self.faire([ACTION, "reseau", m])
         if not f: return self.message.set_text(t("choisir d'abord un fichier", "choose a file first"))
         with open(f, encoding="utf-8", errors="replace") as h: c = h.read(1048576)  # lu par vous, pas par root
+        c = incorporer(f, c)
         entree = c if m == "pont" else f"{self.ident.get_text()}\n{self.mdp.get_text()}\n{c}"
         self.mdp.set_text("")
         self.faire([ACTION, "reseau", m], entree)
 
     def nouvelle(self, *_):
         self.faire([ACTION, "ouvrir", "j" + "".join(random.choices("abcdefghijkmnpqrstuvwxyz23456789", k=6))])
+
+    def champ(self, d, nom, clair=False):
+        e = Gtk.Entry(visibility=clair)  # nom au-dessus : dans le champ, il s'efface dès qu'on y entre
+        d.get_content_area().add(Gtk.Label(label=nom, xalign=0, mnemonic_widget=e))
+        d.get_content_area().add(e)
+        return e
+
+    def gardee(self, *_):  # créer ou rouvrir ; jamais « Document suspect », où aucun fichier ne peut encore entrer
+        if LIVE: return self.message.set_text(t("Session live : rien n'y est gardé après l'extinction. Installez Ghost pour avoir des identités gardées.",
+                                                "Live session: nothing is kept after power-off. Install Ghost to have kept identities."))
+        d = self.dialogue(t("Identité gardée", "Kept identity"), t(
+            "Pour en rouvrir une, redonnez son nom, son espace et sa phrase de passe. Ghost n'écrit ni le nom ni la phrase : sans eux, elle est perdue.",
+            "To open one again, give its name, its kind and its passphrase. Ghost writes down neither: without them, it is lost."))
+        r, choix = None, {}
+        for k, dit in (("persistant", t("Persistant : gardé et chiffré, sort par Tor", "Persistent: kept and encrypted, goes out through Tor")),
+                       ("coffre", t("Coffre : gardé et chiffré, sans aucun réseau", "Vault: kept and encrypted, no network at all"))):
+            r = choix[k] = Gtk.RadioButton.new_with_label_from_widget(r, dit)
+            d.get_content_area().add(r)
+        nom = self.champ(d, t("Nom (lettres minuscules et chiffres, 16 au plus)", "Name (lowercase letters and digits, 16 at most)"), True)
+        p = self.champ(d, t("Phrase de passe (8 caractères au moins)", "Passphrase (at least 8 characters)"))
+        q = self.champ(d, t("La même, encore (à la création seulement)", "The same, again (only when creating it)"))
+        d.add_buttons(t("Annuler", "Cancel"), Gtk.ResponseType.CANCEL, t("Ouvrir", "Open"), Gtk.ResponseType.OK)
+        d.show_all()
+        code, n, v = d.run(), nom.get_text().strip(), f"{p.get_text()}\n{q.get_text()}\n"
+        k = next(k for k, r in choix.items() if r.get_active())
+        d.destroy()
+        if code != Gtk.ResponseType.OK: return
+        if not re.fullmatch("[a-z][a-z0-9]{0,15}", n): return self.message.set_text(t("nom : lettres minuscules et chiffres, 16 au plus", "name: lowercase letters and digits, 16 at most"))
+        self.faire([ACTION, "ouvrir", n, k], v)
 
     def dialogue(self, titre, texte):
         d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
@@ -197,14 +253,9 @@ class Ghost(Gtk.Window):
         try: lim = open("/usr/share/gulos/ghost/limites%s.txt" % t("", ".en"), encoding="utf-8").read().replace("\n  ", " ")
         except OSError: lim = ""
         d = self.dialogue(t("Armer Détruire", "Arm Destroy"), lim)
-        champs = []
-        for clair, nom in ((False, t("Phrase de passe du disque", "Disk passphrase")), (True, t("Tapez le mot « détruire »", "Type the word 'destroy'")),
+        champs = [self.champ(d, nom, clair) for clair, nom in ((False, t("Phrase de passe du disque", "Disk passphrase")), (True, t("Tapez le mot « détruire »", "Type the word 'destroy'")),
                            (False, t("Phrase de destruction (12 caractères au moins)", "Destruction passphrase (at least 12 characters)")),
-                           (False, t("La même, encore", "The same, again"))):
-            e = Gtk.Entry(visibility=clair)  # nom au-dessus : dans le champ, il s'efface dès qu'on y entre
-            d.get_content_area().add(Gtk.Label(label=nom, xalign=0, mnemonic_widget=e))
-            d.get_content_area().add(e)
-            champs.append(e)
+                           (False, t("La même, encore", "The same, again")))]
         d.add_buttons(t("Annuler", "Cancel"), Gtk.ResponseType.CANCEL, t("Armer", "Arm"), Gtk.ResponseType.OK)
         d.show_all()
         r, v = d.run(), [e.get_text() for e in champs]

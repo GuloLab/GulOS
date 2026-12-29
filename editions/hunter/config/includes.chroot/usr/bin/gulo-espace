@@ -74,6 +74,7 @@ reseau() { # espace [destinations autorisées...] ; sans destination, tout est p
     ip -n "$ns" link set eth0 up; ip -n "$ns" route add default via "10.213.$i.1"
   fi
   sysctl -qw "net.ipv4.conf.$h.forwarding=1" "net.ipv4.conf.$sortie.forwarding=1"
+  for dest in "${hors[@]}"; do entree+="ip saddr $dest return; "; done
   for dest in "$@"; do
     r=$(ip -4 route get "${dest%/*}" 2> /dev/null) && v=$(sed -n '1s/.* dev \([^ ]*\).*/\1/p' <<< "$r") && [[ -n $v && $v != lo ]] || continue
     sysctl -qw "net.ipv4.conf.$v.forwarding=1"; adresse=${adresse:-$(sed -n '1s/.* src \([^ ]*\).*/\1/p' <<< "$r")}
@@ -97,7 +98,8 @@ N
     nft add rule inet filter gulos_espaces oifname "$h" ct status dnat accept
     nft add rule inet filter gulos_espaces iifname "$h" jump "gulos_$e"
   }
-  if (($#)); then
+  if (($#)); then # les exclus d'abord : le serveur de noms peut en être
+    for dest in "${hors[@]}"; do nft add rule inet filter "gulos_$e" ip daddr "$dest" counter drop || refusees; done
     for r in $(sed -n 's/^nameserver //p' "/etc/netns/$ns/resolv.conf"); do
       nft add rule inet filter "gulos_$e" ip daddr "$r" meta l4proto '{ tcp, udp }' th dport 53 accept
     done
@@ -142,8 +144,9 @@ confier() { # carte destinations... : le filtre est posé sur la carte encore é
 }
 filtrer() { # destinations : à la sortie de la carte, donc aussi pour les paquets fabriqués par nmap ou scapy. ARP et Wi-Fi brut passent.
   local c d ns=gulos-attaque l=''; read -r c _ < $carte
-  for d in "$@" 224.0.0.0/4 255.255.255.255; do l+="ip daddr $d accept; "; done
+  for d in "${hors[@]}"; do l+="ip daddr $d counter drop; "; done
   for d in $(sed -n 's/^nameserver //p' /etc/netns/$ns/resolv.conf); do l+="ip daddr $d meta l4proto { tcp, udp } th dport 53 accept; "; done
+  for d in "$@" 224.0.0.0/4 255.255.255.255; do l+="ip daddr $d accept; "; done
   # ip link : le nom d'aujourd'hui, si airmon-ng l'a changé
   ip -n $ns link show "$c" > /dev/null 2>&1 || c=$(ip -n $ns -o link show | awk -F': ' '$2 != "lo" {print $2; exit}')
   ip netns exec $ns nft -f - <<N || return 1
@@ -172,13 +175,17 @@ affaire() { # affaire type : le dossier doit être ouvert ; écrit le périmètr
   perimetre=$(sed -n 's/.*perimetre=\(.*\) taille=.*/\1/p' <<< "$l")
 }
 
-cibles() { # périmètre en texte libre : adresses et réseaux IPv4, noms résolus maintenant
-  local m o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
-  for m in $(tr ',;()' '    ' <<< "$1"); do
-    if [[ $m =~ ^$o(\.$o){3}(/(3[0-2]|[12]?[0-9]))?$ ]]; then echo "$m"
-    elif [[ $m =~ ^[0-9]+(\.[0-9]+)+([/:-][0-9-]*)?$ ]]; then echo "!$m" # ni nom ni adresse : à dire, pas à deviner
-    elif [[ $m =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
-      if [[ -e $carte ]]; then ip netns exec gulos-attaque getent ahostsv4 "$m"; else getent ahostsv4 "$m"; fi | awk '{print $1}' | sort -u; fi
+cibles() { # périmètre en texte libre : adresses et réseaux IPv4, noms résolus maintenant. « -x » : exclu (« !x » dans le texte) ;
+  # « ?x » : ni l'un ni l'autre, à dire et non à deviner. Les mots ordinaires (« contrat n° 12 ») passent sans bruit.
+  local m s r o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  set -f # « *.exemple.fr » n'est pas un nom de fichier
+  for m in $(tr ',;()' '    ' <<< "$1" | sed 's/! */!/g'); do
+    s=; [[ $m != !* ]] || { s=-; m=${m#!}; }
+    if [[ $m =~ ^$o(\.$o){3}(/(3[0-2]|[12]?[0-9]))?$ ]]; then echo "$s$m"
+    elif [[ $m =~ ^([A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]*$ ]]; then
+      r=$(if [[ -e $carte ]]; then ip netns exec gulos-attaque getent ahostsv4 "$m"; else getent ahostsv4 "$m"; fi | awk '{print $1}' | sort -u)
+      if [[ -n $r ]]; then sed "s/^/$s/" <<< "$r"; else echo "?$s$m"; fi
+    elif [[ -n $s || $m == *[.:/]*[A-Za-z0-9]* ]]; then echo "?$s$m"; fi # IPv6, plage « a-b », masque décimal, adresse impossible
   done
 }
 
@@ -193,7 +200,7 @@ bus() { # le bus de session réduit à l'accessibilité (Orca) et aux notificati
 a_root() { # dossier, créé au besoin ; un seul appel dit type, droits et propriétaire : rien à échanger entre deux contrôles
   mkdir -m 755 "$1" 2> /dev/null; [[ $(stat -c %u:%f "$1") == 0:41ed ]] || erreur "$1 n'est pas à root." "$1 is not owned by root."
 }
-info='' adresse='' nom_carte=''
+info='' adresse='' nom_carte='' hors=() # hors : adresses exclues du périmètre
 lancer() { # espace couleur titre propriétés... -- commande...
   local e=$1 c=$2 titre=$3 p=() rt=/run/user/$uid tmp=/tmp/gulos-espaces f
   shift 3
@@ -223,10 +230,20 @@ case $espace in
     a=${1:-}; [[ $a != --interface ]] || a=''; [[ $a != "${1:-}" ]] || shift || true
     c=; if [[ ${1:-} == --interface ]]; then c=${2:-}; [[ -n $c ]] || usage; shift 2; fi
     affaire "$a" pentest; a=$af
+    # Un hôte exclu par contrat ne doit pas être atteint : une exclusion mal comprise arrête tout, elle ne s'ignore pas.
+    i=$(sed -n "s/^exclusions='\([^']*\)'.*/\1/p" /usr/bin/gulo-case); [[ -n $i ]] || erreur "gulo-case illisible." "gulo-case cannot be read."
+    i=$(LC_ALL=C.UTF-8 grep -aoiP "$i" <<< "$perimetre" | head -n 1)
+    [[ -z $i ]] || erreur "« $i » dans le périmètre déclaré : cette exclusion n'est pas lue. Créer une affaire dont le périmètre porte un « ! » devant chaque adresse exclue." \
+      "“$i” in the declared scope: that exclusion is not understood. Create a case whose scope has a “!” before each excluded address."
     mapfile -t d < <(cibles "$perimetre"); ignore=
-    for i in "${!d[@]}"; do [[ ${d[i]} != !* ]] || { ignore+=" ${d[i]#!}"; unset "d[i]"; }; done
-    [[ -z $ignore ]] || { ignore=$(t "périmètre, ignoré (ni adresse, ni réseau IPv4) :$ignore" "scope, ignored (neither an IPv4 address nor network):$ignore"); echo "$ignore" >&2; }
-    trap '"$0" _rendre' EXIT # tout échec d'ici à l'ouverture : la carte ne reste pas dans un espace fermé
+    for i in "${!d[@]}"; do case ${d[i]} in
+      \?-*) erreur "exclusion illisible ou nom introuvable : « ${d[i]#??} ». Rien n'est ouvert." "unreadable exclusion, or name not found: “${d[i]#??}”. Nothing was opened." ;;
+      \?*) ignore+=" ${d[i]#?}"; unset "d[i]" ;;
+      -*) hors+=("${d[i]#-}"); unset "d[i]" ;;
+    esac; done
+    [[ -z $ignore ]] || { ignore=$(t "périmètre, ignoré (ni adresse, ni réseau IPv4, ni nom connu) :$ignore" "scope, ignored (no IPv4 address or network, no known name):$ignore"); echo "$ignore" >&2; }
+    exec 8> $carte.verrou; flock 8 # la fermeture d'une autre fenêtre ne reprend pas la carte pendant que celle-ci s'ouvre
+    trap 'flock -u 8; "$0" _rendre' EXIT # tout échec d'ici à l'ouverture : la carte ne reste pas dans un espace fermé
     ((${#d[@]})) || erreur "aucune adresse dans le périmètre déclaré : « $perimetre »." "no address in the declared scope: “$perimetre”."
     if [[ -n $c && $c != "$(cut -d' ' -f1 $carte 2> /dev/null)" ]]; then rendre; confier "$c" "${d[@]}"; fi
     if [[ -e $carte ]]; then
@@ -238,10 +255,14 @@ case $espace in
       info=$(t "une cible du périmètre qui se connecte à ${adresse:-ce PC} arrive dans cet espace" "a target in scope that connects to ${adresse:-this PC} lands in this space")
     fi
     info+=${ignore:+ ; $ignore}
-    logger -t gulo-espace -- "attaque, affaire $a, périmètre : ${d[*]}"
+    for i in $(sed -n 's/^nameserver //p' /etc/netns/gulos-attaque/resolv.conf); do
+      [[ " ${hors[*]} " != *" $i "* ]] || info+=" ; $(t "serveur de noms $i exclu : aucun nom ne se résout ici" "name server $i excluded: no name resolves here")"
+    done
+    logger -t gulo-espace -- "attaque, affaire $a, périmètre : ${d[*]}${hors:+ ; exclus : ${hors[*]}}"
     lancer attaque 31 "ATTAQUE · $a" NetworkNamespacePath=/run/netns/gulos-attaque "InaccessiblePaths=-$maison/Affaires" \
       "ExecStopPost=+/usr/bin/nsenter -t 1 -m -n /usr/bin/gulo-espace _rendre" -- "$@" && trap - EXIT ;;
   _rendre) # à la fermeture d'une fenêtre d'Attaque : la carte revient avec la dernière
+    exec 8> $carte.verrou; flock 8
     systemctl list-units --plain --no-legend --state=active 'gulos-attaque-*.service' | grep -q . || rendre ;;
   enquete)
     affaire "${1:-}" any; shift || true; a=$af
@@ -257,5 +278,5 @@ case $espace in
       t "$e : $( ((k)) && echo ouvert || echo fermé)" "$e: $( ((k)) && echo open || echo closed)"
     done
     if [[ -e $carte ]]; then t "  attaque : carte $(cut -d' ' -f1 $carte)" "  attaque: card $(cut -d' ' -f1 $carte)"; ip netns exec gulos-attaque nft list table netdev gulos
-    else nft list chain inet filter gulos_attaque; fi 2>/dev/null | grep -oE 'ip daddr [^ ]*|^  attaque.*' | sed 's/^ip/  attaque → ip/' ;;
+    else nft list chain inet filter gulos_attaque; fi 2>/dev/null | grep -v drop | grep -oE 'ip daddr [^ ]*|^  attaque.*' | sed 's/^ip/  attaque → ip/' ;;
 esac

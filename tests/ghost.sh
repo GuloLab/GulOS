@@ -11,7 +11,8 @@
 #   SUITE=mtu tests/ghost.sh <disque>                     essai ciblé : lien de la box rétréci, web d'alice sans puis avec clamp du MSS
 #   TEMOIN=1 tests/ghost.sh <disque>          passerelle sabotée : réussit si la capture voit la fuite
 #   SUITE=hote tests/ghost.sh <disque>                    lot 5 : USBGuard, micro, caméra, écran de connexion, fenêtre « Ghost »
-#   SUITE=urgence|nuke|coupure tests/ghost.sh <disque d'un Ghost chiffré, phrase azqwm1, noyau sur ttyS1>
+#   CHIFFRE=1 tests/ghost.sh <disque>                     n'importe quelle suite sur un Ghost chiffré (phrase azqwm1, noyau sur ttyS1)
+#   SUITE=urgence|nuke|coupure tests/ghost.sh <disque d'un Ghost chiffré, comme ci-dessus>
 #                                             Couper, Éteindre, Détruire ; l'extérieur tape les phrases de l'initramfs
 # Hôte Ghost dans une VM, passerelles et postes de Whonix dans la sienne. La preuve vient de l'extérieur de l'hôte :
 # capture réseau de l'allumage à l'arrêt, et recherche de traces dans son disque éteint.
@@ -63,11 +64,11 @@ public=$(curl -fsS --retry 5 --retry-all-errors https://check.torproject.org/api
 printf %s "$public" > "$d/public"; truncate -s 1M "$d/public"
 cat "${PONTS:-/dev/null}" | tr -d '\r' > "$T/$v.ponts"; cp "$T/$v.ponts" "$d/ponts"; truncate -s 1M "$d/ponts"
 cred() { echo "value=io.systemd.credential.binary:$1=$(printf %s "$2" | base64 -w0)"; }
-lan='' hors='' urg='' son=''
-if [[ ${SUITE:-} =~ ^(urgence|nuke|coupure)$ ]]; then # invite de l'initramfs sur ttyS1, et une clé USB à retirer
-  urg=1; truncate -s 8M "$d/cle"
-  lan="-chardev socket,id=c1,path=$d/console,server=on,wait=off -serial chardev:c1
-  -drive if=none,id=cle,format=raw,file=$d/cle -device usb-storage,drive=cle,id=cleusb,serial=GHOSTCLE"
+lan='' hors='' urg='' son='' inv=''
+if [[ ${SUITE:-} =~ ^(urgence|nuke|coupure)$ ]]; then CHIFFRE=1 urg=1; truncate -s 8M "$d/cle" # une clé USB à retirer
+  lan="-drive if=none,id=cle,format=raw,file=$d/cle -device usb-storage,drive=cle,id=cleusb,serial=GHOSTCLE"; fi
+if [[ -n ${CHIFFRE:-} ]]; then # invite de l'initramfs sur ttyS1
+  inv="-chardev socket,id=c1,path=$d/console,server=on,wait=off -serial chardev:c1"
   python3 - "$d" > /dev/null 2>&1 <<'P' &
 import os, re, socket, sys, threading, time
 d = sys.argv[1]
@@ -105,7 +106,7 @@ if [[ ${SUITE:-} =~ ^(vpn|mtu|wg)$ ]]; then # la carte habituelle reste débranc
   -device virtio-net-pci,netdev=n1,mac=52:54:00:88:00:02 -object filter-dump,id=f1,netdev=n1,file=$d/lan.pcap"
 fi
 demarrer() {
-VM_NET=',net=192.168.77.0/24' VM_PLUS="-m ${RAM:-14336} -smp ${COEURS:-12} $lan $son
+VM_NET=',net=192.168.77.0/24' VM_PLUS="-m ${RAM:-14336} -smp ${COEURS:-12} $lan $inv $son
   -drive if=none,id=s,format=raw,readonly=on,file=$d/script -device virtio-blk-pci,drive=s,serial=SCRIPT
   -drive if=none,id=p,format=raw,readonly=on,file=$d/public -device virtio-blk-pci,drive=p,serial=PUBLIC
   -drive if=none,id=o,format=raw,readonly=on,file=$d/ponts -device virtio-blk-pci,drive=o,serial=PONTS
@@ -216,7 +217,8 @@ for ((t = SECONDS; SECONDS - t < ${DUREE:-1500}; )); do
   esac; done
 done
 duree=$((SECONDS - t)); bash tests/vm.sh stop "$v"; [[ -z $lan || -n $urg ]] || bash tests/ghost-routeur.sh arreter "$d"
-if [[ -n $urg ]]; then kill $phr 2> /dev/null; sleep 2; [[ ! -e $d/detruit ]] || apres_destruction >> "$d/exterieur"
+[[ -z $inv ]] || kill $phr 2> /dev/null
+if [[ -n $urg ]]; then sleep 2; [[ ! -e $d/detruit ]] || apres_destruction >> "$d/exterieur"
   [[ ! -s $d/serial-avant.log ]] || { tr -d '\r' < "$j" >> "$d/serial-avant.log"; j=$d/serial-avant.log; }; fi
 
 if [[ -n ${TEMOIN:-} ]]; then

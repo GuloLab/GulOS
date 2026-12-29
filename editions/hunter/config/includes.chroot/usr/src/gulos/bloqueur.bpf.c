@@ -77,6 +77,8 @@ int BPF_PROG(bloquer_ioctl, struct file *f, unsigned int cmd, unsigned long arg,
 
 	if (ret || !est_peripherique(f))
 		return ret;
+	if ((cmd >> 8 & 0xff) == MMC_BLOCK_MAJOR) // eMMC et cartes SD : commandes brutes (MMC_IOC_CMD, MMC_IOC_MULTI_CMD)
+		return -EPERM;
 	switch (cmd) {
 	case SG_IO: // v3 (« S ») ou v4 (« Q ») : adresse de la commande à l'octet 24 ou 16
 		if (bpf_copy_from_user(entete, sizeof(entete), u) ||
@@ -109,7 +111,7 @@ int BPF_PROG(bloquer_ioctl_32, struct file *f, unsigned int cmd, unsigned long a
 {
 	if (ret || !est_peripherique(f))
 		return ret;
-	return cmd == SG_IO || (cmd >> 8 & 0xff) == 'N' || cmd == HDIO_DRIVE_CMD || cmd == HDIO_DRIVE_TASK ||
+	return cmd == SG_IO || (cmd >> 8 & 0xff) == 'N' || (cmd >> 8 & 0xff) == MMC_BLOCK_MAJOR || cmd == HDIO_DRIVE_CMD || cmd == HDIO_DRIVE_TASK ||
 	       cmd == HDIO_DRIVE_TASKFILE || cmd == ADD_NEW_DISK ? -EPERM : 0;
 }
 

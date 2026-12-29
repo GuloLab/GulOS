@@ -1,0 +1,6 @@
+#!/bin/sh
+# GameMode ne change le gouverneur du processeur que pour les membres de son groupe : le compte créé en fait partie
+# (la session live reprend cette liste, 0031-gulos-motdepasse).
+set -e
+sed -i 's/^defaultGroups: \[ /&gamemode, /' /etc/calamares/modules/users.conf
+grep -q '^defaultGroups: \[ gamemode, ' /etc/calamares/modules/users.conf

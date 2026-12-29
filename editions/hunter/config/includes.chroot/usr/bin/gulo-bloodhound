@@ -22,7 +22,7 @@ gulo-bloodhound effacer    efface ses comptes, ses données et ses images" "gulo
 gulo-bloodhound erase      erases its accounts, data and images"; exit 64 ;;
 esac
 
-((EUID)) || finir "À lancer sous votre compte, sans sudo." "Run it from your own account, without sudo."
+((EUID)) || finir "À lancer sous ton compte, sans sudo." "Run it from your own account, without sudo."
 [[ $(findmnt -no FSTYPE -T "$HOME") != overlay ]] || finir "BloodHound demande un GulOS installé : en session live, ses images rempliraient la mémoire." \
   "BloodHound needs an installed GulOS: in a live session its images would fill the memory."
 if ! podman container exists gulos-bh; then

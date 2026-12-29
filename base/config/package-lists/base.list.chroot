@@ -9,6 +9,8 @@ squashfs-tools zstd uuid-runtime util-linux-extra qt6-svg-plugins cryptsetup sys
 # Matériel
 firmware-linux firmware-ath9k-htc firmware-carl9170 firmware-misc-nonfree firmware-iwlwifi firmware-realtek firmware-atheros
 firmware-mediatek firmware-brcm80211 firmware-sof-signed
+# Haut-parleurs de portables récents (ampli CS35L41, L56) ; Wi-Fi Marvell (tablettes Surface)
+firmware-cirrus firmware-libertas
 firmware-amd-graphics firmware-intel-graphics firmware-nvidia-graphics
 intel-microcode amd64-microcode
 # Retour arrière (gulo)

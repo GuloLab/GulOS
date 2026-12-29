@@ -46,6 +46,10 @@ partitions est lue) ; matériel branché avant le démarrage de Hunter et touch�
 - `gulo-blocker vue` : périphérique loop en lecture seule. `gulo-blocker copie` : dm-snapshot dont les écritures restent
   en mémoire.
 - Installation depuis le live : le disque à installer s'ouvre en retapant son numéro de série.
+- **Réseau coupé** : les deux premières entrées du menu live (française et anglaise, touche `r`) démarrent sans NetworkManager, modem ni Bluetooth.
+  Rien ne sort du PC examiné. Pour retrouver le réseau, redémarrer sur l'entrée ordinaire.
+- Hunter ne s'annonce pas non plus sur le réseau : mDNS (`avahi-daemon`) et la recherche d'imprimantes (`cups-browsed`) sont arrêtés. Pour
+  imprimer : `sudo systemctl enable --now avahi-daemon cups-browsed`. Master garde ces services, que Den utilise.
 - Secours : `gulos.blocker=0` dans la ligne du noyau désactive tout, et `gulo-blocker etat` le dit.
 - Couche 5, `org.gulos.bloqueur` : applet de la barre de Plasma, toujours visible (bouclier vert, rouge dès qu'un disque
   est inscriptible ou que le bloqueur est coupé). Elle lit `gulo-blocker liste`, donc `/sys/block/*/ro`, toutes les
@@ -68,6 +72,9 @@ après, et compteurs d'écritures de QEMU. `blktrace` la recoupe de l'intérieur
 | Idem sous Secure Boot | 420 sur 420 | 0, et 0 écriture reçue |
 | ISO finale, live | 423 sur 423 | 0, et 0 écriture reçue |
 | ISO finale, installée chiffrée, sous Secure Boot | 423 sur 423 | 0, et 0 écriture reçue |
+
+Passe du 2026-12-29, ISO reconstruite avec les finitions, en live, puis installée sous Secure Boot : 429 sur 429 les deux fois, dont les commandes brutes vers une carte SD ou une
+mémoire eMMC, désormais refusées. Et si le disque du système tarde au démarrage, l'initramfs n'assemble plus les RAID branchés.
 
 Le bus USB de l'ISO finale a été rejoué six fois de plus en live : 129 sur 129 à chaque passe.
 
@@ -142,6 +149,9 @@ chaque ouverture.
   `sudo date -s "2026-12-24 10:00"` corrige la session sans toucher l'horloge matérielle (`timedatectl`, lui, l'écrirait).
   Essai : `editions/hunter/tests/horloge.sh <iso>`.
 - AFF4 n'est pas dans Debian : E01 et brut seulement.
+- **Acquisition interrompue** (disque qui lâche, câble débranché, dossier plein) : ce qui a été lu est gardé sous son numéro, en lecture
+  seule, avec un fichier `P001.partielle` et sans empreintes ; le rapport la montre comme partielle. La suivante prend un autre numéro :
+  rien n'est jamais écrasé.
 
 `editions/hunter/tests/case.sh <disque.qcow2>` démarre un Hunter installé avec deux témoins SATA de 64 Mo de données
 aléatoires, dont l'un a un secteur illisible à chaque lecture (QEMU `blkdebug`). L'empreinte attendue est calculée par
@@ -152,7 +162,8 @@ Passe du 2026-12-24, sur l'ISO du jour installée en clair : 30 vérifications s
 
 Passe du 2026-12-29, avec `--sur` : 38 vérifications sur 38 (disque protégé, FAT32 et mémoire vive refusés, disque absent dit,
 dossier rouvert depuis un autre point de montage). En live, 6 Go de mémoire : disque de 7 Go acquis vers un second disque, image
-identique, aucune écriture reçue par le témoin.
+identique, aucune écriture reçue par le témoin. Rejoué le même jour après les finitions : 42 sur 42, dont l'acquisition coupée en
+route, gardée comme partielle, et la numérotation qui ne réutilise aucun numéro.
 
 | Passe du 2026-12-21, Hunter installé chiffré + couche de la branche | Résultat |
 |---|---|
@@ -161,20 +172,31 @@ identique, aucune écriture reçue par le témoin.
 | Témoin abîmé, brut : image complète, secteur noté, remis à zéro, le reste identique | conforme |
 | Témoin abîmé, E01 : acquisition menée au bout, secteurs notés | conforme |
 | `lancer` : outil, version et commande au journal ; `verifier` : chaîne et 4 preuves intactes | conforme |
-| Preuve immuable et journal en ajout seul, même pour root ; retouche du journal détectée | conforme |
+| Preuve immuable et journal en ajout seul : root lui-même est refusé tant qu'il n'ôte pas l'attribut (`chattr`) ; une retouche faite ainsi est détectée par la chaîne d'empreintes, elle n'est pas empêchée | conforme |
 | Rapport HTML et PDF | conforme |
 | Témoins : écritures reçues (QEMU) ; empreintes | 0 ; inchangées |
 
 ## Arsenal
 
-241 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
+240 paquets de Debian 13 (`main` seulement, vérifié sur l'index de trixie), un domaine par ligne dans
 `editions/hunter/config/package-lists/hunter.list.chroot`. Aucun ne démarre seul : le crochet `0570-arsenal` désactive
 les services, sockets et minuteries que ces paquets activent (suricata, mises à jour de ClamAV, libvirt, podman,
 surveillance mdadm et LVM, chkrootkit, lynis…) ; chacun se lance à la demande. Pour une VM d'analyse :
 `sudo systemctl start libvirtd`, puis virt-manager. Disque qcow2, BIOS et UEFI
 essayés le 27 décembre 2026 sur Hunter installé, en ligne de commande (`virt-install`). `gulo-arsenal doctor [outil...]` passe
-17 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
+16 outils sur un échantillon fabriqué sur place, sans réseau. Le john de Debian est la version de base (md5crypt,
 bcrypt, DES… pas raw-md5) ; hashcat calcule en OpenCL sur le processeur (pocl) sans carte graphique.
+
+**Capturer sans `sudo`.** Le compte créé à l'installation, comme celui de la session live, est dans les groupes `wireshark` et
+`tcpdump` : Wireshark et Kismet écoutent les cartes sans droits d'administrateur. Un compte ajouté plus tard :
+`sudo usermod -aG wireshark,tcpdump <compte>`, puis rouvrir la session.
+
+**Suricata et ClamAV : leurs bases ne sont pas dans l'ISO.** Sans elles, Suricata n'alerte sur rien et ClamAV ne trouve rien. À
+charger avant l'intervention : `sudo suricata-update`, puis `sudo suricata -r capture.pcap -l <dossier>` ; `sudo freshclam`.
+`gulo arsenal liste` finit par la date de chaque base.
+
+**Retirés le 29 décembre 2026 :** radare2 (rizin et Cutter font le même travail, et la version reprise de Kali porte une faille
+connue), extundelete (ext4magic et TestDisk restent), sublist3r (ses sources en ligne ne répondent plus ; dnsrecon reste).
 
 **Volatility 3 et les mémoires de Windows : à préparer avant l'intervention.** Pour lire l'image mémoire d'un Windows, Volatility a
 besoin des symboles de sa version exacte. Il va les chercher en ligne chez Microsoft : sur place, sans réseau, `vol` ne liste
@@ -192,7 +214,7 @@ disparaît à l'arrêt : partir d'un Hunter installé.
 | Services en marche et ports en écoute en plus, au redémarrage | aucun |
 | Disque occupé ; mémoire au repos sans session | +4 071 Mo (3 405 → 7 476) ; ~700 Mo, inchangée |
 
-Taille de l'ISO (budget 5 Go) : à mesurer sur l'ISO finale. Retrait de dix outils un à un (`apt-get -s remove`) :
+Taille de l'ISO publiée : 3,55 Go (budget 5 Go). Retrait de dix outils un à un (`apt-get -s remove`) :
 nmap, wireshark, sleuthkit, hashcat, john, gdb, binwalk, yara et sqlmap n'emportent aucun autre outil de la liste ;
 aircrack-ng emporte wifite et bully, qui en dépendent.
 
@@ -212,7 +234,11 @@ bureau. Conséquence : un lien cliqué dans le Labo ne s'ouvre pas dans le navig
 - **Labo** (vert) : `PrivateNetwork=yes`, réseau coupé ; lit les preuves.
 - **Attaque** (rouge) : `gulo-espace attaque <affaire>`, affaire de pentest seulement ; espace réseau `gulos-attaque`
   dont la sortie (chaîne `inet filter gulos_attaque`) n'autorise que le DNS et les adresses du périmètre déclaré à la
-  création de l'affaire, le reste est compté puis refusé ; `~/Affaires` inaccessible. Deux façons de sortir :
+  création de l'affaire, le reste est compté puis refusé. **Hôte exclu par le contrat :** un « ! » devant son adresse,
+  `--pentest "10.0.0.0/24, !10.0.0.5"` ; il est bloqué avant tout le reste, serveur de noms compris : si c'est lui, aucun nom ne
+  se résout plus dans l'espace, qui le dit. Un « ! » par adresse : `!(a, b)` et une exclusion écrite en toutes lettres (« sauf »,
+  « hors », « sans », « not »…) sont refusés à la création, et une exclusion illisible n'ouvre rien ; `~/Affaires` inaccessible.
+  Deux façons de sortir :
   - **d'office**, à travers l'ordinateur, par la route de chaque cible : un VPN déjà connecté (`tun0`, `wg0`) est donc suivi. Une
     cible du périmètre qui se connecte à l'ordinateur (`nc -l`, retour de Metasploit) arrive dans l'espace, qui affiche
     l'adresse à lui donner. ARP, DHCP et le Wi-Fi brut n'y passent pas ;
@@ -249,6 +275,9 @@ hors périmètre.
 | Règles refusées par nftables, ou espace refusé après avoir reçu la carte | la carte revient à l'ordinateur |
 | Adresse impossible dans le périmètre (`192.168.1.300`) | ignorée, et dite dans le terminal de l'espace |
 | Depuis le menu : choix de la carte, mot de passe, terminal, retour de la connexion (vu à l'écran, à part) | conforme |
+
+Rejoué le même jour avec les exclusions du périmètre : 41 sur 41. Une adresse exclue (`!192.168.1.10`) reste injoignable, avec ou
+sans carte confiée ; une exclusion illisible empêche l'ouverture de l'espace.
 
 Non essayé : une vraie carte Wi-Fi, l'injection sur un vrai réseau, un vrai VPN de client.
 
@@ -305,7 +334,8 @@ Les signatures de ClamAV ne sont pas dans l'ISO : `sudo freshclam` les télécha
 Un arsenal gelé ne reçoit plus de correctifs de sécurité : dégeler dès l'affaire close.
 
 `gulo-tools` : les outils absents de Debian sont compilés depuis les sources signées de Kali et de Parrot par
-`tools/gulo-tools/construire`, sans ajouter leurs dépôts au système ([ADR 0003](adr/0003-fraicheur-materielle.md)). Leurs nouvelles
+`tools/gulo-tools/construire`, sans ajouter leurs dépôts au système ([ADR 0003](adr/0003-fraicheur-materielle.md)). Leurs sources exactes sont
+réunies dans `hunter-sources.tar`, à publier avec l'ISO. Leurs nouvelles
 versions viennent du dépôt de GulOS ([ADR 0012](adr/0012-depot-gulos.md)) ; `gulo update` met aussi à jour les outils pris chez leur
 éditeur, à la version que GulOS a contrôlée. Un arsenal gelé ne bouge pas.
 

@@ -11,11 +11,20 @@ systemctl mask avahi-daemon.service avahi-daemon.socket
 rm -f /etc/libvirt/qemu/networks/autostart/default.xml
 # Aucune application en ligne sur l'hôte : le navigateur est dans les postes (voir aussi usr/lib/gulos/install-browser).
 DEBIAN_FRONTEND=noninteractive apt-get purge --autoremove -y firefox-esr firefox-esr-l10n-fr gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
+# Fenêtre GTK de debconf, que rien n'ouvre ici : debconf passe au texte.
+DEBIAN_FRONTEND=noninteractive apt-get purge --autoremove -y libgtk3-perl libcairo-gobject-perl libcairo-perl libglib-object-introspection-perl libglib-perl
 rm -f /usr/share/applications/gulos-navigateur.desktop
 # Images, identités et relais d'entrée de Tor hors du système : sinon, les instantanés de snapper les garderaient.
 m=/etc/calamares/modules/mount.conf
 sed -i 's|^  - { mountPoint: /.snapshots, .*|&\n  - { mountPoint: /var/lib/gulos/ghost, subvolume: /@ghost }\n  - { mountPoint: /var/lib/tor, subvolume: /@tor }|' $m
 grep -q '/@tor }' $m
+# Installateur : chiffrement coché ; aucun espace d'échange, la mémoire des postes n'a pas à toucher le disque ; 5 Go de
+# mémoire, sans quoi aucune identité ne s'ouvre (gulo-ghost, place) ; 30 Go : système, images, identités gardées.
+m=/etc/calamares/modules
+sed -i 's/^userSwapChoices: .*/userSwapChoices: [ none ]\npreCheckEncryption: true/' $m/partition.conf
+grep -qx 'userSwapChoices: \[ none \]' $m/partition.conf
+sed -i -e 's/^\( *requiredStorage:\) .*/\1 30/' -e 's/^\( *requiredRam:\) .*/\1 5/' $m/welcome.conf
+grep -q 'requiredStorage: 30$' $m/welcome.conf; grep -q 'requiredRam: 5$' $m/welcome.conf
 # Sans mode choisi, Tor n'essaie rien ; gulo-ghost écrit le fichier inclus. Les ponts y figurent, d'où son dossier.
 printf 'DisableNetwork 1\n%%include /var/lib/tor/gulos/*.conf\n' >> /etc/tor/torrc
 install -d /var/lib/tor/gulos
@@ -35,8 +44,13 @@ grep -qx 'PresentDevicePolicy=allow' /etc/usbguard/usbguard-daemon.conf
 grep -qx 'ImplicitPolicyTarget=block' /etc/usbguard/usbguard-daemon.conf
 install -m 600 /dev/null /etc/usbguard/rules.conf
 systemctl enable usbguard.service
+# Son journal d'audit porte le numéro de série de chaque clé branchée : en mémoire, comme celui du système.
+sed -i 's|^AuditFilePath=.*|AuditFilePath=/run/usbguard-audit.log|' /etc/usbguard/usbguard-daemon.conf
+grep -qx 'AuditFilePath=/run/usbguard-audit.log' /etc/usbguard/usbguard-daemon.conf
 # Sans cette passerelle D-Bus, GNOME ne peut pas poser sa propre règle, qui permet tout tant que la session est ouverte.
 systemctl mask usbguard-dbus.service
+# Pas d'index des fichiers de l'hôte : il garderait le nom et le texte d'un fichier de ponts ou de VPN.
+systemctl --global mask localsearch-3.service localsearch-control-3.service localsearch-writeback-3.service
 # Le nom d'une identité, tapé dans un terminal, ne va pas dans l'historique du compte.
 echo "HISTIGNORE='*gulo-ghost*'" >> /etc/bash.bashrc
 # Installateur : page « Avant de choisir Ghost » (branding/gulos/notesqml.qml), juste après la première.

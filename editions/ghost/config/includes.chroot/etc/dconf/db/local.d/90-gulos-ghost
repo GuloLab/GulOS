@@ -1,4 +1,13 @@
-# Raccourcis d'urgence de Ghost (prompt 31, § 4) ; dconf update les compile (crochet 0570-ghost)
+# Compilé par dconf update (crochet 0570-ghost).
+# Ni fichiers récents ni applications utilisées : le fichier de ponts ou de VPN choisi y entrerait.
+[org/gnome/desktop/privacy]
+remember-recent-files=false
+remember-app-usage=false
+
+[org/gnome/shell]
+favorite-apps=['gulos-ghost.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop']
+
+# Raccourcis d'urgence de Ghost (prompt 31, § 4)
 [org/gnome/settings-daemon/plugins/media-keys]
 custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-couper/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-eteindre/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ghost-detruire/']
 

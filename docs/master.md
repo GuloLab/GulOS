@@ -31,7 +31,7 @@ dernière ligne en tête du `lowerdir` d'overlay.
 
 ## Menu
 
-`GulOS Kit` (k), `GulOS Den` (d), `GulOS Frenzy` (f), `GulOS Hunter` (h), `GulOS Ghost` (g), puis les sous-menus
+`GulOS Kit` (k), `GulOS Den` (d), `GulOS Frenzy` (f), `GulOS Hunter, réseau coupé` (r), `GulOS Hunter` (h), `GulOS Ghost` (g), puis les sous-menus
 `English` (n), `Affichage minimal` (s, sauf Ghost : GNOME n'y a que Wayland, qui ne s'ouvre pas sans pilote graphique) et `Outils` (o : mémoire, vérification du support, UEFI). Chaque entrée garde la
 ligne de démarrage de son édition, avec `module=<édition>` et l'initrd de son édition. La clé n'a pas d'ISOLINUX :
 live-build démarre déjà le BIOS par `grub-pc`, comme les éditions.
@@ -72,6 +72,21 @@ couche n'a de whiteout, dérouler les couches l'une après l'autre redonne l'arb
 Le noyau de WSL ne lit pas les squashfs en zstd : l'outil les monte par `squashfuse` (ajouté à
 `tools/setup-build-env.sh`), et overlay les empile. Seules les couches communes sont copiées (environ 5 Go), et il
 s'arrête sous 60 Go libres.
+
+## Tailles de la clé publiée (0.1.0, ISO du 27 décembre 2026)
+
+| Couche | Mo |
+|---|---|
+| commun | 1 064 |
+| kde | 538 |
+| den-hunter | 120 |
+| kit, den, frenzy, hunter, ghost | 193, 102, 192, 1 578, 188 |
+| whonix | 2 586 |
+| initrd des cinq éditions | 1 090 |
+| **ISO de la clé** | **7 688** |
+| Les cinq ISO séparées | 13 272 (**−42 %**) |
+
+Une clé de 8 Go suffit de peu, car sa taille réelle varie d'un fabricant à l'autre : 16 Go conseillés.
 
 ## Résultats (2026-12-21, zstd 3, Ghost de `gi3` provisoire)
 

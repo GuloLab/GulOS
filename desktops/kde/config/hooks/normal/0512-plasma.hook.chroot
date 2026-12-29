@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+# Rapports de plantage : la fenêtre de KDE s'ouvre toujours, mais rien ne part vers le serveur de KDE.
+systemctl --global mask drkonqi-sentry-postman.timer drkonqi-sentry-postman.path drkonqi-sentry-postman.service
+# « Bloc-notes » ou « notepad » dans le menu trouvent Kate. Une copie, que les mises à jour de Kate n'effacent pas.
+d=/usr/local/share/applications/org.kde.kate.desktop
+mkdir -p "${d%/*}"
+sed -e 's/^Keywords.*=.*/&notepad;notepad++;Bloc-notes;/' -e 's/^Exec=kate .*/TryExec=kate\n&/' \
+	/usr/share/applications/org.kde.kate.desktop > "$d"
+grep -q '^Keywords\[fr\]=.*;notepad++;' "$d"

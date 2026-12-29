@@ -26,8 +26,7 @@ téléphone et regarde une vidéo sans ouvrir un terminal, et rien d'inutile ne 
 | Réseau, son, impression | NetworkManager, PipeWire, CUPS |
 | Ajouter le reste | `gulo setup`, puis la logithèque |
 
-Toute autre application est un choix de l'utilisateur. La suite bureautique est proposée, pas imposée. Une
-fois Brave installé, proposer de retirer Firefox pour ne garder qu'un navigateur.
+Toute autre application est un choix de l'utilisateur. La suite bureautique est proposée, pas imposée.
 
 ## 2. Budgets
 
@@ -47,8 +46,7 @@ Mesurer dans des conditions identiques : même VM, 2 min après l'ouverture de s
   arrière-plan, modem, vignettes, polices, langues et firmwares inutiles au matériel installé.
 - **Démarrage à la demande** plutôt que suppression : Bluetooth si un adaptateur existe, impression au premier
   usage, modem si une clé est branchée.
-- Vieux PC : ne rien exiger au-delà de x86-64-v1 ; profil automatique sous 4 Go de RAM (zram, effets
-  coupés) ; disque mécanique et BIOS pris en charge.
+- Vieux PC : ne rien exiger au-delà de x86-64-v1 ; zram d'office ; disque mécanique et BIOS pris en charge.
 - Après chaque retrait, rejouer la liste de contrôle : Wi-Fi, Bluetooth, imprimante réseau, téléphone USB,
   clé NTFS et exFAT, luminosité, veille, trousseau, double écran, vidéo, scanner si choisi.
 

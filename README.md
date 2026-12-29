@@ -30,7 +30,7 @@ encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données e
 | Ghost | Anonyme ([à lire avant](#ghost)) | 4,1 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-ghost-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 | Master | Den, Frenzy et Hunter réunies, à installer | 3,7 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-master-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 | Burrow | Serveur domestique, sans bureau | 1,3 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-burrow-0.1.0-debian-amd64.iso) |
-| Clé Master | Kit, Den, Frenzy, Hunter et Ghost en live sur une seule clé | 7,7 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
+| Clé Master | Kit, Den, Frenzy, Hunter et Ghost en live sur une seule clé (USB de 16 Go conseillée) | 7,7 Go | [ISO (SourceForge)](https://sourceforge.net/projects/gulos/files/0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso/download) ou l'outil ci-dessous |
 
 Toutes les éditions sont aussi sur [SourceForge](https://sourceforge.net/projects/gulos/files/0.1.0/), chacune en un seul fichier. GitHub est souvent plus
 rapide, mais refuse les fichiers de plus de 2 Gio : les quatre grosses images y sont en morceaux. L'outil les télécharge, reprend
@@ -72,6 +72,8 @@ vérifiez que vos jeux tournent assez vite.
 système installé, il faut le réinstaller. C'est aussi le cas des 52 outils recompilés de Hunter et Master, d'Immich sur Burrow et de la passerelle Tor de Ghost.
 
 **Connexions.** Aucune télémétrie. Tout ce que GulOS contacte, pourquoi, et comment le couper : [docs/reseau.md](docs/reseau.md).
+
+**Une panne ?** PC qui ne démarre plus, mot de passe perdu, documents à récupérer : [Réparer GulOS](docs/reparer.md).
 
 ## Ghost
 

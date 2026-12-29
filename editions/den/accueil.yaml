@@ -10,14 +10,14 @@ intro:
   fr: "Commence par la sauvegarde : branche un disque externe, puis ouvre Configuration du système ▸ Sauvegardes, coche « Sauvegardes activées » et ajoute un plan. Le reste n'est pas obligatoire : tu reviens ici quand tu veux, « Compléter GulOS » dans le menu."
   en: "Start with backups: plug in an external drive, then open System Settings ▸ Backups, tick \"Backups Enabled\" and add a plan. The rest is optional: come back any time, \"Complete GulOS\" in the menu."
 question:
-  texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
+  texte: {fr: "Que veux-tu faire ?", en: "What do you want to do?"}
   reponses:
     - nom: {fr: "Écrire, calculer, gérer mon courrier", en: "Write, calculate, manage my mail"}
       ouvre: [bureautique]
       coche: [thunderbird]
     - nom: {fr: "Parler à mes proches", en: "Talk to my family and friends"}
       ouvre: [communication]
-      coche: [signal, zoom]
+      coche: [signal]
     - nom: {fr: "Retoucher, dessiner, trier mes photos", en: "Edit, draw, sort my photos"}
       ouvre: [creation]
       coche: [gimp, krita, digikam]

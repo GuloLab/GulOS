@@ -47,7 +47,7 @@ Détail : [ce qui se met à jour](#ce-qui-se-met-à-jour).
 |---|---|---|
 | Ce que nous écrivons | hôte, téléchargement vérifié, postes jetables, interface | tout ce qui précède, plus pare-feu, isolation des circuits, heure, durcissement |
 | Relecture du point le plus sensible | des années d'usage public | personne d'autre que nous |
-| Correctifs | publiés par Whonix ; Ghost ne les pose pas encore dans la passerelle | à nous, sans délai, pour toujours |
+| Correctifs | publiés par Whonix ; la passerelle suit ses versions, une fois contrôlées par GulOS | à nous, sans délai, pour toujours |
 | Base | 18.2.4.3, Debian 13 comme GulOS | Debian 13 |
 | Soutien | page KVM dite « stable », mais « community support only » : un contributeur, sans aide promise des développeurs | aucun |
 | Empreinte | Tor Browser identique à celui des autres utilisateurs de Whonix | à prouver |
@@ -94,7 +94,7 @@ cumule les défauts : il faudrait changer de nom, et leurs signatures ne vaudrai
 |---|---|
 | Hôte : Debian, noyau, Tor de l'hôte | Oui, par Tor, dès qu'un mode réseau est choisi |
 | Postes : système et logiciels de la trousse | Oui, à la demande : `sudo gulo-ghost trousse`. Les prochains postes jetables en profitent, pas un poste déjà gardé |
-| Tor Browser | Pas par la trousse : chaque poste jetable repart de la version de l'image (16.0.3). Il sait se mettre à jour lui-même, à refaire dans chaque poste jetable |
+| Tor Browser | Oui, avec la trousse : `sudo gulo-ghost trousse`, ou le bouton de la fenêtre (10 à 50 min). L'outil de Whonix contrôle sa signature. Sans cela, chaque poste jetable repart de la version de l'image (16.0.3). Dans un poste gardé, il se met à jour lui-même |
 | Passerelles : Whonix et son Tor | À chaque version de Whonix contrôlée par GulOS, à la demande : bouton de la fenêtre « Ghost », ou `sudo gulo-ghost telecharger` (1 à 2 Go par Tor). **Pas** celle d'une identité persistante déjà créée |
 | `gulo-ghost`, sa fenêtre, le pare-feu, Détruire | Oui, par Tor, avec l'hôte : paquet `gulos-ghost` ([ADR 0012](adr/0012-depot-gulos.md)) |
 
@@ -285,6 +285,9 @@ machine) :
   quelle touche vue enfoncée : un geste de 1 s a détruit le disque de la VM d'essai. D'où les essais de gestes incomplets.
   Les raccourcis passent par `pkexec` et une action polkit qui ne lance que `/usr/lib/gulos/ghost-urgence` et ses trois
   gestes.
+- **Poste au premier plan, plein écran compris** : ces raccourcis restent à l'hôte, la visionneuse ne saisit pas le clavier. Essayé à
+  l'écran le 29 décembre 2026 : Couper agit, Éteindre tenu arrête l'ordinateur en 2,2 s, relâché après 0,7 s il ne fait rien. Avant
+  cette date, GNOME proposait de neutraliser les raccourcis à l'ouverture d'un poste : répondre « Refuser ».
 - **Détruire est désarmé par défaut.** Armer demande la phrase du disque, le mot « détruire » et une phrase de destruction
   de 12 caractères au moins, différente de celle du disque ; les limites ci-dessous s'affichent avant. Jamais par le
   réseau, une clé USB ou une minuterie.
@@ -320,7 +323,8 @@ machine) :
 ### Fenêtre « Ghost » et reste de l'hôte
 
 - **Une fenêtre**, lancée à l'ouverture de session : l'état du réseau en une phrase, relu toutes les 5 s ; les identités
-  ouvertes, chacune d'une couleur, avec « Voir » et « Fermer » ; « Nouvelle identité jetable » ; le choix du réseau
+  ouvertes, chacune d'une couleur, avec « Voir » et « Fermer » ; « Nouvelle identité jetable » ; « Identité gardée… » (persistante ou
+  coffre, avec sa phrase) ; la mise à jour des logiciels des identités ; le choix du réseau
   (fichier de ponts ou de VPN, identifiant et mot de passe s'il en faut) ; le bouton Urgence. Au premier lancement,
   l'absence d'audit et le renvoi vers Tails (l'installateur les affiche aussi, sur sa deuxième page), puis trois questions : la connexion, l'image à télécharger, armer ou non Détruire, après les limites.
 - **« Protégé » est mesuré** : affiché seulement si `gulo-ghost reseau` trouve les règles du mode chargées dans le noyau
@@ -333,6 +337,13 @@ machine) :
   par l'utilisateur et transmis à root sur l'entrée standard : root n'ouvre aucun chemin donné par l'utilisateur.
   Couper, Éteindre et Détruire restent ceux des raccourcis (`ghost-urgence`) : la fenêtre les explique, elle ne tient
   pas les touches à votre place.
+- **Document suspect : en ligne de commande seulement** (`gulo-ghost ouvrir <nom> suspect`). Rien ne permet encore d'y faire entrer un fichier
+  depuis l'hôte sans ouvrir un partage ; la fenêtre ne le propose donc pas.
+- **En live**, une identité gardée est refusée : tout y est en mémoire, elle disparaîtrait à l'arrêt.
+- **Sans virtualisation** (VT-x ou AMD-V absente ou coupée dans le BIOS), aucun poste ne démarre : l'installateur le dit sur sa deuxième
+  page, et `gulo-ghost ouvrir` s'arrête avec la marche à suivre.
+- **Portail captif** (hôtel, gare, train) : impossible de s'y identifier. L'hôte n'a pas de navigateur et son pare-feu ne laisse sortir que
+  Tor ; un navigateur « le temps du portail » verrait passer l'identité que Ghost protège. Utiliser le partage de connexion d'un téléphone.
 - **Écran d'une identité** : une prise locale (SPICE, fichier Unix), donnée au compte qui a ouvert l'identité ; aucun
   port réseau. `remote-viewer` l'affiche.
 - **USBGuard** : ce qui est branché au démarrage reste permis, clavier compris ; ce qui est branché ensuite est bloqué.
@@ -345,7 +356,7 @@ machine) :
 - **Écran de connexion sans liste des comptes.**
 - **kloak et sdwdate** : déjà dans les postes de Whonix, qui seuls touchent au réseau ; rien de Kicksecure sur l'hôte.
 
-`SUITE=hote tests/ghost.sh`, 43 essais conformes sur 43 (rejoué le 27 décembre 2026), chaque protection avec son témoin
+`SUITE=hote tests/ghost.sh`, 44 essais conformes sur 44 (rejoué le 29 décembre 2026), chaque protection avec son témoin
 retiré : clé USB branchée après le démarrage bloquée (une règle d'essai la laisse passer), de même dans une session GNOME
 ouverte à l'écran, essayée à part ; aucun nom d'identité dans l'historique du terminal (une autre commande y est) ; liste des comptes cachée (réglage retiré : elle
 revient) ; `uvcvideo` refusé (règle ignorée : il se charge) ; aucun micro dans PipeWire, haut-parleur présent (règle
@@ -359,6 +370,9 @@ fichiers de l'arbre posés dedans : `urgence` 58 essais conformes sur 58, `nuke`
 
 Fenêtre vue à l'écran le 28 décembre 2026, en session live anglaise (1 280 × 800) : les trois questions, Urgence, Armer Détruire.
 Ce dernier dialogue dépassait de l'écran, boutons compris : corrigé, et chaque champ porte son nom au-dessus.
+
+Le 29 décembre 2026, sur un Ghost installé chiffré depuis une ISO reconstruite : un coffre créé depuis la fenêtre (deux phrases
+différentes : refusées), fermé, rouvert avec sa phrase (une autre : refusée), son fichier retrouvé.
 
 Essai débutant, à faire par une personne qui ne connaît pas Ghost, chronomètre en main, sans aide : allumer, ouvrir la
 session, suivre les trois questions avec le fichier `.ovpn` ou `.conf` d'un VPN de test, puis « Nouvelle identité
@@ -385,6 +399,7 @@ Tor, et fouille du disque éteint. `SUITE=modes` éprouve les modes réseau, ave
 | Les mêmes essais et 16 de plus, OnionShare coché pour alice seule | 90 conformes sur 90, 0 fuite |
 | Les 90 mêmes, postes nés du gabarit avec la trousse | 90 conformes sur 90 en deux passes, 0 fuite sur 20 393 puis 18 137 paquets |
 | Construction du gabarit par Tor, 2,5 Go | 34 à 50 min ; dernière passe, 17 essais conformes sur 17, dont deux arrêts provoqués (abandon propre) puis un arrêt suivi d'une reprise réussie ; 0 fuite sur 92 824 paquets ([ADR 0011](adr/0011-ghost-whonix.md)) |
+| Trousse et Tor Browser refaits par Tor, le 29 décembre 2026 | 21 min ; Tor Browser passe de 16.0.3 à 16.0.4 ; 17 essais conformes sur 17, 0 fuite sur 139 195 paquets |
 | Empreinte de Tor Browser, gabarit contre image officielle | 120 mesures identiques, page vide et sans réseau |
 
 Le poste compromis a essayé : 1 764 trames forgées (ICMP, UDP, TCP, GRE, ESP, SCTP, IPv6 encapsulé, adresses usurpées),
@@ -417,10 +432,13 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités,
   retrouvé le web en 28 s à 2 min 41 s sur huit essais.
 - Ghost lui-même lancé dans une machine virtuelle (VirtualBox, VMware…) n'est pas conseillé : ses postes y tournent en
   imbrication, comme dans nos essais.
+- Le clavier des postes est en QWERTY, réglage de Whonix. Pour un clavier français : `set-labwc-keymap fr` dans un terminal du poste,
+  puis Maj droite et Échap ensemble. À refaire dans chaque poste jetable.
 - Un poste compromis lit le modèle exact du processeur, commun à toutes les identités de la machine.
 - L'horloge de l'hôte n'est plus corrigée (NTP est bloqué). Trop fausse, elle empêche Tor de se connecter : l'état le dit
   alors, d'après le journal de Tor, et renvoie au réglage de la date. Whonix règle celle des postes par Tor.
-- L'installateur propose encore une installation sans chiffrement, et l'hôte garde l'interface GNOME complète.
+- L'installateur coche le chiffrement d'avance, mais on peut encore le décocher ; il ne propose plus
+  d'espace d'échange. L'hôte garde l'interface GNOME complète.
 
 ### Ensuite
 

@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.." || exit
 src=$(readlink -f "${1:?iso ou qcow2}") debs=$(readlink -f "${2:?debs.tar}"); shift 2; [[ $# -gt 0 ]] || set -- usb sata nvme
 W=${GULOS_WORK:-/srv/gulos-work}; T=$W/bloqueur; tous=(ext4 xfs ntfs btrfs1 btrfs2 lvm raid1 raid2 apfs)
 marque=${MARQUE:-$(basename "$src" | tr -cd a-z0-9 | cut -c1-12)}; mkdir -p "$T"
-[[ -d $T/neuf ]] || bash tests/bloqueur-disques.sh "$T/neuf" > /dev/null || exit
+[[ -d $T/neuf ]] || bash tests/bloqueur-disques.sh "$T/neuf" > /dev/null || { rm -rf "$T/neuf"; exit 1; } # à moitié faits, ils serviraient au passage suivant
 
 unite='[Unit]
 Description=Test du bloqueur
@@ -25,6 +25,7 @@ un_bus() {
   local bus=$1 v=bq-$marque-$1 d x=() i t; d=$T/$v; rm -rf "$d" "$W/vm-$v"; mkdir -p "$d" "$W/vm-$v"
   cp --sparse=always "$T"/neuf/*.img "$d/"; (cd "$d" && sha256sum -- *.img) > "$T/$v.avant"
   tr -d '\r' < tests/bloqueur-invite.sh > "$d/script"; truncate -s 1M "$d/script"
+  truncate -s 64M "$d/sd.brut"; x+=(-device sdhci-pci -drive "if=none,id=t-sd,format=raw,file=$d/sd.brut" -device sd-card,drive=t-sd) # commandes brutes seulement
   for i in "${!tous[@]}"; do
     t=${tous[i]}; x+=(-drive "if=none,id=t-$t,format=raw,discard=unmap,file=$d/$t.img")
     case $bus in
