@@ -37,7 +37,7 @@ partie, GPL-2.0-or-later pour l'autre).
 
 | Composant | Édition | Dans l'ISO ? | Redistribuable dans l'ISO ? | Traitement |
 |---|---|---|---|---|
-| 14 paquets de `non-free-firmware` : `firmware-*`, `amd64-microcode`, `intel-microcode` | Toutes | Oui | Oui, sous conditions, voir [Micrologiciels](#micrologiciels) | Dépôt Debian, fichiers non modifiés |
+| 16 paquets de `non-free-firmware`, et deux de plus dans Burrow (cartes réseau de serveur) : `firmware-*`, `amd64-microcode`, `intel-microcode` | Toutes | Oui | Oui, sous conditions, voir [Micrologiciels](#micrologiciels) | Dépôt Debian, fichiers non modifiés |
 | Steam | Frenzy, Master | Non, seulement `steam-installer` (contrib) | À vérifier | Le client est téléchargé chez Valve au premier lancement |
 | Images de Whonix : passerelle en texte et poste LXQt, non modifiées (AGPL-3+ avec clauses de garantie et de marque) | Ghost, clé Master | Oui, `live/whonix.squashfs` | Copies non modifiées : oui d'après leur licence, avec accès aux sources et sans droit sur le nom | Licence, avis de Whonix et mention « non affilié » joints aux images ; voir ADR 0011 |
 | Trousse de Ghost : image du poste modifiée par GulOS | Ghost, clé Master | Oui, `live/whonix.squashfs` | Oui d'après la licence et la [politique de marque](https://www.whonix.org/wiki/Trademark_Policy) lues le 23 décembre 2026 : version signalée comme modifiée, sans le nom ni le logo de Whonix pour le produit, avec la mention de non-affiliation. Whonix n'a pas été consulté | Signalée comme modifiée, adresses des sources et façon de la refaire dans `LISEZMOI-gabarit.txt` |
@@ -46,7 +46,8 @@ partie, GPL-2.0-or-later pour l'autre).
 
 ## Micrologiciels
 
-Licences lues le 22 décembre 2026 dans les fichiers `copyright` des 14 paquets, identiques dans les sept ISO. Toutes
+Licences lues le 22 décembre 2026 dans les fichiers `copyright` de 14 paquets, identiques dans les sept ISO, et le 29 décembre pour
+`firmware-cirrus`, `firmware-libertas`, `firmware-bnx2` et `firmware-bnx2x`, absents des ISO 0.1.0. Toutes
 autorisent la redistribution et aucune n'interdit l'usage commercial. Ce relevé n'est pas un avis juridique.
 
 | Paquets | Conditions particulières |
@@ -59,6 +60,9 @@ autorisent la redistribution et aucune n'interdit l'usage commercial. Ce relevé
 | `firmware-brcm80211` | Matériel Broadcom ou Cypress ; lois d'exportation, avec interdiction d'envoi vers Cuba, l'Iran, la Corée du Nord, le Soudan et la Syrie pour les fichiers de Broadcom ; 70 fichiers de réglages sous GPL-2.0, livrés en texte |
 | `firmware-atheros` | Matériel Qualcomm pour une partie des fichiers. Pour 27 fichiers, Qualcomm peut retirer l'autorisation sans motif, demande à être indemnisé en cas de non-respect, interdit d'utiliser son nom et renvoie aux lois d'exportation |
 | `firmware-misc-nonfree` | 50 licences, dont plusieurs réservées au matériel du fabricant. Arm peut retirer la sienne (7 fichiers) avec 30 jours de préavis. Lois d'exportation pour une partie des fichiers |
+| `firmware-cirrus` | Matériel Cirrus Logic seulement, fichiers non modifiés ; Cirrus peut demander l'arrêt de la distribution d'une version |
+| `firmware-libertas` | Matériel Marvell ou NXP, sans désassemblage |
+| `firmware-bnx2`, `firmware-bnx2x` (Burrow) | Avis de copyright de Broadcom ou QLogic à garder |
 | `firmware-linux`, `firmware-linux-nonfree` | Aucune, ces paquets ne contiennent pas de micrologiciel |
 
 À respecter dans chaque ISO :

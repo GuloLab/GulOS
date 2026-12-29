@@ -58,7 +58,7 @@ packs:
         paquets: [firefox-esr, firefox-esr-l10n-fr]
         taille: 1
         licence: MPL-2.0
-        donnees: {fr: "statistiques d'usage envoyées à Mozilla, à couper dans les réglages", en: "usage statistics sent to Mozilla, can be turned off in the settings"}
+        donnees: {fr: "mises à jour de modules et listes de sites dangereux, chez Mozilla ; statistiques coupées par GulOS", en: "add-on updates and lists of dangerous sites, from Mozilla; statistics turned off by GulOS"}
         niveau: {kit: A4, den: A4, frenzy: A4, hunter: A4}
       - id: librewolf
         nom: LibreWolf
@@ -105,7 +105,7 @@ packs:
         paquets: [com.vivaldi.Vivaldi]
         taille: 209
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "identifiant et système signalés chaque jour à Vivaldi, Safe Browsing de Google actif", en: "daily ID and system ping to Vivaldi, Google Safe Browsing on"}
       - id: chrome
         nom: "Google Chrome"
         besoin: navigateur
@@ -151,7 +151,7 @@ packs:
         paquets_kde: [akregator]
         taille: 10
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les flux auxquels tu t'abonnes, rien d'autre", en: "the feeds you subscribe to, nothing else"}
       - id: newsflash
         nom: NewsFlash
         besoin: rss
@@ -263,7 +263,7 @@ packs:
         paquets_kde: [merkuro]
         taille: 22
         licence: LGPL-2.1+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les comptes que tu ajoutes, rien d'autre", en: "the accounts you add, nothing else"}
       - id: korganizer
         nom: KOrganizer
         besoin: agenda
@@ -453,7 +453,7 @@ packs:
         paquets: [com.slack.Slack]
         taille: 229
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "compte, contenus et données d'usage et d'appareil, envoyés à l'éditeur", en: "account, content, usage and device data, sent to the publisher"}
       - id: mattermost
         nom: Mattermost
         besoin: grand-public
@@ -503,7 +503,7 @@ packs:
         paquets_kde: [tokodon]
         taille: 3
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "ton serveur Mastodon seulement", en: "your Mastodon server only"}
       - id: tuba
         nom: Tuba
         besoin: reseaux-libres
@@ -537,7 +537,7 @@ packs:
         ecoute: {fr: "port d'échange avec les autres pairs", en: "port to exchange with other peers"}
         taille: 10
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les torrents que tu lances ; pas de recherche de mises à jour sous Linux", en: "the torrents you start; no update check on Linux"}
       - id: ktorrent
         nom: KTorrent
         besoin: torrents
@@ -589,7 +589,7 @@ packs:
         paquets_kde: [kget]
         taille: 3
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les fichiers que tu télécharges, rien d'autre", en: "the files you download, nothing else"}
       - id: persepolis
         nom: Persepolis
         besoin: telechargement
@@ -659,7 +659,7 @@ packs:
         paquets: [com.dropbox.Client]
         taille: 86
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "données d'usage et d'appareil, envoyées à l'éditeur", en: "usage and device data, sent to the publisher"}
       - id: kdeconnect
         nom: "KDE Connect"
         besoin: partage-local
@@ -681,7 +681,7 @@ packs:
         ecoute: {fr: "port 53317, réseau local", en: "port 53317, local network"}
         taille: 23
         licence: Apache-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "se signale aux appareils du réseau local, sans serveur extérieur", en: "announces itself to devices on the local network, no outside server"}
       - id: warpinator
         nom: Warpinator
         besoin: partage-local
@@ -742,7 +742,7 @@ packs:
         paquets_kde: [krdc]
         taille: 4
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les ordinateurs auxquels tu te connectes, rien d'autre", en: "the computers you connect to, nothing else"}
       - id: remmina
         nom: Remmina
         besoin: bureau-distance
@@ -753,7 +753,7 @@ packs:
         paquets: [remmina, remmina-plugin-rdp, remmina-plugin-vnc, remmina-plugin-secret]
         taille: 4
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "aucune statistique d'usage, leur collecte a été retirée", en: "no usage statistics, their collection was removed"}
         niveau: {hunter: A4}
       - id: gnome-connections
         nom: Connexions
@@ -804,10 +804,10 @@ packs:
         usage: {fr: "Textes, tableaux et présentations ; ouvre les fichiers Word, Excel et PowerPoint", en: "Documents, spreadsheets and slides; opens Word, Excel and PowerPoint files"}
         source: debian
         # Carlito et Caladea ont les mêmes largeurs que Calibri et Cambria.
-        paquets: [libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-l10n-fr, fonts-crosextra-carlito, fonts-crosextra-caladea]
+        paquets: [libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-l10n-fr, fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation, hyphen-fr, mythes-fr]
         paquets_kde: [libreoffice-kf6]
         paquets_gtk: [libreoffice-gtk3]
-        taille: 104
+        taille: 148
         licence: MPL-2.0
         donnees: {fr: rien, en: nothing}
         niveau: {den: A4, hunter: A4}
@@ -839,7 +839,7 @@ packs:
         paquets: [com.wps.Office]
         taille: 644
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "données d'usage, d'appareil et de publicité, envoyées à l'éditeur", en: "usage, device and advertising data, sent to the publisher"}
       - id: calligra
         nom: Calligra
         besoin: suite
@@ -879,7 +879,7 @@ packs:
         paquets: [scribus]
         taille: 76
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien sans que tu le demandes, mises à jour vérifiées à ta demande", en: "nothing unasked, update check only when you request it"}
       - id: lyx
         nom: LyX
         besoin: mise-en-page
@@ -926,7 +926,7 @@ packs:
         paquets: [pdfarranger]
         taille: 3
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
         niveau: {hunter: A4}
       - id: xournalpp
         nom: Xournal++
@@ -1096,7 +1096,7 @@ packs:
         paquets: [com.jgraph.drawio.desktop]
         taille: 441
         licence: Apache-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien, les mises à jour passent par Flathub", en: "nothing, updates come through Flathub"}
       - id: dia
         nom: Dia
         besoin: schemas
@@ -1147,7 +1147,7 @@ packs:
         paquets: [net.cozic.joplin_desktop]
         taille: 228
         licence: AGPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "mises à jour, extensions, dictionnaires, lieu de chaque note via ipwho.is (à couper)", en: "updates, plugins, dictionaries, note location via ipwho.is (can be turned off)"}
       - id: obsidian
         nom: Obsidian
         besoin: notes
@@ -1157,7 +1157,7 @@ packs:
         paquets: [md.obsidian.Obsidian]
         taille: 228
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "aucune statistique, recherche de mises à jour à couper dans ses réglages", en: "no telemetry, update checks you can turn off in settings"}
       - id: logseq
         nom: Logseq
         besoin: notes
@@ -1243,7 +1243,7 @@ packs:
         paquets: [calibre]
         taille: 79
         licence: GPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "aucune information collectée sur toi", en: "no information collected about you"}
       - id: foliate
         nom: Foliate
         besoin: livres
@@ -1375,7 +1375,7 @@ packs:
         paquets: [org.zotero.Zotero]
         taille: 140
         licence: AGPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "mises à jour des traducteurs et styles, vérification des articles rétractés", en: "translator and style updates, retracted article checks"}
       - id: jabref
         nom: JabRef
         besoin: bibliographie
@@ -1699,7 +1699,7 @@ packs:
         paquets_kde: [gwenview]
         taille: 1
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
         niveau: {den: A4, frenzy: A4, hunter: A4}
       - id: loupe
         nom: Loupe
@@ -1711,7 +1711,7 @@ packs:
         paquets_gtk: [loupe]
         taille: 7
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: nomacs
         nom: nomacs
         besoin: visionneuse
@@ -2131,7 +2131,7 @@ packs:
         paquets_gtk: [gaupol]
         taille: 1
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: pencil2d
         nom: Pencil2D
         besoin: animation
@@ -2188,7 +2188,7 @@ packs:
         paquets_kde: [kamoso]
         taille: 54
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: snapshot
         nom: Snapshot
         besoin: webcam
@@ -2198,7 +2198,7 @@ packs:
         paquets_gtk: [gnome-snapshot]
         taille: 31
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: cheese
         nom: Cheese
         besoin: webcam
@@ -2263,7 +2263,7 @@ packs:
         paquets: [tv.plex.PlexDesktop]
         taille: 145
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "données de lecture et d'usage envoyées, réglables, publicité sur les contenus Plex", en: "playback and usage data sent, adjustable, ads on Plex content"}
       - id: freetube
         nom: FreeTube
         besoin: mediatheque
@@ -2395,7 +2395,7 @@ packs:
         paquets: [com.spotify.Client]
         taille: 154
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "compte obligatoire, écoutes et données d'usage envoyées, publicité ciblée", en: "account required, listening and usage data sent, targeted ads"}
       - id: kasts
         nom: Kasts
         besoin: en-ligne
@@ -2405,7 +2405,7 @@ packs:
         paquets_kde: [kasts]
         taille: 2
         licence: "GPL-2.0, GPL-3.0"
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les podcasts auxquels tu t'abonnes et tes recherches", en: "the podcasts you subscribe to and your searches"}
       - id: gpodder
         nom: gPodder
         besoin: en-ligne
@@ -2535,7 +2535,7 @@ packs:
         paquets: [fm.reaper.Reaper]
         taille: 15
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recherche de mises à jour à chaque démarrage, à couper dans ses réglages", en: "checks for updates at every start, can be turned off in settings"}
       - id: bitwig
         nom: "Bitwig Studio"
         besoin: studio
@@ -2545,7 +2545,7 @@ packs:
         paquets: [com.bitwig.BitwigStudio]
         taille: 416
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "compte pour l'activer, statistiques d'usage anonymes à couper dans ses réglages", en: "account to activate, anonymous usage statistics you can turn off"}
       - id: mixxx
         nom: Mixxx
         besoin: studio
@@ -2610,7 +2610,7 @@ packs:
         paquets: [org.musescore.MuseScore]
         taille: 104
         licence: GPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recherche de mises à jour, à couper dans ses préférences", en: "checks for updates, can be turned off in preferences"}
       - id: lilypond
         nom: LilyPond
         besoin: partition
@@ -2649,7 +2649,7 @@ packs:
         paquets: [easyeffects]
         taille: 9
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: qpwgraph
         nom: qpwgraph
         besoin: effets
@@ -3111,7 +3111,7 @@ packs:
         paquets: [org.DolphinEmu.dolphin-emu]
         taille: 22
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques d'usage seulement si tu les acceptes au premier lancement", en: "usage statistics only if you accept at first launch"}
       - id: pcsx2
         nom: PCSX2
         besoin: emulateur-console
@@ -3266,7 +3266,7 @@ packs:
         paquets: [com.github.mtkennerly.ludusavi]
         taille: 42
         licence: MIT
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "télécharge la liste des jeux sur GitHub et cherche les mises à jour", en: "downloads the game list from GitHub and checks for updates"}
       - id: steam-rom-manager
         nom: "Steam ROM Manager"
         besoin: bibliotheque
@@ -3303,7 +3303,7 @@ packs:
         paquets: [mumble]
         taille: 15
         licence: BSD-3-Clause
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques seulement si tu les acceptes, recherche de mises à jour réglable", en: "statistics only if you opt in, update checks configurable"}
       - id: teamspeak
         nom: TeamSpeak
         besoin: voix
@@ -3312,7 +3312,7 @@ packs:
         paquets: [com.teamspeak.TeamSpeak3]
         taille: 110
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "version, système, adresse IP et rapports de plantage, envoyés à l'éditeur", en: "app version, system, IP address and crash reports, sent to the publisher"}
       - id: chatterino
         nom: Chatterino
         besoin: direct
@@ -3322,7 +3322,7 @@ packs:
         paquets: [com.chatterino.chatterino]
         taille: 9
         licence: MIT
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "charge les émotes chez BetterTTV, FrankerFaceZ et 7TV en plus de Twitch", en: "loads emotes from BetterTTV, FrankerFaceZ and 7TV besides Twitch"}
       - id: streamlink
         nom: Streamlink
         besoin: direct
@@ -3365,7 +3365,7 @@ packs:
         paquets: [keepassxc]
         taille: 20
         licence: "GPL-2.0, GPL-3.0"
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "aucun accès au réseau sans ton accord", en: "no network access without your consent"}
         niveau: {hunter: A4}
       - id: bitwarden
         nom: Bitwarden
@@ -3375,7 +3375,7 @@ packs:
         paquets: [com.bitwarden.desktop]
         taille: 205
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "compte obligatoire, données d'appareil et d'usage envoyées à l'éditeur", en: "account required, device and usage data sent to the publisher"}
       - id: proton-pass
         nom: "Proton Pass"
         besoin: mots-de-passe
@@ -3412,7 +3412,7 @@ packs:
         paquets: [io.ente.auth]
         taille: 27
         licence: AGPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "compte facultatif, rapports de plantage anonymes envoyés à l'éditeur", en: "account optional, anonymous crash reports sent to the publisher"}
       - id: authenticator
         nom: Authenticator
         besoin: otp
@@ -3449,7 +3449,7 @@ packs:
         paquets_kde: [kleopatra]
         taille: 8
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien sans action de ta part", en: "nothing unless you ask"}
       - id: seahorse
         nom: {fr: "Mots de passe et clés (Seahorse)", en: "Passwords and Keys (Seahorse)"}
         besoin: chiffrement
@@ -3497,7 +3497,7 @@ packs:
         service: {fr: "utilise le réseau de GulOS : le VPN change les routes du PC", en: "uses GulOS networking: the VPN changes the PC's routes"}
         taille: 1
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "ton serveur VPN seulement", en: "your VPN server only"}
       - id: openvpn
         nom: OpenVPN
         besoin: vpn
@@ -3526,7 +3526,7 @@ packs:
         paquets: [metadata-cleaner]
         taille: 14
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: mat2
         nom: mat2
         besoin: metadonnees
@@ -3697,7 +3697,7 @@ packs:
         paquets: [gparted]
         taille: 3
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: partitionmanager
         nom: {fr: "Gestionnaire de partitions KDE", en: "KDE Partition Manager"}
         besoin: partitions
@@ -3766,7 +3766,7 @@ packs:
         paquets: [testdisk]
         taille: 1
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
         niveau: {hunter: A4}
       - id: ddrescue
         nom: "GNU ddrescue"
@@ -3798,7 +3798,7 @@ packs:
         paquets_kde: [filelight]
         taille: 1
         licence: "GPL-2.0, GPL-3.0"
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: baobab
         nom: {fr: "Analyseur d'utilisation des disques (Baobab)", en: "Disk Usage Analyzer (Baobab)"}
         besoin: espace
@@ -3809,7 +3809,7 @@ packs:
         paquets_gtk: [baobab]
         taille: 1
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: qdirstat
         nom: QDirStat
         besoin: espace
@@ -3930,7 +3930,7 @@ packs:
         paquets: [cpu-x]
         taille: 3
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: hardinfo
         nom: HardInfo
         besoin: materiel
@@ -3988,7 +3988,7 @@ packs:
         paquets: [powertop]
         taille: 1
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: ddcui
         nom: ddcui
         besoin: energie
@@ -4008,7 +4008,7 @@ packs:
         paquets: [memtest86+]
         taille: 1
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: stress-ng
         nom: stress-ng
         besoin: tests
@@ -4040,7 +4040,7 @@ packs:
         paquets_gtk: [doublecmd-gtk]
         taille: 18
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: krusader
         nom: Krusader
         besoin: fichiers
@@ -4088,6 +4088,16 @@ packs:
         taille: 1
         licence: GPL-2.0+
         donnees: {fr: "non vérifié", en: "not checked"}
+      - id: unar
+        nom: "Archives RAR (unar)"
+        besoin: fichiers
+        windows: [WinRAR]
+        usage: {fr: "Ouvre les fichiers .rar depuis le gestionnaire d'archives déjà présent", en: "Opens .rar files from the archive manager already installed"}
+        source: debian
+        paquets: [unar]
+        taille: 23
+        licence: LGPL-2.1+
+        donnees: {fr: rien, en: nothing}
       - id: peazip
         nom: PeaZip
         besoin: fichiers
@@ -4107,7 +4117,7 @@ packs:
         paquets_kde: [yakuake]
         taille: 1
         licence: "GPL-2.0, GPL-3.0"
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: kitty
         nom: kitty
         besoin: terminal
@@ -4135,7 +4145,7 @@ packs:
         paquets_gtk: [guake]
         taille: 2
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: terminator
         nom: Terminator
         besoin: terminal
@@ -4199,7 +4209,7 @@ packs:
         paquets: [it.mijorus.gearlever]
         taille: 12
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "cherche les mises à jour de tes AppImage en arrière-plan", en: "checks your AppImages for updates in the background"}
       - id: warehouse
         nom: Warehouse
         besoin: applications
@@ -4403,7 +4413,7 @@ packs:
         paquets: [com.google.AndroidStudio]
         taille: 1510
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques d'usage seulement si tu les acceptes, recherche de mises à jour", en: "usage statistics only if you accept, update checks"}
       - id: kdevelop
         nom: KDevelop
         besoin: ide
@@ -4522,7 +4532,7 @@ packs:
         paquets: [com.axosoft.GitKraken]
         taille: 160
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques d'usage, noms de tes dossiers et fichiers, rapports, envoyés à l'éditeur", en: "usage analytics, your folder and file names, crash reports, sent to the publisher"}
       - id: gittyup
         nom: Gittyup
         besoin: git
@@ -4570,7 +4580,7 @@ packs:
         paquets: [build-essential, cmake, gdb]
         taille: 73
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: python
         nom: Python
         besoin: langages
@@ -4719,7 +4729,7 @@ packs:
         paquets: [com.usebruno.Bruno]
         taille: 185
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "système et version signalés chaque jour, de façon anonyme, à PostHog", en: "system and version reported daily, anonymously, to PostHog"}
       - id: postman
         nom: Postman
         besoin: bases
@@ -4747,7 +4757,7 @@ packs:
         paquets: [org.godotengine.Godot]
         taille: 86
         licence: MIT
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien sans que tu le demandes (la bibliothèque d'assets interroge le site de Godot)", en: "nothing unasked (the asset library queries Godot's website)"}
       - id: tiled
         nom: Tiled
         besoin: jeux-creation
@@ -4774,7 +4784,7 @@ packs:
         paquets: [com.unity.UnityHub]
         taille: 170
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques d'usage envoyées à Unity, à couper dans ses réglages", en: "usage analytics sent to Unity, can be turned off in settings"}
       - id: zeal
         nom: Zeal
         besoin: analyse-code
@@ -4878,7 +4888,7 @@ packs:
         paquets: [net.mkiol.SpeechNote]
         taille: 1171
         licence: MPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien, le traitement se fait hors ligne ; modèles téléchargés à ta demande", en: "nothing, processing is offline; models downloaded on request"}
 
   - id: virtualisation
     nom: {fr: "Virtualisation et Windows", en: "Virtualisation and Windows"}
@@ -4928,7 +4938,7 @@ packs:
         paquets: [com.usebottles.bottles]
         taille: 171
         licence: GPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "télécharge ses composants Wine au premier lancement", en: "downloads its Wine components on first start"}
       - id: wine
         nom: Wine
         besoin: windows
@@ -4967,7 +4977,7 @@ packs:
         paquets: [org.freecad.FreeCAD]
         taille: 365
         licence: LGPL-2.1
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "aucune donnée collectée, extensions téléchargées depuis des serveurs distants", en: "no data collected, add-ons downloaded from remote servers"}
       - id: openscad
         nom: OpenSCAD
         besoin: cao
@@ -5106,7 +5116,7 @@ packs:
         paquets: [org.kicad.KiCad]
         taille: 575
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recherche de mises à jour, statistiques et rapports seulement si tu les acceptes", en: "checks for updates, data collection only if you opt in"}
       - id: fritzing
         nom: Fritzing
         besoin: electronique
@@ -5174,7 +5184,7 @@ packs:
         paquets_gtk: [qalculate-gtk]
         taille: 5
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "télécharge les taux de change, chaque semaine par défaut", en: "downloads exchange rates, weekly by default"}
       - id: speedcrunch
         nom: SpeedCrunch
         besoin: calcul
@@ -5298,7 +5308,7 @@ packs:
         paquets: [qgis]
         taille: 260
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recherche de mises à jour et fil d'actualité chez qgis.org, à couper", en: "update check and news feed from qgis.org, can be turned off"}
         niveau: {hunter: A4}
       - id: marble
         nom: Marble
@@ -5364,7 +5374,7 @@ packs:
         paquets: [stellarium]
         taille: 311
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "estime ta position d'après ton adresse IP au démarrage, à couper", en: "guesses your location from your IP address at startup, can be turned off"}
       - id: kstars
         nom: KStars
         besoin: astronomie
@@ -5401,7 +5411,7 @@ packs:
         paquets: [gramps]
         taille: 10
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage, mises à jour d'extensions seulement si tu les actives", en: "nothing at startup, add-on update checks only if you enable them"}
 
   - id: famille
     nom: {fr: "Famille et école", en: "Family and school"}
@@ -5429,7 +5439,7 @@ packs:
         paquets: [gcompris-qt]
         taille: 44
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "télécharge des voix et des images, à couper dans ses réglages", en: "downloads voices and pictures, can be turned off in its settings"}
       - id: tuxpaint
         nom: "Tux Paint"
         besoin: ecole
@@ -5577,7 +5587,7 @@ packs:
         paquets_kde: [rsibreak]
         taille: 23
         licence: "GPL-2.0+, LGPL-2.0+"
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: blanket
         nom: Blanket
         besoin: maison
@@ -5596,7 +5606,7 @@ packs:
         paquets_kde: [kmag]
         taille: 1
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: kmousetool
         nom: KMouseTool
         besoin: accessibilite
@@ -5624,7 +5634,7 @@ packs:
         paquets_gtk: [onboard]
         taille: 1
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
         niveau: {kit: A2}
       - id: maliit
         nom: {fr: "Clavier Maliit", en: "Maliit Keyboard"}
@@ -5933,16 +5943,6 @@ packs:
         paquets: [ext4magic]
         taille: 1
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
-        niveau: {hunter: A4}
-      - id: extundelete
-        nom: extundelete
-        besoin: disques
-        usage: {fr: "Utilitaire pour récupérer des fichiers supprimés sur des partitions ext3/ext4", en: "Utility to recover deleted files from ext3/ext4 partition"}
-        source: debian
-        paquets: [extundelete]
-        taille: 1
-        licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
         niveau: {hunter: A4}
       - id: dislocker
@@ -6613,9 +6613,9 @@ packs:
         usage: {fr: "Cherche des traces d'attaque dans les journaux de Windows, avec des règles Sigma", en: "Searches Windows event logs for signs of attack, with Sigma rules"}
         source: editeur
         paquets: ['outil:chainsaw']
-        version: "2.18.1"
-        url: https://github.com/WithSecureOpenSource/chainsaw/releases/download/v2.18.1/chainsaw_x86_64-unknown-linux-gnu.tar.gz
-        sha256: 903c993dcf43455992863437b0215e6d79a7746d6a362c50401ed3373073f901
+        version: "2.18.3"
+        url: https://github.com/WithSecureOpenSource/chainsaw/releases/download/v2.18.3/chainsaw_x86_64-unknown-linux-gnu.tar.gz
+        sha256: 7d2764330bb818aafdafd3fdd29cde63c2680ad1a86b10b5bf19f95368752195
         commandes: [chainsaw]
         taille: 4
         licence: GPL-3.0
@@ -6702,10 +6702,10 @@ packs:
         besoin: reseau
         usage: {fr: "Outil de détection et prévention d’intrusion de dernière génération", en: "Next Generation Intrusion Detection and Prevention Tool"}
         source: debian
-        paquets: [suricata]
+        paquets: [suricata, suricata-update]
         taille: 8
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien ; ses règles se téléchargent quand tu lances suricata-update", en: "nothing; its rules are downloaded when you run suricata-update"}
         niveau: {hunter: A4}
       - id: ettercap-graphical
         nom: ettercap-graphical
@@ -7185,16 +7185,6 @@ packs:
         paquets: [wafw00f]
         taille: 1
         licence: BSD-3-Clause
-        donnees: {fr: "non vérifié", en: "not checked"}
-        niveau: {hunter: A4}
-      - id: sublist3r
-        nom: sublist3r
-        besoin: web
-        usage: {fr: "Fast subdomains enumeration tool for penetration testers", en: "Fast subdomains enumeration tool for penetration testers"}
-        source: debian
-        paquets: [sublist3r]
-        taille: 2
-        licence: GPL-2.0
         donnees: {fr: "non vérifié", en: "not checked"}
         niveau: {hunter: A4}
       - id: sslscan

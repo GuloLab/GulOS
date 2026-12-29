@@ -5,4 +5,6 @@ copy_exec /usr/sbin/blockdev /usr/sbin
 copy_exec /usr/sbin/blkid /usr/sbin
 copy_file script /usr/bin/gulo-blocker
 for f in 01 61; do copy_file rules /usr/lib/udev/rules.d/$f-gulos-blocker.rules; done
+# mdadm y assemblerait tous les RAID si le disque système tarde, avant le bloqueur. Hunter ne s'installe pas sur un RAID.
+rm -f "$DESTDIR/scripts/local-block/mdadm"
 [ ! -e /etc/gulos/bloqueur.conf ] || copy_file conf /etc/gulos/bloqueur.conf

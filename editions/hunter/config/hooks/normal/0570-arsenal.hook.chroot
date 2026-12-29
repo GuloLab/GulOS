@@ -31,6 +31,16 @@ apt-get -y autoremove
 # ZAP envoie des statistiques à son éditeur au premier lancement : coupé ici, réactivable dans ses options (Call Home).
 sed -i 's|^<config>$|&\n\t<callhome><tel><enabled>false</enabled></tel></callhome>|' /usr/share/zaproxy/xml/config.xml
 grep -q '<callhome>' /usr/share/zaproxy/xml/config.xml
+# Capturer sans root : dumpcap par le groupe wireshark, Kismet par tcpdump. Le compte créé en fait partie (la session live aussi).
+echo 'wireshark-common wireshark-common/install-setuid boolean true' | debconf-set-selections
+DEBIAN_FRONTEND=noninteractive dpkg-reconfigure wireshark-common
+getcap /usr/bin/dumpcap | grep -q cap_net_raw
+sed -i 's/^defaultGroups: \[ /&wireshark, tcpdump, /' /etc/calamares/modules/users.conf
+grep -q '^defaultGroups: \[ .*wireshark, tcpdump, ' /etc/calamares/modules/users.conf
+# su de Kerberos, installé avec les droits de root par krb5-user : personne ne s'en sert ici.
+dpkg-statoverride --update --add root root 0755 /usr/bin/ksu.mit
+# Lanceur de Lynis fait par Debian : il appelle su-to-root, absent, et n'ouvre rien. Celui de l'espace Labo reste.
+echo 'NoDisplay=true' >> /usr/share/applications/lynis.desktop
 # Volatility 3 : absent de Debian, pris chez son éditeur, versions et sommes fixées (packages/outils/volatility3.txt).
 /usr/lib/gulos/outil-editeur installer volatility3
 vol --help > /dev/null

@@ -1,0 +1,9 @@
+#!/bin/sh
+# PC portable (type de châssis annoncé par le micrologiciel) : l'installateur coche le chiffrement d'avance, un portable se perd
+# ou se vole. Pas sur Burrow : un serveur chiffré attendrait sa phrase à chaque redémarrage, sans écran.
+. /etc/os-release
+f=/etc/calamares/modules/partition.conf
+case $(cat /sys/class/dmi/id/chassis_type 2> /dev/null) in
+  8 | 9 | 10 | 11 | 14 | 30 | 31 | 32) [ "$VARIANT_ID" = burrow ] || grep -q '^preCheckEncryption' $f || echo 'preCheckEncryption: true' >> $f ;;
+esac
+exit 0

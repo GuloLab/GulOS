@@ -1,0 +1,10 @@
+#!/bin/sh
+# Lanceurs génériques de Xfce : le menu montrerait deux fois le navigateur, les fichiers et le terminal, et un « Client de
+# messagerie » qui n'ouvre rien. Cachés du menu seulement ; exo-open et les applications préférées marchent toujours.
+set -e
+for n in web-browser mail-reader file-manager terminal-emulator; do
+	f=/usr/share/applications/xfce4-$n.desktop
+	dpkg-divert --local --rename --divert "/usr/share/gulos/xfce4-$n.desktop.origine" --add "$f"
+	sed 's/^\[Desktop Entry\]$/&\nNoDisplay=true/' "/usr/share/gulos/xfce4-$n.desktop.origine" > "$f"
+	grep -q '^NoDisplay=true$' "$f"
+done

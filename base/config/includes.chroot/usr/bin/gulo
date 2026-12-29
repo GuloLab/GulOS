@@ -126,7 +126,8 @@ entretien() {
   if [[ ! -e /var/lib/gulos/instantanes ]]; then
     mkdir -p /etc/snapper/configs /var/lib/gulos
     cp /usr/share/gulos/snapper.conf /etc/snapper/configs/root
-    sed -i 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' /etc/default/snapper
+    # DISABLE_APT_SNAPSHOT : gulo setup encadre lui-même ses installations ; ce fichier effaçait son choix, d'où des instantanés en double
+    sed -i -e 's/^SNAPPER_CONFIGS=.*/SNAPPER_CONFIGS="root"/' -e 's/^DISABLE_APT_SNAPSHOT="no"/DISABLE_APT_SNAPSHOT="${DISABLE_APT_SNAPSHOT:-no}"/' /etc/default/snapper
     systemctl stop snapperd.service 2> /dev/null || true # il ne lit sa configuration qu'en démarrant : APT le rappellera
     touch /var/lib/gulos/instantanes
     copier_boot

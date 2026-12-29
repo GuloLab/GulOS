@@ -239,10 +239,11 @@ et une image de plus), donc ni recherche par contenu ni reconnaissance des visag
 | Image | Origine | Signature | Licence |
 |---|---|---|---|
 | `ghcr.io/immich-app/immich-server` | Projet Immich, GitHub | **Non vérifiée** : seule l'empreinte figée garantit l'identité | AGPL-3.0 |
-| `ghcr.io/immich-app/postgres` | Projet Immich | **Non vérifiée** (empreinte figée) | PostgreSQL ; VectorChord AGPL-3.0 |
-| `docker.io/valkey/valkey` | Projet Valkey, Docker Hub | **Non vérifiée** (empreinte figée) | BSD-3 |
+| `ghcr.io/immich-app/postgres` | Projet Immich | **Non vérifiée** (empreinte figée) | PostgreSQL et pgvector : licence PostgreSQL ; VectorChord : AGPL-3.0 ou Elastic 2.0, au choix |
+| `docker.io/valkey/valkey` | Projet Valkey, Docker Hub | **Non vérifiée** (empreinte figée) | BSD-3-Clause |
 
-Licences relevées de mémoire des projets, non relues dans les images : à confirmer avant publication.
+Licences lues le 29 décembre 2026 dans les dépôts officiels des projets, pas dans les images. GulOS ne redistribue pas ces images :
+Burrow les télécharge à la demande.
 
 **Sauvegarde** : restic (dépôt chiffré). La phrase est créée au premier usage dans `/etc/gulos/sauvegarde.cle` (root, 0600) et
 **doit être notée hors du serveur**. La sauvegarde contient les photos, un export complet de la base et le secret de la base.

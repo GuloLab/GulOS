@@ -29,12 +29,12 @@ Maintainer: Kali <devel@example.org>
 Architecture: all
 Version: 1.0-0kali1
 
-Package: libradare2-common
+Package: librizin-common
 Status: install ok installed
 Maintainer: X <x@example.org>
 Architecture: all
-Source: radare2
-Version: 6.0.0+dfsg-1
+Source: rizin
+Version: 0.8.1-1
 
 Package: parti
 Status: deinstall ok config-files
@@ -60,12 +60,12 @@ verdict "préparation" "$(rend "$publier" preparer "$p")" accepté
 verdict "inventaire" "$(python3 - "$p/$i.spdx.json" << 'EOF'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8")); e = {p["name"]: p for p in d["packages"]}
-assert set(e) == {"gulos-kit", "libtruc1", "outil", "libradare2-common", "memtest86+", "Poste-1.qcow2"}, sorted(e)
+assert set(e) == {"gulos-kit", "libtruc1", "outil", "librizin-common", "memtest86+", "Poste-1.qcow2"}, sorted(e)
 assert e["libtruc1"]["sourceInfo"] == "source truc 1:2.0~rc1-3"
 assert e["libtruc1"]["externalRefs"][0]["referenceLocator"] == "pkg:deb/debian/libtruc1@1%3A2.0~rc1-3%2Bb1?arch=amd64&distro=debian-13"
 assert "rust-chose (= 0.4-2)" in e["libtruc1"]["comment"]
 assert "Kali" in e["outil"]["sourceInfo"] and "/gulos/" in e["outil"]["externalRefs"][0]["referenceLocator"]
-assert "recompilée" in e["libradare2-common"]["sourceInfo"] and "recompilée" not in e["libtruc1"]["sourceInfo"]
+assert "recompilée" in e["librizin-common"]["sourceInfo"] and "recompilée" not in e["libtruc1"]["sourceInfo"]
 assert e["memtest86+"]["versionInfo"] == "7.20"
 assert "whonix.squashfs" in e["Poste-1.qcow2"]["comment"]
 assert len({p["SPDXID"] for p in d["packages"]}) == 6 == len(d["relationships"])

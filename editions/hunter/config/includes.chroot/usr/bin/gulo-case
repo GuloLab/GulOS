@@ -41,6 +41,9 @@ gulo-case liste                            lists cases"
 ((EUID == 0)) || exec sudo -- "$0" "$@"
 u=${SUDO_USER:-root} maison=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
 base=$maison/Affaires
+# Exclusion que l'espace Attaque ne lirait pas : un mot (« hors-serie.fr » est un nom de domaine), ou un « ! » qui n'est pas juste
+# devant une seule adresse, « !(a, b) » compris. Expression de grep -P, lue aussi par gulo-espace.
+exclusions='\b(sauf|except[\w\p{L}]*|exclu[\w\p{L}]*|hormis|hors|sans|(pas|non)(?!-)|jamais|interdit[\w\p{L}]*|not|without|never|forbidden)(?!\p{L})(?![\w-]*\.[a-z])|[^ \t,;(]!|! *([^ \w]|$)'
 zero=0000000000000000000000000000000000000000000000000000000000000000
 
 # --- Dossier reçu d'un tiers : tout ce qu'il contient est du texte à lire, jamais à exécuter ni à suivre
@@ -144,7 +147,7 @@ destination() { # dossier : $sur, sur un disque où un grand conteneur peut êtr
   rm -f "$e"
 }
 nouvelle() {
-  local taille= perimetre= type=forensic libre sur='' o
+  local exclu taille= perimetre= type=forensic libre sur='' o
   nommer "${1:-}"; shift
   while (($#)); do
     case $1 in
@@ -157,6 +160,11 @@ nouvelle() {
   [[ $type != pentest || -n $(net "$perimetre") ]] ||
     erreur "un dossier de pentest exige son périmètre autorisé : --pentest \"10.0.0.0/24, exemple.fr (contrat n° …)\"" \
       "a pentest case needs its authorised scope: --pentest \"10.0.0.0/24, example.org (contract no. …)\""
+  # Le journal ne se réécrit pas : une exclusion que l'espace Attaque ne saurait pas lire se refuse ici.
+  if exclu=$(LC_ALL=C.UTF-8 grep -aoiP "$exclusions" <<< "$perimetre" | head -n 1) && [[ -n $exclu ]]; then
+    erreur "« $exclu » dans le périmètre : écrire un « ! » devant chaque adresse exclue, par exemple \"10.0.0.0/24, !10.0.0.5\"" \
+      "\"$exclu\" in the scope: write a \"!\" before each excluded address, for example \"10.0.0.0/24, !10.0.0.5\""
+  fi
   o=${sur:+$sur/$a.luks} o=${o:-$c}
   [[ ! -e $c && ! -L $c && ! -e $o && ! -L $o ]] || erreur "l'affaire $a existe déjà." "case $a already exists."
   cadre
@@ -230,7 +238,11 @@ acquerir() { # affaire disque [e01|brut]
   local d=${2:-} f=${3:-e01} id n o ro taille libre h1 h2 hs lu cmd r hpa dco hn= hm= he=
   nommer "${1:-}"; exiger
   [[ -b $d && $f =~ ^(e01|brut)$ ]] || usage
-  n=$(find "$m/preuves" -name '*.empreintes' | wc -l); id=$(printf 'P%03d' $((n + 1))); o=$m/preuves/$id
+  # Après la plus haute déjà prise, acquisition interrompue comprise : les octets lus d'un disque mourant ne reviennent pas.
+  n=$(find "$m/preuves" -name 'P[0-9]*' -printf '%f\n' | sed -n 's/^P0*\([0-9][0-9]*\)\..*/\1/p' | sort -n | tail -n 1)
+  # Un dossier reçu peut porter un numéro qui déborde : la suite s'écrirait à travers un lien posé là d'avance.
+  [[ ${n:-0} =~ ^[0-9]{1,6}$ ]] || erreur "numéro de preuve anormal dans ce dossier : P$n." "abnormal evidence number in this case: P$n."
+  id=$(printf 'P%03d' $((${n:-0} + 1))); o=$m/preuves/$id
   ro=$(blockdev --getro "$d"); taille=$(blockdev --getsize64 "$d")
   if [[ $ro != 1 ]]; then
     t "ATTENTION : $d est INSCRIPTIBLE. Une preuve s'acquiert sur un disque protégé (gulo-blocker etat)." \
@@ -269,7 +281,12 @@ acquerir() { # affaire disque [e01|brut]
   inscrire "acquisition $id, début" "$(version "${cmd[0]}")" "$(printf '%q ' "${cmd[@]}")"
   "${cmd[@]}"; r=$?
   inscrire "acquisition $id, fin, code $r" "$(version "${cmd[0]}")" "${cmd[0]}"
-  ((r == 0)) || erreur "acquisition échouée (code $r) : voir $o.acquisition.log" "acquisition failed (code $r): see $o.acquisition.log"
+  if ((r)); then # gardée telle quelle, sans empreintes : elle ne vaut pas une preuve complète, et le nom le dit
+    echo "acquisition interrompue, code $r, $(date --iso-8601=seconds)" > "$o.partielle"
+    chmod 0444 "$o".*; chattr +i "$o".*; inscrire "$id partielle, gardée" "gulo-case" "$(cd "$m/preuves" && stat -c '%n %s octets' "$id".* | paste -sd ';')"
+    erreur "acquisition échouée (code $r) : voir $o.acquisition.log. Ce qui a été lu reste dans $id, partielle ; la prochaine prendra un autre numéro." \
+      "acquisition failed (code $r): see $o.acquisition.log. What was read stays in $id, marked partial; the next one takes another number."
+  fi
   # Empreintes de l'image, puis du disque relu par un autre programme (sha256sum) : elles doivent être égales.
   if [[ $f == brut ]]; then
     h1=$(sha256sum "$o.dd" | cut -c1-64) h2=$(sha1sum "$o.dd" | cut -c1-40)
@@ -341,7 +358,7 @@ protection() { # ce que fait vraiment le bloqueur de ce système, au moment du r
 }
 
 rapport() {
-  local r e etat
+  local r r2 e etat
   nommer "${1:-}"; exiger
   etat=$(chaine && echo "intacte, $lignes lignes, empreinte de tête $tete") || etat="ROMPUE"
   r=$m/exports/rapport-$a-$(date +%Y%m%d-%H%M%S)
@@ -364,6 +381,10 @@ H
       case $lecture_seule in 1) lecture_seule=oui ;; 0) lecture_seule=NON ;; *) lecture_seule="non relevé" ;; esac
       printf '<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="h">SHA-256 %s<br>SHA-1 %s</td><td class="h">%s</td><td>%s</td></tr>\n' \
         "$preuve" "$(html <<< "$source")" "$lecture_seule" "$format" "$octets" "$sha256_image" "${sha1_image:-non relevé}" "$sha256_source_relue" "$secteurs_illisibles"
+    done
+    for e in "$m"/preuves/*.partielle; do
+      [[ -f $e && ! -L $e ]] || continue; r2=${e##*/}
+      printf '<tr><td>%s</td><td colspan="7">PARTIELLE, sans empreintes : %s</td></tr>\n' "$(html <<< "${r2%.partielle}")" "$(head -c 200 "$e" | html)"
     done
     echo "</table><h2>Chaîne de possession</h2><p>Journal chaîné par empreintes SHA-256 : $(html <<< "$etat").</p>"
     echo "<table><tr><th>N°</th><th>Date</th><th>Qui</th><th>Quoi</th><th>Outil et version</th><th>Commande exacte</th></tr>"

@@ -15,9 +15,10 @@ case "${1:-}" in
       vpn) IFS= read -r u || true; IFS= read -r p || true; recu vpn; printf '%s\n%s\n' "$u" "$p" | $g reseau vpn "$r/vpn" ;;
       *) exit 64 ;;
     esac ;;
-  ouvrir) nom "${2:-}"; exec $g ouvrir "$2" jetable ;;
+  # persistant et coffre : phrase et confirmation, deux lignes sur l'entrée standard
+  ouvrir) nom "${2:-}"; [[ ${3:-jetable} =~ ^(jetable|persistant|coffre)$ ]] || exit 64; exec $g ouvrir "$2" "${3:-jetable}" ;;
   fermer) nom "${2:-}"; exec $g fermer "$2" ;;
   telecharger) [[ ${2:-} =~ ^(CLI|LXQt)$ ]] || exit 64; exec $g telecharger "$2" ;;
-  reprendre|armer|desarmer) exec $g "$1" ;;
+  trousse|reprendre|armer|desarmer) exec $g "$1" ;;
   *) exit 64 ;;
 esac

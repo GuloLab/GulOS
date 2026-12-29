@@ -23,13 +23,13 @@ Noms contrôlés et poids simulés le 2026-12-20 (`apt-get -s`, sans « Recommen
 | Domaine | Paquets | Téléchargé / installé, seul |
 |---|---|---|
 | **Acquisition** | guymager ewf-tools dc3dd dcfldd gddrescue ddrescueview hashdeep xmount afflib-tools blktrace hdparm nvme-cli sg3-utils lshw dmidecode ssdeep | 16 / 58 Mo |
-| **Disques et fichiers** | sleuthkit testdisk plaso yara regripper reglookup chntpw scalpel foremost magicrescue recoverjpeg rifiuti2 ext4magic extundelete dislocker sqlitebrowser okteta pst-utils undbx apfsprogs mdadm lvm2 xfsprogs f2fs-tools, et les outils libyal : libvshadow libbde libfsntfs libfsapfs libfvde libluksde libesedb libevtx libevt libregf liblnk libmsiecf libvhdi libvmdk libqcow libfsxfs libfsext libfshfs libscca (suffixe `-utils`) | 93 / 398 Mo |
+| **Disques et fichiers** | sleuthkit testdisk plaso yara regripper reglookup chntpw scalpel foremost magicrescue recoverjpeg rifiuti2 ext4magic dislocker sqlitebrowser okteta pst-utils undbx apfsprogs mdadm lvm2 xfsprogs f2fs-tools, et les outils libyal : libvshadow libbde libfsntfs libfsapfs libfvde libluksde libesedb libevtx libevt libregf liblnk libmsiecf libvhdi libvmdk libqcow libfsxfs libfsext libfshfs libscca (suffixe `-utils`) | 93 / 398 Mo |
 | **Mémoire et incidents** | aeskeyfind rsakeyfind lynis unhide clamav rkhunter chkrootkit | 20 / 87 Mo |
 | **Mobile** | adb fastboot libimobiledevice-utils libplist-utils ifuse ideviceinstaller apktool androguard heimdall-flash | 204 / 755 Mo |
 | **Logiciels malveillants** | gdb edb-debugger binwalk upx-ucl strace ltrace readpe python3-pefile python3-capstone wabt checksec nasm patchelf virt-manager qemu-system-x86 libvirt-daemon-system | 51 / 268 Mo |
 | **Réseau** | wireshark tshark tcpdump tcpflow ngrep suricata ettercap-graphical dsniff netsniff-ng python3-scapy mtr-tiny traceroute whois bind9-dnsutils ncat socat p0f ssldump tcpreplay proxychains4 torsocks hping3 fping sslsplit | 48 / 228 Mo |
 | **Pentest réseau et AD** | nmap ncrack masscan python3-impacket smbclient smbmap ldap-utils arp-scan netdiscover dnsrecon dnsenum fierce nbtscan onesixtyone snmp krb5-user freerdp3-x11 remmina ike-scan sshuttle rlwrap weevely samdump2 swaks | 33 / 132 Mo |
-| **Pentest web** | sqlmap ffuf gobuster dirb dirsearch whatweb wfuzz wafw00f sublist3r sslscan testssl.sh cadaver jq httpie postgresql-client default-mysql-client redis-tools | 41 / 236 Mo |
+| **Pentest web** | sqlmap ffuf gobuster dirb dirsearch whatweb wfuzz wafw00f sslscan testssl.sh cadaver jq httpie postgresql-client default-mysql-client redis-tools | 41 / 236 Mo |
 | **Mots de passe** | hashcat john hydra medusa crunch cewl hashid ophcrack fcrackzip pdfcrack rarcrack bruteforce-luks bruteforce-salted-openssl pocl-opencl-icd mesa-opencl-icd | 183 / 966 Mo |
 | **Sans-fil et radio** | aircrack-ng hcxtools hcxdumptool bettercap reaver pixiewps wifite cowpatty bully hostapd iw btscanner ubertooth gqrx-sdr rtl-sdr rtl-433 hackrf inspectrum multimon-ng mfoc mfcuk libnfc-bin | 66 / 312 Mo |
 | **OSINT et médias** | sherlock recon-ng libimage-exiftool-perl exiv2 mat2 instaloader yt-dlp gallery-dl ffmpeg imagemagick zbar-tools tesseract-ocr tesseract-ocr-fra ocrmypdf steghide stegseek stegsnow outguess qgis josm gpsbabel httrack urlwatch graphviz geoip-bin mmdb-bin | 376 / 1 440 Mo |
@@ -141,7 +141,7 @@ rapport à son en-tête, export de la liste pour équiper toute une équipe à l
 1. Sans réseau, en live puis installé : acquérir un disque témoin, en tirer une chronologie, lire une image mémoire,
    désassembler un binaire, cartographier un réseau virtuel, casser une empreinte connue, produire le rapport.
 2. `gulo arsenal doctor` : 100 % des outils installés traitent leur échantillon ; un échec retire l'outil ou l'écrit.
-3. `tests/bloqueur.sh` toujours à 423 sur 423 avec l'arsenal complet.
+3. `tests/bloqueur.sh` toujours sans un seul échec (429 essais) avec l'arsenal complet.
 4. Aucun port en écoute au repos ; depuis Attaque et Enquête, la lecture d'une preuve échoue.
 5. Retirer dix outils un à un n'en emporte aucun autre.
 

@@ -241,6 +241,8 @@ contenu() { # identité gabarit : née de ce gabarit, elle a toute la trousse, r
   T "$1 : naît du gabarit attendu" 0 "$(dit "$2" "$r")" "$r"
   p=$(grep -v '^#' /usr/share/gulos/ghost/trousse | xargs); r=$(va "poste-$1" "dpkg-query -W -f '\${db:Status-Status}\n' $p 2>&1 | sort | uniq -c"); T "$1 : toute la trousse est là" 0 "$([[ $(xargs <<< "$r") == "$(wc -w <<< "$p") installed" ]]; echo $?)" "$r"
   r=$(va "poste-$1" 'ls /var/lib/dkms/mok.key 2> /dev/null; cat /etc/machine-id'); T "$1 : ni clé, ni identifiant propre à ce gabarit" 0 "$([[ $r == b08dfa6083e7567a1921a715000001fb ]]; echo $?)" "$r"
+  r=$(va "poste-$1" 'sed -n "s/.*\"version\":\"\([0-9a-z.]*\)\".*/\1/p" /var/cache/tb-binary/.tb/tor-browser/Browser/tbb_version.json'); echo "INFO $1 : Tor Browser $r"
+  T "$1 : Tor Browser du gabarit, copié au premier lancement" 0 "$([[ $r =~ ^[0-9]+\.[0-9a-z.]+$ ]] && { [[ $SUITE != trousse-reelle ]] || grep -q "Tor Browser $r\$" $E/o; }; echo $?)" "$r"
   tor_pret "$1" > /dev/null; web "$1" "$1, née du gabarit : web"; gg fermer "$1"
 }
 
@@ -251,9 +253,11 @@ trousse() { # Le gabarit. Courante : la construction est remplacée par quelques
   suivant=$(ls -1v $I/gabarit-$v-*.qcow2 2> /dev/null | sed -n 's/.*-\([0-9]*\)\.qcow2$/\1/p' | tail -n 1); suivant=$((${suivant:-0} + 1))
   gulo-ghost trousse > $E/o 2>&1; T "trousse, hors ligne : refusée" refus $? "$(cat $E/o)"
   gulo-ghost ouvrir trousse > $E/o 2>&1; T "trousse : nom refusé à une identité" refus $? "$(cat $E/o)"
+  gulo-ghost ouvrir disques > $E/o 2>&1; T "disques : nom refusé à une identité" refus $? "$(cat $E/o)"
   passer tor; connecte "Tor en direct"
   if [[ $SUITE == trousse-reelle ]]; then
     r=$SECONDS; gulo-ghost trousse > $E/o 2>&1; T "trousse : installée" 0 $? "$(tail -n 1 $E/o)"; sed 's/^/INFO trousse : /' $E/o; echo "INFO trousse en $((SECONDS - r)) s, $(du -m $I/gabarit-* | xargs)"
+    T "trousse : Tor Browser mis à jour" 0 "$(grep -c 'non mis à jour' $E/o)" "$(grep -o 'Tor Browser [0-9].*' $E/o)"
     T "trousse : du premier coup" 0 "$(grep -c 'nouvel essai' $E/o)"; T "images livrées intactes" 0 "$([[ $(images | grep -v -- "-$suivant.qcow2") == "$avant" ]]; echo $?)"
     contenu alice "$I/gabarit-$v-$suivant.qcow2"
   else
@@ -512,6 +516,7 @@ hote() { # Lot 5 : le reste de l'hôte (prompt 30, § 6), puis la fenêtre « Gh
   echo "GHOST-USB-BRANCHE usba GHOSTA"; r=$(usb GHOSTA); T "clé USB branchée après le démarrage : bloquée" 0 "$([[ $r == 0 ]]; echo $?)" "authorized=$r"
   usbguard append-rule -t 'allow serial "GHOSTB"' > $E/o 2>&1; echo "GHOST-USB-BRANCHE usbb GHOSTB"; r=$(usb GHOSTB) # règle d'essai, temporaire
   T "témoin : clé permise par une règle d'essai, elle passe" 0 "$([[ $r == 1 ]]; echo $?)" "authorized=$r $(cat $E/o)"
+  r=$(grep -lm1 SPICE_NOGRAB /usr/lib/gulos/ghost-fenetre /usr/lib/x86_64-linux-gnu/libspice-client-gtk-3.0.so.5 | wc -l); T "poste au premier plan : les raccourcis d'urgence restent à l'hôte" 2 "$r"
   r=$(systemctl is-enabled usbguard-dbus.service 2>&1); T "USBGuard : GNOME ne peut pas y poser sa règle" 0 "$([[ $r == masked ]]; echo $?)" "$r"
   runuser -u essai -- bash -i <<< $'sudo gulo-ghost ouvrir alicehist persistant\necho temoinhist\nexit' > /dev/null 2>&1
   grep -rq alicehist /home/essai; T "historique du terminal : aucun nom d'identité" refus $?; grep -q temoinhist /home/essai/.bash_history; T "témoin : le reste y est" 0 $?

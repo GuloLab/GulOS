@@ -1,0 +1,13 @@
+[Desktop Entry]
+# Celle de steam-installer, traduite ; Steam, une fois installé, pose la sienne dans le dossier personnel.
+Type=Application
+Name=Install Steam
+Name[fr]=Installer Steam
+Comment=Downloads Steam from Valve, then opens it
+Comment[fr]=Télécharge Steam chez Valve, puis l'ouvre
+TryExec=/usr/games/steam
+Exec=/usr/games/steam %U
+Icon=steam
+Terminal=false
+MimeType=x-scheme-handler/steam;x-scheme-handler/steamlink;
+Categories=Game;

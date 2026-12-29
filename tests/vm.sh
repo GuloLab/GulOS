@@ -77,6 +77,8 @@ start() { # [iso] [hors] [bios]
     -smbios type=11,value=io.systemd.credential:gulos.selftest=1 ${VM_PLUS:-} > "$d/qemu.log" 2>&1 < /dev/null &
   sleep 3
   [[ $cable == on ]] || mon "set_link n0 off"
+  # Hunter démarre d'office réseau coupé : ici, l'entrée ordinaire. MENU=r garde celle d'office.
+  [[ ${iso##*/} != gulos-hunter-* ]] || bash "$(dirname "$0")/master-touche.sh" "$d/mon" "${MENU:-f}"
 }
 
 report() { # secondes

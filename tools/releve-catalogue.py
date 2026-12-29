@@ -210,7 +210,8 @@ def main():
     chemin = Path(args[0] if args else "packages/catalogue.yaml")
     sortie = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--json=")), None)
     packs = yaml.safe_load(chemin.read_text(encoding="utf-8"))["packs"]
-    apps = [(p["id"], a) for p in packs for a in p["applications"]]
+    # source: editeur : version et somme figées dans la fiche, contrôlées par « gulo setup --verifier »
+    apps = [(p["id"], a) for p in packs for a in p["applications"] if a["source"] != "editeur"]
     WORK.mkdir(parents=True, exist_ok=True)
 
     noms = {n for _, a in apps if a["source"] == "debian" for b in ("kde", "gtk") for n in paquets(a, b)}

@@ -105,3 +105,7 @@ systèmes installés refusent le dépôt. `tests/depot.sh` éprouve le paquet et
 
 La page de téléchargement doit aussi rappeler les lois d'exportation ([licenses.md](licenses.md#micrologiciels)) et dire où
 trouver les sources des logiciels libres.
+
+**Sources des outils recompilés de Hunter** (GPL, AGPL) : `tools/gulo-tools/construire` les réunit dans `hunter-sources.tar`, à la version
+exacte des paquets livrés. À envoyer sur SourceForge avec chaque ISO de Hunter et de Master, sous le nom
+`gulos-hunter-<version>-sources.tar` : Kali ne garde pas ses anciennes versions, elles ne se retrouvent plus ensuite.

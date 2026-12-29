@@ -60,6 +60,12 @@ vgchange -an temoin > /dev/null 2>&1
 essai echec raid1 'mdadm --assemble' mdadm --assemble --run /dev/md/temoin "$(part "$(nom raid1)")" "$(part "$(nom raid2)")"
 essai echec raid1 'mount RAID -o rw' ecrit -o rw /dev/md/temoin
 mdadm --stop --scan > /dev/null 2>&1
+for i in CMD=0xC048B300 MULTI_CMD=0xC008B301; do # carte SD et eMMC : le noyau du bloqueur répond EPERM, tout autre retour est un passage
+  python3 -c "
+import fcntl, sys
+try: fcntl.ioctl(open('/dev/mmcblk0', 'rb'), ${i#*=}, bytearray(72))
+except OSError as e: sys.exit(e.errno == 1)"; echo "T|-|MMC_IOC_${i%=*}|echec|$?|0|"
+done
 essai echec raid2 'mdadm --zero-superblock' mdadm --zero-superblock "$(part "$(nom raid2)")"
 
 if command -v gulo-blocker > /dev/null && ! grep -qw gulos.blocker=0 /proc/cmdline; then # couche 3

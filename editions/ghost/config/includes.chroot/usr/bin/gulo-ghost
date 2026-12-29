@@ -81,7 +81,7 @@ gulo-ghost detruire <identity>           erases the keys of that identity only
 B
 fin() { echo "gulo-ghost$(t " " ""): $(t "$@")" >&2; exit 1; } # <français> <anglais>
 non() { echo "gulo-ghost$(t " " ""): $(t "$@")" >&2; return 1; } # dans ouvrir : l'échec passe par son piège ERR, qui referme tout
-nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus" "identity name: lowercase letters and digits, 16 at most"; [[ $1 != trousse ]] || fin "trousse : nom réservé" "trousse: reserved name"; }
+nom() { [[ ${1:-} =~ ^[a-z][a-z0-9]{0,15}$ ]] || fin "nom d'identité : lettres minuscules et chiffres, 16 au plus" "identity name: lowercase letters and digits, 16 at most"; [[ ! $1 =~ ^(trousse|disques|ecrans)$ ]] || fin "$1 : nom réservé" "$1: reserved name"; }
 
 lire_mode() { local m; m=$(cat "$reseau" 2> /dev/null) || true; [[ $m =~ ^(tor|pont|vpn)$ ]] && echo "$m" || echo hors-ligne; }
 
@@ -439,6 +439,13 @@ pose() { # exécuté en root dans le poste ; rien n'est gardé d'un échec
   dire "recherche par Tor" "searching through Tor" && essai apt-get update && dire "téléchargement et mises à jour" "downloading, updating" &&
   essai apt-get $o full-upgrade && dire "installation de la trousse" "installing the toolkit" && essai apt-get $o install $paquets &&
   apt-get $o --purge autoremove && apt-get clean && [ -z "$(dpkg --audit)" ] && fait=oui
+  # Tor Browser, par l'outil de Whonix, qui contrôle la signature : sans lui, chaque poste jetable repartirait de la version de
+  # l'image. Un échec ne retient pas la trousse : il est dit, et la version de l'image reste.
+  if [ "$fait" = oui ]; then
+    dire "mise à jour de Tor Browser" "updating Tor Browser"; c=/usr/local/etc/torbrowser.d/gulos.conf; mkdir -p "${c%/*}"; echo tb_updater_run=true > $c
+    essai update-torbrowser --postinst || dire "Tor Browser non mis à jour" "Tor Browser not updated"; rm -f $c; rmdir "${c%/*}" 2> /dev/null
+    dire "Tor Browser $(sed -n 's/.*"version":"\([0-9a-z.]*\)".*/\1/p' /var/cache/tb-binary/.tb/tor-browser/Browser/tbb_version.json)"
+  fi
   echo SAL_USE_VCLPLUGIN=qt6 >> /etc/environment # LibreOffice ne reconnaît pas ce bureau et prend son interface de secours
   # Rien de ce qui date ou distingue cette session ne doit se retrouver dans les postes.
   rm -rf /var/lib/apt/lists/* /var/log/apt/* /var/log/dpkg.log /var/log/alternatives.log /var/log/wtmp /var/lib/systemd/random-seed /var/lib/dkms/mok.*
@@ -531,7 +538,8 @@ dossier() { echo "$garde/$(printf 'gulos-ghost:%s' "$1" | sha256sum | cut -c1-32
 phrase() { # dossier : phrase de l'identité, lue sur l'entrée standard, posée dans $d/phrase (mémoire, root seul)
   local p q; if [[ -t 0 ]]; then read -rsp "$(t "Phrase de passe de l'identité :" "Passphrase of the identity:") " p; echo >&2
     if [[ ! -e $1/poste.qcow2 ]]; then read -rsp "$(t "La même, encore :" "The same, again:") " q; echo >&2; [[ $p == "$q" ]] || non "les deux phrases diffèrent" "the two passphrases differ"; fi
-  else IFS= read -r p || true; fi
+  # hors d'un terminal, une seconde ligne, si elle est donnée, est la confirmation : elle ne compte qu'à la création
+  else IFS= read -r p || true; if IFS= read -r q && [[ ! -e $1/poste.qcow2 && $p != "$q" ]]; then non "les deux phrases diffèrent" "the two passphrases differ"; fi; fi
   [[ ${#p} -ge 8 ]] || non "phrase de passe : 8 caractères au moins" "passphrase: at least 8 characters"
   (umask 077; printf %s "$p" > "$d/phrase")
 }
@@ -554,6 +562,9 @@ ouvrir() { # identité [persistant|coffre|suspect]
   g=$(dossier "$id")
   [[ -e $images/Whonix-Gateway.xml ]] || fin "images absentes : gulo-ghost telecharger" "images missing: gulo-ghost telecharger"
   [[ ! -e $d ]] || fin "$id est déjà ouverte" "$id is already open"
+  [[ -e /dev/kvm ]] || fin "virtualisation absente ou coupée : l'activer dans les réglages du BIOS ou de l'UEFI (VT-x, AMD-V ou SVM)" "no virtualization, or it is turned off: turn it on in the BIOS or UEFI settings (VT-x, AMD-V or SVM)"
+  # en live, le disque est en mémoire : une identité « gardée » disparaîtrait à l'extinction, sans un mot
+  [[ $e != @(persistant|coffre) || " $(cat /proc/cmdline) " != *" boot=live "* ]] || fin "session live : rien n'y est gardé après l'extinction, donc ni persistant ni coffre. Installer Ghost pour en avoir" "live session: nothing is kept after power-off, so no persistent identity and no vault. Install Ghost to have them"
   for x in "${memoire[@]}"; do mountpoint -q "$x" || fin "$x n'est pas en mémoire : l'hôte garderait le nom de l'identité" "$x is not in memory: the host would keep the name of the identity"; done; x=''
   [[ ! -e $g/espace || $(cat "$g/espace") == "$e" ]] || fin "$id existe déjà, d'un autre espace : $(cat "$g/espace")" "$id already exists, of another kind: $(cat "$g/espace")"
   mountpoint -q "$vif" || { mkdir -p "$vif"; mount -t tmpfs -o mode=0711,nosuid,nodev,noexec,size=60% ghost "$vif"; }

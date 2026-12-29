@@ -1,4 +1,6 @@
 ./hooks/normal/0560-bloqueur.hook.chroot
+./hooks/normal/0571-discret.hook.chroot
+./hooks/normal/0610-reseau-coupe.hook.binary
 ./includes.chroot/etc/udev/rules.d/69-lvm.rules
 ./includes.chroot/usr/lib/gulos/start-installer
 ./includes.chroot/usr/lib/systemd/system/gulos-bloqueur.service

@@ -72,9 +72,10 @@ applications**, et dont chaque promesse est contrôlée par un test.
 
 - Secure Boot actif de bout en bout ; LUKS2 proposé partout, coché par défaut sur portable.
 - Instantané avant chaque mise à jour, retour arrière depuis le menu de démarrage, `/boot` compris.
-- Entrée « Réparer GulOS » dans chaque ISO : GRUB, retour arrière, compte, disque chiffré, sauvegarde.
+- Guide « Réparer GulOS » ([reparer.md](../reparer.md)), à suivre depuis n'importe quelle clé GulOS : GRUB, retour arrière, compte, disque
+  chiffré, sauvegarde. Pas d'outil qui le ferait seul : il écrirait un jour sur le mauvais disque (décidé le 2026-12-29).
 - Le compte créé peut administrer le système ; root reste verrouillé.
-- Français et anglais complets, accessibilité testée.
+- Français et anglais complets, accessibilité testée. Kit, Den, Frenzy, Hunter et Master tutoient ; Ghost et Burrow vouvoient.
 
 ## Contraintes
 

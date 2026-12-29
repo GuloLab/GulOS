@@ -7,6 +7,7 @@
 #   spiderfoot : peu entretenu (prompt 11).
 #   chainsaw, ghidra, netexec, nuclei, httpx-toolkit, subfinder, feroxbuster, amass : leurs sources prennent des
 #   bibliothèques sur le réseau à la compilation ; gulo setup les télécharge chez leur éditeur (source: editeur).
+#   radare2 : même travail que rizin et Cutter, et la 6.0.4 de Kali porte une faille connue (CVE-2026-40517, corrigée en 6.1.4).
 #   mitmproxy, ligolo-ng, bloodhound : dépendances de compilation absentes de Debian 13 ; chez leur éditeur aussi (bloodhound : gulo-bloodhound).
 #   evil-winrm (gems Ruby) et theharvester (code source seul) : refusés ; evil-winrm-py remplace le premier.
 # Absents des deux : avml, hayabusa, velociraptor, aleapp, ileapp, mvt, capa, floss, oletools, maigret.
@@ -17,7 +18,6 @@
 #@ disques
 bulk-extractor
 #@ malveillants
-radare2
 rizin
 rizin-cutter
 detect-it-easy

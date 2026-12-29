@@ -203,7 +203,7 @@ Preuve : version présente dans l'arbre de construction du 22 décembre. Licence
 | recoverjpeg | A | A, domaine décochable | 4 | 0.4 / 0.0 | GPL-2 | 2.6.3-5 |
 | rifiuti2 | A | A, domaine décochable | 4 | 0.1 / 0.1 | BSD-3-Clause | 0.8.2-1 |
 | ext4magic | A | A, domaine décochable | 4 | 0.2 / 0.1 | GPL-2+ | 0.3.2-15 |
-| extundelete | A | A, domaine décochable | 4 | 0.2 / 0.1 | GPL-2 | 0.2.4-3+b2 |
+| extundelete | retiré le 29 décembre 2026 | retiré | 4 | 0.2 / 0.1 | GPL-2 | 0.2.4-3+b2 |
 | dislocker | A | A, domaine décochable | 4 | 0.2 / 0.0 | GPL-2+ | 0.7.3+git20240607-3+b1 |
 | sqlitebrowser | A | A, domaine décochable | 4 | 8.4 / 3.0 | GPL-3 (relevé approché) | 3.13.0-1+b1 |
 | okteta | A | A, domaine décochable | 4 | 98.8 / 0.4 | LGPL-2.1+3+KDEeV | 5:0.26.21-1 |
@@ -321,7 +321,7 @@ Preuve : version présente dans l'arbre de construction du 22 décembre. Licence
 | whatweb | A | A, domaine décochable | 4 | 20.5 / 3.8 | GPL-2.0+ | 0.5.5-1 |
 | wfuzz | A | A, domaine décochable | 4 | 1.9 / 0.3 | GPL-2 | 3.1.0-6 |
 | wafw00f | A | A, domaine décochable | 4 | 0.3 / 0.1 | BSD-3-clause | 2.3.1-1 |
-| sublist3r | A | A, domaine décochable | 4 | 1.9 / 0.7 | GPL-2 | 1.1-4 |
+| sublist3r | retiré le 29 décembre 2026 | retiré | 4 | 1.9 / 0.7 | GPL-2 | 1.1-4 |
 | sslscan | A | A, domaine décochable | 4 | 0.2 / 0.1 | GPL-3.0+ with OpenSSL exception | 2.1.5-1 |
 | testssl.sh | A | A, domaine décochable | 4 | 4.0 / 1.3 | GPL-2 | 3.2.1+dfsg-1 |
 | cadaver | A | A, domaine décochable | 4 | 0.4 / 0.1 | GPL-2+ | 0.26+dfsg-2 |
@@ -428,7 +428,7 @@ Taille : Mo installés / Mo de `.deb`, du paquet principal chez Kali, sans ses d
 |---|---|---|---|---|---|---|
 | bulk-extractor | A | A, domaine décochable | 4 | non mesuré | Boost-1.0 CPL-1.0 Expat GPL-2+ GPL-3 GPL-3 with Autoconf exception GPL-3+ with OpenSSL exception LGPL-2.1 LGPL-3+ Other Other-evil | construit |
 | jadx | A | A, domaine décochable | 4 | 81 / 74.2 | Apache-2.0 | construit |
-| radare2 | A | A, domaine décochable | 4 | 4 / 0.3 | Apache-2.0 Beerware BSD-2-clause BSD-3-clause BSD-4-clause BSD_LLVM Expat GPL-2+ GPL-2+ and Beerware GPL-3 GPL-3+ ISC LGPL-2+ LGPL-2.1+ LGPL-3 LGPL-3+ LGPL-3 and BSD-3-clause MIT MPL-1.1 MPL-1.1 or GPL-2+ public-domain RSA-License Unicode Zlib | construit |
+| radare2 | retiré le 29 décembre 2026 | retiré | 4 | 4 / 0.3 | Apache-2.0 Beerware BSD-2-clause BSD-3-clause BSD-4-clause BSD_LLVM Expat GPL-2+ GPL-2+ and Beerware GPL-3 GPL-3+ ISC LGPL-2+ LGPL-2.1+ LGPL-3 LGPL-3+ LGPL-3 and BSD-3-clause MIT MPL-1.1 MPL-1.1 or GPL-2+ public-domain RSA-License Unicode Zlib | construit |
 | rizin | A | A, domaine décochable | 4 | 0 / 0.1 | Apache-2.0 BSD-2-clause BSD-3-clause CC0-1.0 CC0-1.0 or Apache-2.0 Expat GPL-2 GPL-2+ GPL-3+ ISC LGPL-3 LGPL-3+ public-domain | construit |
 | rizin-cutter | A | A, domaine décochable | 4 | 11 / 2.1 | CC0-1.0 CC-BY-SA-3 GPL-3 ISC | construit |
 | detect-it-easy | A | A, domaine décochable | 4 | 43 / 10.1 | Expat | construit |

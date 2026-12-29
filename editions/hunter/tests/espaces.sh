@@ -66,6 +66,23 @@ r=$(espace "attaque E1" "{ $essai; } > /tmp/bilan" attaque | tr '\n' ' ')
 verdict "Attaque : sans les preuves, son périmètre seulement" "$r" "preuve=1 hote=0 hors=124 "
 verdict "Attaque : la sortie hors périmètre est refusée par sa règle" \
   "$(cmd 'nft list chain inet filter gulos_attaque | sed -n "s/.*counter packets \([0-9]*\).*drop.*/\1/p"' | head -n 1 | sed 's/^[1-9][0-9]*$/oui/')" oui
+# Exclusions du périmètre : la cible du chantier en est retirée, le reste de son réseau est permis.
+cmd 'cd /root; echo phrase-du-test | SUDO_USER=test gulo-case nouvelle E5 --taille 1 --pentest "10.0.2.0/24, ! 10.0.2.2 (essai du chantier)"; echo phrase-du-test | SUDO_USER=test gulo-case nouvelle E6 --taille 1 --pentest "10.0.2.0/24, !10.0.2.2-9"' 120 > /dev/null
+r=$(espace "attaque E5" "{ $essai; } > /tmp/bilan" attaque | tr '\n' ' ')
+verdict "Attaque : hôte exclu du périmètre, bloqué" "$r" "preuve=1 hote=124 hors=124 "
+verdict "Attaque : exclusion illisible, rien n'est ouvert" "$(cmd 'PKEXEC_UID=1000 gulo-espace attaque E6 true 2>&1' | grep -c 'exclusion illisible.*10.0.2.2-9')" 1
+verdict "« sauf » dans le périmètre : refusé à la création, avec la façon de l'écrire" "$(cmd 'cd /root; echo p | SUDO_USER=test gulo-case nouvelle E7 --taille 1 --pentest "10.0.2.0/24 sauf 10.0.2.2" 2>&1' | grep -c '« sauf ».*!10.0.0.5')" 1
+refus() { cmd "cd /root; echo p | SUDO_USER=test gulo-case nouvelle E9 --taille 1 --pentest '$1' 2>&1" | grep -c '!10.0.0.5'; }
+r=; for i in '10.0.2.0/24, !(10.0.2.2, 10.0.2.9)' '10.0.2.0/24 à l’exception de 10.0.2.2' '10.0.2.0/24 excepte 10.0.2.2' '10.0.2.0/24 sans 10.0.2.2' \
+  '10.0.2.0/24 but not 10.0.2.2' '10.0.2.0/24 (hors-périmètre : 10.0.2.2)' '10.0.0.0/8, 10.0.2.0/24!10.0.2.2' '10.0.2.0/24, DC:!10.0.2.2' '10.0.2.0/24, !'; do r+=$(refus "$i"); done
+verdict "exclusions que l'espace ne lirait pas : neuf écritures refusées à la création" "$r" 111111111
+verdict "un nom de domaine n'est pas une exclusion" "$(cmd "cd /root; echo phrase-du-test | SUDO_USER=test gulo-case nouvelle E10 --taille 1 --pentest '10.0.2.0/24, sans.org, hors-serie.fr, !10.0.2.3 (non-production, contrat n° 12)' > /dev/null 2>&1; ls /home/test/Affaires | grep -x E10" 120 | head -n 1)" E10
+# Une affaire d'avant ce refus : l'espace relit la même règle.
+cmd 'cd /root; echo phrase-du-test | SUDO_USER=test gulo-case nouvelle E11 --taille 1 --pentest "10.0.2.0/24, !10.0.2.2"; j=/home/test/Affaires/E11/journal/journal.tsv; chattr -a $j; sed -i "1s/!10.0.2.2/!(10.0.2.3, 10.0.2.2)/" $j' 120 > /dev/null
+verdict "périmètre d'avant, « !(a, b) » : rien n'est ouvert" "$(cmd 'PKEXEC_UID=1000 gulo-espace attaque E11 true 2>&1' | grep -c '« !( » dans le périmètre')" 1
+espace "attaque E10" 'echo > /dev/udp/10.0.2.3/53; echo $GULOS_ESPACE_INFO > /tmp/bilan' attaque > "$d/dns"
+verdict "serveur de noms exclu : bloqué lui aussi, et dit" \
+  "$(grep -c 'serveur de noms 10.0.2.3 exclu\|name server 10.0.2.3 excluded' "$d/dns") $(cmd 'nft list chain inet filter gulos_attaque | sed -n "s/.*ip daddr 10.0.2.3 counter packets \([0-9]*\).*drop.*/\1/p"' | head -n 1 | sed 's/^[1-9][0-9]*$/oui/')" "1 oui"
 r=$(espace "enquete E1" "{ $essai; } > /tmp/bilan" enquete | tr '\n' ' ')
 verdict "Enquête : sans les preuves, réseau ouvert" "${r% hors=*}" "preuve=1 hote=0"
 verdict "Enquête : profil propre à l'affaire" "$(cmd 'stat -c %U:%a /home/test/.local/share/gulos/enquete/E1' | head -n 1)" "test:700"
@@ -120,6 +137,11 @@ recoit "carte confiée : connexion de la cible reçue" "--interface $c"
 cmd "PKEXEC_UID=1000 gulo-espace attaque E3 --interface $c sleep 100" > /dev/null; sleep 3
 verdict "carte confiée : l'hôte ne l'a plus" "$(cmd "ls /sys/class/net | grep -cx $c" | head -n 1)" 0
 verdict "carte confiée : ARP voit la cible" "$(cmd "ip netns exec gulos-attaque arp-scan --interface=$c 192.168.77.0/28" | grep -c '^192.168.77.1[[:space:]]')" 1
+cmd 'cd /root; echo phrase-du-test | SUDO_USER=test gulo-case nouvelle E8 --taille 1 --pentest "192.168.77.0/24, !192.168.77.1"' 120 > /dev/null
+cmd "PKEXEC_UID=1000 gulo-espace attaque E8 --interface $c sleep 100" > /dev/null; sleep 2
+verdict "carte confiée : hôte exclu, paquets bruts refusés" \
+  "$(cmd "ip netns exec gulos-attaque python3 -c 'from scapy.all import *; sendp(Ether(dst=\"ff:ff:ff:ff:ff:ff\")/IP(dst=\"192.168.77.1\")/ICMP(), iface=\"$c\", verbose=0)' 2> /dev/null; ip netns exec gulos-attaque nft list table netdev gulos | sed -n 's/.*ip daddr 192.168.77.1 counter packets \([0-9]*\).*drop.*/\1/p'" | head -n 1 | sed 's/^[1-9][0-9]*$/oui/')" oui
+cmd "PKEXEC_UID=1000 gulo-espace attaque E3 --interface $c sleep 100" > /dev/null; sleep 2
 verdict "carte confiée : hors périmètre refusé, paquets bruts compris" \
   "$(cmd "ip netns exec gulos-attaque python3 -c 'from scapy.all import *; sendp(Ether(dst=\"ff:ff:ff:ff:ff:ff\")/IP(dst=\"198.51.100.9\")/ICMP(), iface=\"$c\", verbose=0)' 2> /dev/null; ip netns exec gulos-attaque nft list table netdev gulos | sed -n 's/.*counter packets \([0-9]*\).*/\1/p'" | head -n 1 | sed 's/^[1-9][0-9]*$/oui/')" oui
 cmd "systemctl stop 'gulos-attaque-*.service'" > /dev/null; sleep 8

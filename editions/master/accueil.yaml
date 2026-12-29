@@ -3,7 +3,7 @@
 # Pas de clé « materiel » : rien n'est caché.
 recommandes: [heroic, protonplus, goverlay]
 question:
-  texte: {fr: "Que voulez-vous faire ?", en: "What do you want to do?"}
+  texte: {fr: "Que veux-tu faire ?", en: "What do you want to do?"}
   reponses:
     - nom: {fr: "Écrire, calculer, gérer mon courrier", en: "Write, calculate, manage my mail"}
       ouvre: [bureautique]

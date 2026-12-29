@@ -28,7 +28,6 @@ Tout est déjà dans l'ISO. **Rien à ajouter :** Kit dépasse sa cible de RAM (
 - **Recommandé, un seul :** Déjà Dup, pour la sauvegarde.
 - **Au choix, en deux lignes par besoin :** « léger » d'abord, « complet » ensuite. Bureautique : AbiWord et Gnumeric, ou
   LibreOffice. Courrier : Claws Mail, ou Thunderbird. Images : Pinta, ou GIMP.
-- Sous 4 Go de RAM, les logiciels lourds restent visibles mais portent « Lent sur ce PC ».
 
 ## 3. Gestionnaire
 
@@ -40,8 +39,7 @@ Tout est déjà dans l'ISO. **Rien à ajouter :** Kit dépasse sa cible de RAM (
 
 ## 4. Personnalisable
 
-Kit est aussi une base à façonner : panneaux, menu, thème, fond, raccourcis de Xfce, tous modifiables et exportables. Après
-l'arrivée de Brave, proposer de retirer Firefox. `gulo profile add den` (à écrire) fait grandir Kit sans réinstaller.
+Kit est aussi une base à façonner : panneaux, menu, thème, fond, raccourcis de Xfce, tous modifiables et exportables. `gulo profile add den` (à écrire) fait grandir Kit sans réinstaller.
 
 ## Contraintes
 

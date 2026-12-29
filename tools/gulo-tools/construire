@@ -7,6 +7,7 @@
 # Sortie dans $GULOS_WORK/gulo-tools (défaut /srv/gulos-work/gulo-tools) :
 #   depot/        tout ce qui a été construit, dépendances de construction comprises ;
 #   hunter/       ce que build.sh met dans Hunter : les outils et leurs dépendances absentes de Debian ;
+#   hunter-sources.tar   les sources exactes de hunter/ (dsc, tar), à garder et à publier avec l'ISO : celles de Kali changent chaque jour ;
 #   rapport.tsv   source, version, origine, état, licences de debian/copyright, paquets livrés, poids.
 # Règles : un paquet qui remplacerait un paquet de Debian 13 n'est jamais construit (l'outil qui en dépend est
 # « bloqué ») ; la compilation se fait sans réseau, donc rien n'est téléchargé hors des sources vérifiées.
@@ -135,6 +136,8 @@ for s in "${cibles[@]}"; do
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$s" "$(cat "$F/$s" 2> /dev/null)" "${origine[$s]:-}" "${etat[$s]}" \
     "${licences[$s]:-}" "${livrer[$s]:-}" "$((t / 1048576))" >> "$W/rapport.tsv"
 done
+mapfile -t src < <(for f in "$W"/hunter/*.deb; do s=$(dpkg-deb -f "$f" Source); s=${s%% *}; echo "${s:-$(dpkg-deb -f "$f" Package)}"; done | sort -u)
+tar -cf "$W/hunter-sources.tar" -C "$S" "${src[@]}"
 echo "Construits : $(grep -c $'\tconstruit' "$W/rapport.tsv") sur ${#cibles[@]} ; livrés à Hunter : $(ls "$W/hunter" | wc -l) paquets, $(du -sm "$W/hunter" | cut -f1) Mo"
 sed 's/\t/ | /g' "$W/rapport.tsv" | cut -c1-220
 bloques

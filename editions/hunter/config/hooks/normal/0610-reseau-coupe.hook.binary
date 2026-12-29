@@ -1,0 +1,10 @@
+#!/bin/sh
+# Session live d'enquête : deux entrées, en tête du menu, où rien n'allume le réseau ni le Bluetooth jusqu'au redémarrage.
+set -e
+f=boot/grub/grub.cfg
+awk '/^menuentry .*(Français|English)"/ { p = 1 } p { b = b $0 "\n" } p && /^}/ { p = 0; if (++n == 2) exit } END { printf "%s", b }' $f |
+	sed -e 's/ - Français"/, réseau coupé - Français"/' -e 's/ - English"/, network off - English"/' -e 's/ --hotkey=f/ --hotkey=r/' \
+		-e '/^\tlinux/s/$/ systemd.mask=NetworkManager.service systemd.mask=ModemManager.service systemd.mask=bluetooth.service/' > coupe.cfg
+[ "$(grep -c 'systemd.mask=NetworkManager.service' coupe.cfg)" = 2 ]
+awk 'FNR == NR { c = c $0 "\n"; next } /^menuentry/ && !n++ { printf "%s", c } 1' coupe.cfg $f > neuf.cfg
+mv neuf.cfg $f; rm coupe.cfg

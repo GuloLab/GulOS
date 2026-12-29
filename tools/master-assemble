@@ -22,6 +22,9 @@ EDITIONS = ['kit', 'den', 'frenzy', 'hunter', 'ghost']   # ordre du menu
 COUCHES = [('commun', set(EDITIONS)), ('kde', {'den', 'frenzy', 'hunter'}), ('den-hunter', {'den', 'hunter'})]
 NOMS = {'kit': 'Kit', 'den': 'Den', 'frenzy': 'Frenzy', 'hunter': 'Hunter', 'ghost': 'Ghost'}
 TOUCHES = {'kit': 'k', 'den': 'd', 'frenzy': 'f', 'hunter': 'h', 'ghost': 'g'}  # ni e ni c : GRUB les prend
+# Comme dans l'ISO de chaque édition : build.sh (Ghost), crochets binaires de Frenzy et de Hunter
+NOYAU = {'frenzy': ' preempt=full', 'ghost': ' init_on_free=1'}
+COUPE = 'systemd.mask=NetworkManager.service systemd.mask=ModemManager.service systemd.mask=bluetooth.service'
 UNPACKFS = 'etc/calamares/modules/unpackfs.conf'
 DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINIMUM_GO = 60
@@ -337,13 +340,19 @@ def menu(w, noyau):
         hk = f' --hotkey={touche}' if touche else ''
         return (f'menuentry "{titre}" --class gulos-{ed} --class gulos{hk} {{\n'
                 f'\tlinux\t/live/{noyau} boot=live module={ed} components quiet splash username=GulOS user-fullname=GulOS gulos-mdp=master hostname=gulos '
-                f'findiso=${{iso_path}}{" init_on_free=1" if ed == "ghost" else ""} {extra}\n\tinitrd\t/live/initrd-{ed}.img\n}}\n')
+                f'findiso=${{iso_path}}{NOYAU.get(ed, "")} {extra}\n\tinitrd\t/live/initrd-{ed}.img\n}}\n')
     fr = 'locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris'
     en = 'locales=en_US.UTF-8 keyboard-layouts=us'
     c = ['source /boot/grub/config.cfg\nset timeout=8\n\n']
-    c += [entree(ed, f'GulOS {NOMS[ed]}', fr, TOUCHES[ed]) for ed in EDITIONS]
+    for ed in EDITIONS:
+        if ed == 'hunter':
+            c.append(entree(ed, 'GulOS Hunter, réseau coupé', f'{fr} {COUPE}', 'r'))
+        c.append(entree(ed, f'GulOS {NOMS[ed]}', fr, TOUCHES[ed]))
     c.append('submenu "English" --class gulos --hotkey=n {\n\tsource /boot/grub/theme.cfg\n')
-    c += ['\t' + entree(ed, f'GulOS {NOMS[ed]} - English', en).replace('\n', '\n\t') + '\n' for ed in EDITIONS]
+    for ed in EDITIONS:
+        if ed == 'hunter':
+            c.append('\t' + entree(ed, 'GulOS Hunter, network off - English', f'{en} {COUPE}').replace('\n', '\n\t') + '\n')
+        c.append('\t' + entree(ed, f'GulOS {NOMS[ed]} - English', en).replace('\n', '\n\t') + '\n')
     c.append('}\nsubmenu "Affichage minimal / Safe graphics" --class gulos-safe --hotkey=s {\n\tsource /boot/grub/theme.cfg\n')
     c += ['\t' + entree(ed, f'GulOS {NOMS[ed]} - Affichage minimal', fr + ' nomodeset').replace('\n', '\n\t') + '\n'
           for ed in EDITIONS if ed != 'ghost']  # GNOME n'a que Wayland, qui ne s'ouvre pas sans pilote graphique

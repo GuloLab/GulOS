@@ -17,10 +17,10 @@ declare -A domaine=(
   [sleuthkit]=disques [mactime]=disques [ewf-tools]=acquisition [foremost]=disques [yara]="logiciels malveillants"
   [binwalk]="logiciels malveillants" [capstone]="logiciels malveillants" [gdb]="logiciels malveillants"
   [john]="mots de passe" [hashcat]="mots de passe" [nmap]="pentest réseau" [scapy-tshark]=réseau [exiftool]=osint
-  [bulk-extractor]=disques [radare2]="logiciels malveillants" [rizin]="logiciels malveillants" [detect-it-easy]="logiciels malveillants"
+  [bulk-extractor]=disques [rizin]="logiciels malveillants" [detect-it-easy]="logiciels malveillants"
 )
 declare -A paquet=([mactime]=sleuthkit [capstone]=python3-capstone [scapy-tshark]=tshark [exiftool]=libimage-exiftool-perl) # sinon, le nom de l'essai
-ordre=(ewf-tools sleuthkit mactime foremost bulk-extractor yara binwalk capstone radare2 rizin detect-it-easy gdb john hashcat nmap scapy-tshark exiftool)
+ordre=(ewf-tools sleuthkit mactime foremost bulk-extractor yara binwalk capstone rizin detect-it-easy gdb john hashcat nmap scapy-tshark exiftool)
 
 disque() { # image ext4 de 8 Mo portant preuve.txt, fabriquée sans droits root
   [[ -f $e/disque.img ]] && return
@@ -55,7 +55,6 @@ essai_bulk-extractor() {
   { head -c 4096 /dev/zero; echo "contact : temoin@example.com"; head -c 4096 /dev/zero; } > "$e/courriel.img"
   bulk_extractor -q -o "$e/bulk" "$e/courriel.img" > /dev/null 2>&1; grep -q 'temoin@example.com' "$e/bulk/email.txt"
 }
-essai_radare2() { r2 -e scr.color=0 -a x86 -b 64 -q -c 'wx 554889e5c3; pi 3' malloc://16 2> /dev/null | tr '\n' ';' | grep -q 'push rbp;mov rbp, rsp;ret'; }
 essai_rizin() { rizin -e scr.color=0 -a x86 -b 64 -q -c 'wx 554889e5c3; pi 3' malloc://16 2> /dev/null | tr '\n' ';' | grep -q 'push rbp;mov rbp, rsp;ret'; }
 essai_detect-it-easy() { diec /bin/true 2> /dev/null | grep -q ELF; }
 essai_gdb() { gdb -q -batch -ex run --args /bin/true 2>&1 | grep -q 'exited normally'; }
@@ -99,6 +98,8 @@ source_=${GULOS_ARSENAL:-/usr/share/gulos/arsenal}
 gels=/var/lib/gulos/arsenal/gels
 # Ce dont gulo-case, le bloqueur et les espaces ont besoin : jamais retiré avec un domaine.
 garde=" ewf-tools dc3dd hdparm nvme-cli cryptsetup weasyprint bpftool konsole "
+# Ni ce que le bureau, et dans Master les profils Den et Frenzy, ont demandé pour eux-mêmes (liste écrite par build.sh).
+garde+=$(cat /usr/share/gulos/arsenal-garde 2> /dev/null)
 erreur() { t "gulo-arsenal : $1" "gulo-arsenal: $2" >&2; exit 1; }
 
 domaines() { # une ligne par domaine : identifiant, espace, titre, title, paquets
@@ -131,6 +132,17 @@ liste() {
         printf '%-13s %-8s %-28s %-30s %s\n' "$id" "$e" "$n" "$v" "$d"
       done
   done
+}
+
+# Ce qui vieillit : sans règles, Suricata n'alerte sur rien ; sans signatures, ClamAV ne trouve rien.
+bases() {
+  local f i nom cmd; while IFS='|' read -r nom cmd i; do
+    # shellcheck disable=SC2086
+    f=$(ls -1t $i 2> /dev/null | head -n 1)
+    if [[ -n $f ]]; then t "$nom : base du $(date -r "$f" +%F)" "$nom: database from $(date -r "$f" +%F)"
+    else t "$nom : aucune base, à charger avant l'intervention : $cmd" "$nom: no database, load it before the job: $cmd"; fi
+  done <<< "Suricata|sudo suricata-update|/var/lib/suricata/rules/suricata.rules
+ClamAV|sudo freshclam|/var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d"
 }
 
 # --- Versions figées le temps d'une affaire : les correctifs du reste du système continuent.
@@ -214,7 +226,7 @@ menu() {
       > "$dir/gulos-$id.directory"
     k="gulo-espace $e"; [[ $e == labo ]] || k+=' ""' # l'affaire : la seule ouverte
     for n in $p; do
-      b=$(dpkg -L "$n" 2> /dev/null | grep -E '^(/usr)?/s?bin/[^/]+$' | head -n 1); [[ -n $b ]] || continue
+      b=$(dpkg -L "$n" "$n-core" 2> /dev/null | grep -E '^(/usr)?/s?bin/[^/]+$' | head -n 1); [[ -n $b ]] || continue
       local vu=
       while read -r d; do # logiciel à fenêtre : son propre lanceur, sans ses champs de fichier
         grep -q '^NoDisplay=true' "$d" && continue
@@ -264,7 +276,7 @@ case $action in
     ((EUID == 0)) || exec sudo -- "$0" "$@"
     shift; [[ ${2:-} != -y ]] || sans_question=1
     export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8; "$action" "${1:-}" ;;
-  liste) shift; liste "$@" ;;
+  liste) shift; liste "$@"; (($#)) || { echo; bases; } ;;
   doctor) shift; doctor "$@" ;;
   _menu) menu ;;
   -h | --help) usage ;;

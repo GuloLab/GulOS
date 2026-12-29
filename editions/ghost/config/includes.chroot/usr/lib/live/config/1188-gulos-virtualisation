@@ -1,0 +1,5 @@
+#!/bin/sh
+# Sans virtualisation matérielle, aucune identité ne s'ouvre : l'installateur le dit sur sa page « Avant de choisir Ghost ».
+grep -qwE 'vmx|svm' /proc/cpuinfo || sed -i 's|^\( *\)"Ghost has had no independent audit.*"$|&,\n\1"Virtualisation absente ou coupée sur ce PC : aucune identité ne s’ouvrira. À activer d’abord dans les réglages du BIOS ou de l’UEFI (VT-x, AMD-V ou SVM).",\n\1"No virtualization on this PC, or it is turned off: no identity will open. Turn it on first in the BIOS or UEFI settings (VT-x, AMD-V or SVM)."|' \
+	/etc/calamares/branding/gulos/notesqml.qml
+exit 0

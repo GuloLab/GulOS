@@ -70,7 +70,7 @@ chez leur éditeur, à la demande, certains après un essai ([niveaux/hunter.md]
 | Rapport | modèles, captures horodatées, prise de notes libre |
 
 **Origine de chaque outil, dans cet ordre :** Debian 13 ; paquet reconstruit dans `gulo-tools` ; binaire
-signé de l'éditeur ; conteneur. Relevé le 2026-12-18 : volatility3, ghidra, rizin, radare2, responder,
+signé de l'éditeur ; conteneur. Relevé le 2026-12-18 : volatility3, ghidra, rizin, responder,
 netexec, bloodhound, mitmproxy, zaproxy, metasploit-framework, kismet, theharvester et spiderfoot sont
 introuvables sous ces noms dans Debian 13.
 
