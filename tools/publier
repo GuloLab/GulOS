@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 SOMMES, SIGNATURE = "SHA256SUMS", "SHA256SUMS.asc"
 DEPOT = "https://github.com/GuloLab/GulOS/releases/download/depot"  # aussi dans tools/paquet-gulos
-# Sources de Kali et de Parrot recompilées pour Hunter : la version seule ne le dit pas toujours (radare2).
+# Sources de Kali et de Parrot recompilées pour Hunter : la version seule ne le dit pas toujours (radare2, retiré depuis).
 RECOMPILES = {l.strip() for l in (Path(__file__).resolve().parent / "gulo-tools/paquets").read_text("utf-8").splitlines()
               if l.strip() and not l.startswith("#")}
 
