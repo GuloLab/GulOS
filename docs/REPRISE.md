@@ -135,7 +135,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 
 ## À faire, dans l'ordre
 
-1. Matériel réel, depuis une clé USB (et Ventoy) : vraie carte graphique (gamescope, Steam et Wine avec un vrai jeu, NVIDIA), Wi-Fi, Bluetooth, empreinte, Thunderbolt, scanner. Mesurer la référence de `gulo-bench` pour Frenzy ([frenzy.md](frenzy.md)).
+1. Matériel réel, depuis une clé USB (et Ventoy), avec la [fiche d'essai](essai-pc.md) : vraie carte graphique (gamescope, Steam et Wine avec un vrai jeu, NVIDIA), Wi-Fi, Bluetooth, empreinte, Thunderbolt, scanner. Mesurer la référence de `gulo-bench` pour Frenzy ([frenzy.md](frenzy.md)).
 2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
 3. Ghost : essai avec un vrai compte VPN par le responsable du projet, selon la procédure du [prompt 31](prompts/31-ghost-vpn-destruction.md) ([ghost.md](ghost.md)).
 4. À la prochaine reconstruction : dans Hunter et Master, `gulo-arsenal doctor` trouve aussi `john` et `mkfs.ext4` et dit « retiré » pour un outil parti avec son domaine (dans les ISO du 22 décembre, lancer `gulo arsenal doctor`, et lire « ÉCHEC » comme « absent » pour ces outils-là) ; `outil-editeur` annonce maintenant une coupure de réseau pour ce qu'elle est (corrigé dans les sources et dans les ISO de Den, Frenzy, Hunter, Ghost, Master et de la clé ; celles de Kit et Burrow parlent encore d'une somme fausse, sans rien installer). Refuser aussi, dans `tools/gulo-tools/construire`, un index Kali ou Parrot périmé. `gulo-bloodhound` vouvoie alors que le reste de GulOS tutoie.
