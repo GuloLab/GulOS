@@ -1,0 +1,16 @@
+#!/bin/sh
+# Ouverture du disque chiffré au démarrage : la demande de Debian, en anglais, nomme le disque par son identifiant technique.
+# Elle passe ici dans la langue du système, sans lui. Si Debian change ses textes, ils s'affichent tels quels.
+[ "$1" != prereqs ] || { echo cryptroot; exit 0; }
+f=$DESTDIR/lib/cryptsetup/functions s=$DESTDIR/scripts/local-top/cryptroot c=$DESTDIR/cryptroot/crypttab
+[ -e "$f" ] && [ -e "$s" ] && [ -e "$c" ] || exit 0
+LANG=; [ ! -r /etc/default/locale ] || . /etc/default/locale
+case $LANG in
+	fr*) demande="Phrase secrète du disque@ : " refus="Phrase secrète refusée." trop="Trop d'essais." ouvert="Disque ouvert." ;;
+	*) demande="Disk passphrase@: " refus="Wrong passphrase." trop="Too many tries." ouvert="Disk unlocked." ;;
+esac
+# Plusieurs disques à ouvrir : le nom reste, pour savoir lequel est demandé.
+nom=; [ "$(wc -l < "$c")" -le 1 ] || nom=" \$CRYPTTAB_NAME"
+sed -i -e "s|Please unlock disk \$CRYPTTAB_NAME: |${demande%@*}$nom${demande#*@}|" -e 's|--text="cryptsetup: |--text="|' "$f"
+sed -i -e "s|ERROR: \$CRYPTTAB_NAME: cryptsetup failed, bad password or options?|$refus|" \
+	-e "s|ERROR: \$CRYPTTAB_NAME: maximum number of tries exceeded|$trop|" -e "s|\$CRYPTTAB_NAME: set up successfully|$ouvert|" "$s"

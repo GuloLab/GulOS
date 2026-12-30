@@ -47,4 +47,5 @@ controle "docs/catalogue-reference.md à jour" tools/catalogue-reference.py --co
 controle "calculs de gulo-bench" python3 editions/frenzy/config/includes.chroot/usr/bin/gulo-bench --verifier
 controle "tools/publier" tests/publier.sh
 controle "paquet des mises à jour et dépôt signé" tests/depot.sh
+controle "textes de démarrage traduits" tests/traductions.sh
 exit $ko

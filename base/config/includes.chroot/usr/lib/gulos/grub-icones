@@ -1,8 +1,19 @@
 #!/bin/sh
 # Remplace /etc/grub.d/10_linux et 30_uefi-firmware : lance l'original de Debian, détourné par
-# dpkg-divert, et ajoute les classes dont le thème a besoin pour afficher une icône.
+# dpkg-divert, ajoute les classes dont le thème a besoin pour afficher une icône, et traduit les titres.
 set -e
 menu=$("/usr/share/gulos/grub.d/${0##*/}" "$@")
+# Ces textes manquent au catalogue français de GRUB. La langue est celle du système : une mise à jour automatique n'en a pas.
+# Une entrée par défaut choisie par son titre anglais (GRUB_DEFAULT) ne serait plus trouvée : ils restent alors tels quels.
+LANG=; [ ! -r /etc/default/locale ] || . /etc/default/locale
+case $LANG:$GRUB_ACTUAL_DEFAULT in
+	*Linux*) fr= ;;
+	fr*) fr='s/^\(submenu .\)Advanced options for /\1Options avancées pour /
+		/^\t*menuentry /{ s/, with Linux /, avec Linux /; s/ (recovery mode)/ (mode de dépannage)/; s/UEFI Firmware Settings/Réglages du micrologiciel (UEFI)/; }
+		s/^\(\t*echo\t.\)Loading Linux /\1Chargement de Linux /
+		s/^\(\t*echo\t.\)Loading initial ramdisk /\1Chargement du système de démarrage /' ;;
+	*) fr= ;;
+esac
 printf '%s\n' "$menu" | sed \
 	-e "s/ \$menuentry_id_option 'gnulinux-advanced-/ --class tools&/" \
-	-e "s/ \$menuentry_id_option 'uefi-firmware'/ --class efi&/"
+	-e "s/ \$menuentry_id_option 'uefi-firmware'/ --class efi&/" -e "$fr"

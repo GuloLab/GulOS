@@ -33,12 +33,12 @@ chmod 644 "$neuf"; mv "$neuf" "$suivi"
 
 cp /usr/share/gulos/os-release /usr/lib/os-release
 case $change in *etc/dconf/*) dconf update ;; esac
-case $change in *etc/default/grub*) update-grub ;; esac
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload || true
 	udevadm control --reload || true
 fi
 # Rien n'est redémarré ici : les réglages des services et du pare-feu prennent effet au prochain démarrage.
 [ -z "$change" ] || touch /run/reboot-required
-# ponytail: l'initramfs est toujours refait (une minute) ; ne le faire que si ses crochets ont changé si cela gêne.
+# ponytail: l'initramfs et le menu de démarrage sont toujours refaits (une minute) ; ne le faire que si leurs scripts ont changé si cela gêne.
 update-initramfs -u
+update-grub

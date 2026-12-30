@@ -10,6 +10,8 @@ pause=/etc/apt/apt.conf.d/99gulos-pause
 # EFI, noyau de secours et menu des retours n'appartiennent à aucun instantané.
 hors=(--exclude=/efi --exclude=/gulos --exclude=/lost+found --exclude=/grub/custom.cfg --exclude=/grub/grubenv)
 
+# Commandes internes (_menu…) : la langue du système, et non celle de l'appelant, souvent « C ».
+[[ ${1:-} != _* ]] || unset LANG LC_ALL
 [[ -n ${LANG:-} || ! -r /etc/default/locale ]] || . /etc/default/locale
 t() { if [[ ${LC_ALL:-${LANG:-fr}} == fr* ]]; then echo "$1"; else echo "$2"; fi; }
 erreur() { echo "gulo : $(t "$1" "$2")" >&2; exit 1; }
