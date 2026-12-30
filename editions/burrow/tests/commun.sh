@@ -70,9 +70,10 @@ disques() { # [sans D2]
 }
 par_id() { echo "/dev/disk/by-id/$1"; }
 
-edition_a_jour() { # fichiers de l'édition dans la VM (une couche reprise d'un passage précédent garde sinon les anciens)
-  tar -C "$racine/editions/burrow/config/includes.chroot" -cf "$W/canal/edition.tar" --owner=0 --group=0 --mode=go-w .
-  vmx "curl -fs -o /root/e.tar http://10.0.2.2:$port/edition.tar"' && tar -C / --no-overwrite-dir -xf /root/e.tar && tar -tf /root/e.tar | grep -v /$ | (cd / && xargs chmod 644) && chmod 755 /usr/bin/gulo-burrow /usr/bin/gulo-service /usr/lib/gulos/burrow-etat /etc/grub.d/42_burrow /etc/smartmontools/run.d/50gulos && systemctl daemon-reload' > /dev/null
+edition_a_jour() { # fichiers de l'édition et outils communs qu'elle appelle, dans la VM (une couche reprise d'un passage précédent garde sinon les anciens)
+  tar -C "$racine/editions/burrow/config/includes.chroot" -cf "$W/canal/edition.tar" --owner=0 --group=0 --mode=go-w . \
+    -C "$racine/base/config/includes.chroot" usr/bin/gulo usr/lib/gulos/apt-lire
+  vmx "curl -fs -o /root/e.tar http://10.0.2.2:$port/edition.tar"' && tar -C / --no-overwrite-dir -xf /root/e.tar && tar -tf /root/e.tar | grep -v /$ | (cd / && xargs chmod 644) && chmod 755 /usr/bin/gulo /usr/lib/gulos/apt-lire /usr/bin/gulo-burrow /usr/bin/gulo-service /usr/lib/gulos/burrow-etat /etc/grub.d/42_burrow /etc/smartmontools/run.d/50gulos && systemctl daemon-reload' > /dev/null
 }
 
 cp "$ici/canal.py" "$W/"; pkill -f "canal.py $W/canal" 2> /dev/null; fuser -k $port/tcp 2> /dev/null; sleep 1

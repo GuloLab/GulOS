@@ -151,7 +151,7 @@ maj() {
     export DEBIAN_FRONTEND=noninteractive
     apt+=(-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold) flat=(--noninteractive)
   fi
-  apt-get "${apt[@]}" update
+  /usr/lib/gulos/apt-lire "${apt[@]}"
   apt-get "${apt[@]}" full-upgrade "$@"
   rm -f "$pause"
   if command -v flatpak > /dev/null; then flatpak update --system "${flat[@]}" "$@"; fi

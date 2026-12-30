@@ -1,0 +1,14 @@
+#!/bin/sh
+# apt-get update, sans s'arrêter si le dépôt de GulOS est seul en défaut : APT en fait une erreur alors que Debian et Brave ont
+# été lus, et plus rien ne s'installerait. Toute autre erreur reste une erreur. Usage : apt-lire [options d'apt-get]
+apt-get "$@" update && exit
+code=$?
+eval "$(apt-config shell sources Dir::Etc::sourceparts/d)"
+[ -e "$sources/gulos.sources" ] && t=$(mktemp -d) || exit $code
+trap 'rm -rf "$t"' EXIT
+# Relire sans lui tranche mieux que les messages, traduits. Ses listes partent avec : un paquet qu'elles annoncent ne se télécharge plus.
+cp "$sources"/* "$t/" && rm "$t/gulos.sources" && apt-get "$@" -o Dir::Etc::sourceparts="$t" update || exit
+case ${LC_ALL:-${LANG:-fr}} in
+	fr*) echo "Dépôt de GulOS injoignable pour l'instant : ses outils attendront, le reste continue." >&2 ;;
+	*) echo "The GulOS repository cannot be reached for now: its tools will wait, the rest goes on." >&2 ;;
+esac

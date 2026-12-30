@@ -72,6 +72,20 @@ rm -r "$D"; cp -r "$t/bon" "$D"; sed -i 's/^Suite: .*/Suite: autre/' "$D/InRelea
 verdict "InRelease modifié" "$(lit)" refusé
 rm -r "$D"; cp -r "$t/bon" "$D"; cp "$D/gulos.gpg" "$t/g"; "$root/tools/publier" depot "$D" autre@example.org > /dev/null 2>&1; cp "$t/g" "$D/gulos.gpg"
 verdict "dépôt signé par une autre clé" "$(lit)" refusé
+# Dépôt disparu : ce qui passe par apt-lire continue, avec un avertissement ; un autre dépôt en panne reste une erreur.
+rm -r "$D"; cp -r "$t/bon" "$t/autre"; cp -r "$t/bon" "$D"; sed -i "s|$D/gulos.gpg|$t/g|" "$A/etc/sources.list.d/gulos.sources"
+sed "s|file:$D|file:$t/autre|" "$A/etc/sources.list.d/gulos.sources" > "$A/etc/sources.list.d/autre.sources"
+printf 'Dir::Etc "%s";\nDir::State "%s";\nDir::State::status "%s";\nDir::Cache "%s";\nDir::Log "%s";\nAPT::Architecture "amd64";\nAPT::Architectures { "amd64"; };\nAPT::Sandbox::User "%s";\n' \
+  "$A/etc" "$A/state" "$A/status" "$A/cache" "$A" "$(id -un)" > "$A/conf"
+apt_lire() { LANG=fr_FR.UTF-8 LC_ALL='' APT_CONFIG=$A/conf sh "$root/base/config/includes.chroot/usr/lib/gulos/apt-lire" -q > "$t/sortie" 2>&1 && echo "continue $(grep -c '^Dépôt de GulOS injoignable' "$t/sortie")" || echo arrêt; }
+verdict "tout répond : aucun avertissement" "$(apt_lire)" "continue 0"
+mv "$D" "$t/absent"
+verdict "le même dépôt absent arrête bien APT" "$(APT_CONFIG=$A/conf apt-get update > /dev/null 2>&1 && echo continue || echo arrêt)" arrêt
+verdict "dépôt de GulOS absent : averti, le reste continue" "$(apt_lire)" "continue 1"
+verdict "un paquet qu'il annonçait n'est plus proposé, les autres oui" "$(APT_CONFIG=$A/conf apt-cache policy outil | grep -c "file:$D") $(APT_CONFIG=$A/conf apt-cache policy outil | grep -c "file:$t/autre")" "0 1"
+mv "$t/autre" "$t/perdu"; verdict "un autre dépôt absent aussi : erreur" "$(apt_lire)" arrêt
+mv "$t/absent" "$D"; verdict "un autre dépôt absent, GulOS présent : erreur" "$(apt_lire)" arrêt
+rm "$A/etc/sources.list.d/autre.sources"
 petit outil 9 "$D"
 verdict "deux versions d'un paquet : pas de dépôt" "$("$root/tools/publier" depot "$D" bonne@example.org > /dev/null 2>&1 && echo accepté || echo refusé)" refusé
 exit $ko

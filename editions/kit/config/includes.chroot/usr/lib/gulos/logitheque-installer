@@ -2,7 +2,7 @@
 # Appelé par gulo-logitheque, via pkexec (root). Installe GNOME Software sans ses « Recommends »,
 # puis l'empêche de démarrer avec la session : il se lance seulement quand on l'ouvre.
 set -e
-apt-get update
+/usr/lib/gulos/apt-lire
 DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends -o DPkg::Lock::Timeout=300 install \
 	gnome-software gnome-software-plugin-deb gnome-software-plugin-flatpak
 f=/etc/xdg/autostart/org.gnome.Software.desktop

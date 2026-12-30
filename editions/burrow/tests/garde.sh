@@ -118,7 +118,7 @@ hors)
   vmx 'cat /root/cle.txt' > "$W/cle.txt"
   ;;
 maj)
-  depot() { # <version> : paquet burrow-essai publié dans le dépôt d'essai (seule source APT de la VM)
+  depot() { # <version> : paquet burrow-essai publié dans le dépôt d'essai (seule source APT de la VM qui réponde)
     local t=$W/deb r=$W/canal/depot post
     rm -rf "$t" "$r"; mkdir -p "$t/DEBIAN" "$r"
     printf 'Package: burrow-essai\nVersion: %s\nArchitecture: all\nMaintainer: essai <essai@example.invalid>\nDescription: essai de gulo-burrow maj\n' "$1" > "$t/DEBIAN/control"
@@ -134,9 +134,10 @@ maj)
   version='dpkg-query -W -f "\${Version}" burrow-essai'
   nuit() { vmx 'rm -f /etc/apt/apt.conf.d/99gulos-pause; systemd-run --collect --unit=essai-nuit gulo-burrow maj > /dev/null; echo lancé'; }
   depot 1
-  d="dépôt d'essai seul, instantanés actifs, burrow-essai 1 installé"
+  d="dépôt d'essai, celui de GulOS disparu, instantanés actifs, burrow-essai 1 installé"
   ok vmx 'mkdir -p /root/apt; [ -e /root/apt/sources.list ] || mv /etc/apt/sources.list /etc/apt/sources.list.d/* /root/apt/ 2>/dev/null; echo "deb [trusted=yes] http://10.0.2.2:'$port'/depot ./" > /etc/apt/sources.list
-    for i in $(seq 60); do gulo list >/dev/null 2>&1 && break; sleep 5; done; update-grub 2>/dev/null; apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq burrow-essai >/dev/null && '"$version"' | grep -qx 1'
+    sed "s|^URIs:.*|URIs: http://10.0.2.2:'$port'/absent|" /root/apt/gulos.sources > /etc/apt/sources.list.d/gulos.sources # le dépôt de GulOS a disparu
+    for i in $(seq 60); do gulo list >/dev/null 2>&1 && break; sleep 5; done; update-grub 2>/dev/null; /usr/lib/gulos/apt-lire -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq burrow-essai >/dev/null && '"$version"' | grep -qx 1'
   # A : la mise à jour casse la page web
   depot 2; nuit; sleep 30; attendre_agent
   d="A. page web cassée par la mise à jour : retour seul, burrow-essai 1, page web répond, alerte notée"
@@ -158,7 +159,7 @@ maj)
   d="C. mise à jour saine avec redémarrage : gardée (burrow-essai 4), menu désarmé, aucune alerte"
   r=$(vmx 'sleep 200; '"$version"'; echo; grub-editenv list; [ -e /boot/grub/burrow.cfg ] || [ -e /var/log/gulos/maj ] || echo DESARME; cat /var/log/gulos/alertes 2>/dev/null')
   echo "$r" | sed 's/^/      /'; ok contient '^4$' "$r"; ok contient 'saved_entry=0' "$r"; ok contient DESARME "$r"; ok test "$(grep -c 'annulée' <<< "$r")" = 0
-  vmx 'mv /root/apt/sources.list /etc/apt/ 2>/dev/null; true' > /dev/null
+  vmx 'mv /root/apt/sources.list /etc/apt/; mv /root/apt/* /etc/apt/sources.list.d/; true' > /dev/null
   ;;
 degrade)
   arreter $n; mapfile -t opt < <(disques sans-d2); demarrer $n "${opt[@]}"; attendre_agent
