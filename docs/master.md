@@ -73,18 +73,18 @@ Le noyau de WSL ne lit pas les squashfs en zstd : l'outil les monte par `squashf
 `tools/setup-build-env.sh`), et overlay les empile. Seules les couches communes sont copiées (environ 5 Go), et il
 s'arrête sous 60 Go libres.
 
-## Tailles de la clé publiée (0.1.0, ISO du 27 décembre 2026)
+## Tailles de la clé publiée (0.1.0, ISO du 30 décembre 2026)
 
 | Couche | Mo |
 |---|---|
-| commun | 1 064 |
+| commun | 1 073 |
 | kde | 538 |
-| den-hunter | 120 |
-| kit, den, frenzy, hunter, ghost | 193, 102, 192, 1 578, 188 |
+| den-hunter | 121 |
+| kit, den, frenzy, hunter, ghost | 193, 105, 192, 1 568, 187 |
 | whonix | 2 586 |
 | initrd des cinq éditions | 1 090 |
-| **ISO de la clé** | **7 688** |
-| Les cinq ISO séparées | 13 272 (**−42 %**) |
+| **ISO de la clé** | **7 690** |
+| Les cinq ISO séparées | 13 306 (**−42 %**) |
 
 Une clé de 8 Go suffit de peu, car sa taille réelle varie d'un fabricant à l'autre : 16 Go conseillés.
 

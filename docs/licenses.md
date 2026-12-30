@@ -47,7 +47,7 @@ partie, GPL-2.0-or-later pour l'autre).
 ## Micrologiciels
 
 Licences lues le 22 décembre 2026 dans les fichiers `copyright` de 14 paquets, identiques dans les sept ISO, et le 29 décembre pour
-`firmware-cirrus`, `firmware-libertas`, `firmware-bnx2` et `firmware-bnx2x`, absents des ISO 0.1.0. Toutes
+`firmware-cirrus`, `firmware-libertas`, `firmware-bnx2` et `firmware-bnx2x`, absents des ISO d'avant le 30 décembre. Toutes
 autorisent la redistribution et aucune n'interdit l'usage commercial. Ce relevé n'est pas un avis juridique.
 
 | Paquets | Conditions particulières |

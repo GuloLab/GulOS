@@ -135,7 +135,7 @@ maj)
   nuit() { vmx 'rm -f /etc/apt/apt.conf.d/99gulos-pause; systemd-run --collect --unit=essai-nuit gulo-burrow maj > /dev/null; echo lancé'; }
   depot 1
   d="dépôt d'essai seul, instantanés actifs, burrow-essai 1 installé"
-  ok vmx 'mkdir -p /root/apt; [ -e /root/apt/sources.list ] || mv /etc/apt/sources.list /etc/apt/sources.list.d/*.list /root/apt/ 2>/dev/null; echo "deb [trusted=yes] http://10.0.2.2:'$port'/depot ./" > /etc/apt/sources.list
+  ok vmx 'mkdir -p /root/apt; [ -e /root/apt/sources.list ] || mv /etc/apt/sources.list /etc/apt/sources.list.d/* /root/apt/ 2>/dev/null; echo "deb [trusted=yes] http://10.0.2.2:'$port'/depot ./" > /etc/apt/sources.list
     for i in $(seq 60); do gulo list >/dev/null 2>&1 && break; sleep 5; done; update-grub 2>/dev/null; apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq burrow-essai >/dev/null && '"$version"' | grep -qx 1'
   # A : la mise à jour casse la page web
   depot 2; nuit; sleep 30; attendre_agent

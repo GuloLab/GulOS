@@ -248,7 +248,7 @@ Burrow les télécharge à la demande.
 **Sauvegarde** : restic (dépôt chiffré). La phrase est créée au premier usage dans `/etc/gulos/sauvegarde.cle` (root, 0600) et
 **doit être notée hors du serveur**. La sauvegarde contient les photos, un export complet de la base et le secret de la base.
 Chaque dépôt garde toutes les sauvegardes des 2 derniers jours, puis une par jour sur 7 jours, une par semaine sur 5 semaines et une par
-mois sur 12 mois. Les autres sont effacées après chaque sauvegarde réussie. **Les ISO 0.1.0 gardaient tout** : à la première nuit
+mois sur 12 mois. Les autres sont effacées après chaque sauvegarde réussie. **Les ISO d'avant le 30 décembre 2026 gardaient tout** : à la première nuit
 avec cette version, les états intermédiaires sont effacés. Une photo supprimée d'Immich depuis plus d'un an n'est donc plus récupérable.
 **Restauration** : `gulo-service restaurer immich [--depot <dépôt>] [--instantane <ID>]` ([marche à suivre](#restaurer-ses-données-en-cinq-gestes)).
 La phrase est demandée si celle du serveur n'ouvre pas le dépôt ; `--cle <fichier>` la donne sans question. Immich est installé d'abord s'il
