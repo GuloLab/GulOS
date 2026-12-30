@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 29 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 30 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -57,11 +57,12 @@ reçus dans Hunter, rapport d'enquête de Master). Essais rejoués sur ces ISO, 
 clé : 789 835 fichiers comparés, démarrage 155 sur 155, garde 4 sur 4, Kit installé, bloqueur actif dans Hunter seulement. Ne pas lancer plus de quatre
 VM pendant une construction : une installation pilotée à la souris a alors manqué un clic.
 
-**Finitions du 29 décembre, pas encore publiées.** Les sept ISO et la clé de Master ont été reconstruites pour essai (compression rapide). Aucun
-échec : Hunter, bloqueur 429 sur 429 en live, puis installé sous Secure Boot, dossiers 42 sur 42, espaces 41 sur 41 ; Ghost installé chiffré,
-urgence 58, destruction 3, hôte 44, trousse 19, et 17 pour une vraie construction par Tor, 0 fuite ; Master, 49 vérifications ; clé, cinq éditions
-démarrées en BIOS, UEFI et Secure Boot. La fenêtre de Ghost a reçu ses deux dernières corrections après sa reconstruction : essayées sur le système
-installé, pas dans une ISO. `tests/bloqueur.sh` compte désormais la carte SD ; `CHIFFRE=1` lance toute suite de Ghost sur un disque chiffré.
+**Refaites le 30 décembre : les sept ISO et la clé de Master**, publiées, avec la clé de signature et le dépôt des mises à jour. Aucun échec :
+`boot.sh` sur les sept ; installation de Kit, Den, Frenzy et Hunter sous Secure Boot ; Hunter, bloqueur 429 sur 429 en live puis installé, dossiers
+42 sur 42, espaces 41 sur 41 ; Ghost installé chiffré, urgence 58, destruction 3, hôte 44, trousse 19, 0 fuite ; Burrow, garde 41 sur 41 et 22 sur 22,
+données 39 sur 39, page d'accueil 41 sur 41 ; Master, 49 vérifications ; clé, 155 au démarrage, garde 4 sur 4, bloqueur actif dans Hunter seulement.
+Tant que le dépôt des mises à jour répond « introuvable » (404), `apt update` échoue et Brave ne s'installe pas : ne jamais retirer la version `depot`.
+`tests/bloqueur.sh` compte désormais la carte SD ; `CHIFFRE=1` lance toute suite de Ghost sur un disque chiffré.
 
 VirtualBox (`tests/virtualbox.ps1`) n'a pas été rejoué sur ces ISO. Sur celles du matin, les sept démarraient en BIOS, UEFI et Secure Boot, avec des blocages intermittents quand la machine était chargée.
 
@@ -142,11 +143,11 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 6. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
 7. Démarrage `toram` (système copié en mémoire) : jamais essayé, sur aucune ISO.
 8. Ghost : raccourcir l'installation, 13 min en VM, longtemps arrêtée à 21 %. Les deux images de Whonix font 100 Go en apparence, presque vides, et l'installateur lit tous ces zéros.
-9. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. Restent la clé de signature, à créer par le responsable du projet, la construction automatique des ISO et la reconstruction comparée.
+9. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. La clé de signature et le dépôt des mises à jour sont en service depuis le 30 décembre 2026. Restent la construction automatique des ISO et la reconstruction comparée.
 
 Limites connues :
 
-- **La clé de signature n'existe pas encore**, donc le dépôt des mises à jour non plus : ses outils sont prêts et essayés ([ADR 0012](adr/0012-depot-gulos.md)). D'ici là, un correctif de GulOS n'atteint pas un système installé. Même avec lui, l'installateur, la marque et ce que produisent les crochets de construction restent ceux de l'ISO.
+- **Mises à jour de GulOS** : elles viennent d'un dépôt signé ([ADR 0012](adr/0012-depot-gulos.md)), que seules les ISO du 30 décembre 2026 et après connaissent ([plus anciennes](reparer.md#6-gulos-installé-avant-le-30-décembre-2026)). L'installateur, la marque et ce que produisent les crochets de construction restent ceux de l'ISO.
 - **Frenzy, promis et pas écrits :** session Salon, `gulo game`, `gulo-game-check` et `gulo-gpu`. Ils attendent du matériel réel. Pas de pilote NVIDIA non plus, seulement le pilote libre ([frenzy.md](frenzy.md)).
 - **Den, promis et pas écrits :** l'assistant de reprise depuis Windows et le choix de la disposition du bureau au premier lancement. La reprise se fait à la main ([den.md](den.md#venir-de-windows)).
 - Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. Il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).

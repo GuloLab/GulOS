@@ -50,6 +50,8 @@ cd "$work"
 rm -rf config auto arsenal
 
 [[ ! $paquet ]] || { mkdir -p config/{includes.chroot{,_before_packages},hooks/normal}; rm -f gulos-*.deb; }
+# github.com par un proxy qui n'existe pas : APT saute le dépôt de GulOS, déjà déclaré dans l'image. Une ISO ne dépend ainsi pas de
+# ce qui y est publié ; et tant qu'il n'existe pas, sa réponse « introuvable » arrêterait la construction.
 [[ $paquet ]] || lb config \
   --mode debian --distribution trixie --architectures amd64 \
   --archive-areas "main contrib non-free-firmware" \
@@ -61,7 +63,7 @@ rm -rf config auto arsenal
   --binary-images iso-hybrid --bootloaders "grub-pc,grub-efi" \
   --uefi-secure-boot enable --memtest memtest86+ \
   --debian-installer none --apt-recommends false \
-  --apt-options "--yes -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0" \
+  --apt-options "--yes -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Proxy::github.com=http://127.0.0.1:9" \
   --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level "$zstd" \
   --iso-application "$NAME" --iso-publisher "GulOS" \
   --iso-volume "GULOS_${edition^^}" --image-name "gulos-$edition" \

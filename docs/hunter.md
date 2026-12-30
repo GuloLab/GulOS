@@ -335,7 +335,7 @@ Un arsenal gelé ne reçoit plus de correctifs de sécurité : dégeler dès l'a
 
 `gulo-tools` : les outils absents de Debian sont compilés depuis les sources signées de Kali et de Parrot par
 `tools/gulo-tools/construire`, sans ajouter leurs dépôts au système ([ADR 0003](adr/0003-fraicheur-materielle.md)). Leurs sources exactes sont
-réunies dans `hunter-sources.tar`, à publier avec l'ISO. Leurs nouvelles
+réunies dans `hunter-sources.tar`, publié à côté de l'ISO sur SourceForge. Leurs nouvelles
 versions viennent du dépôt de GulOS ([ADR 0012](adr/0012-depot-gulos.md)) ; `gulo update` met aussi à jour les outils pris chez leur
 éditeur, à la version que GulOS a contrôlée. Un arsenal gelé ne bouge pas.
 

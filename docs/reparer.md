@@ -85,3 +85,28 @@ Burrow : les données des services sont dans le volume `@srv`, et ses sauvegarde
 
 Marche essayée le 29 décembre 2026 en machine virtuelle, sur Kit installé chiffré, non chiffré (UEFI, Secure Boot) et sur un PC sans UEFI :
 démarrage effacé puis rendu, mot de passe remplacé, documents copiés à l'identique.
+
+## 6. GulOS installé avant le 30 décembre 2026
+
+Ces systèmes ne connaissent pas le dépôt des mises à jour de GulOS : une faille corrigée dans GulOS y reste ouverte. Le plus sûr est de les
+réinstaller avec une nouvelle ISO, documents sauvegardés d'abord. **Hunter et Ghost : réinstaller**, car leurs protections viennent en partie de l'ISO.
+
+Pour les autres, on peut ajouter le dépôt. Dans un terminal du système installé :
+
+```bash
+cd "$(mktemp -d)"
+curl -fL --remote-name-all https://github.com/GuloLab/GulOS/releases/download/depot/gulos.{gpg,sources}
+gpg --show-keys --with-fingerprint gulos.gpg
+```
+
+La dernière commande doit afficher `EA80 F0D5 E4B2 DFF0 3598  AAFE E3B7 A67D 1AD3 50CB`. Sinon, s'arrêter là. Ensuite :
+
+```bash
+sudo install -m 644 gulos.gpg /usr/share/keyrings/
+sudo install -m 644 gulos.sources /etc/apt/sources.list.d/
+sudo apt update
+sudo apt install gulos-$(. /etc/os-release; echo $VARIANT_ID)
+```
+
+Puis redémarrer. Les réglages que GulOS remplace sont gardés dans `/var/lib/gulos/reglages-avant`. Les mises à jour suivantes arrivent seules.
+L'installateur, l'habillage et ce que la construction de l'ISO règle elle-même ne changent pas.

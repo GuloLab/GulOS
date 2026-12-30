@@ -97,6 +97,8 @@ retour)
   d="retour à un état d'avant Immich : la phrase manque, aucune autre n'est créée ; réinstallé, il retrouve les deux photos"
   ok vmx '! id svc-immich 2> /dev/null && gulo-service installer immich 2>&1 | tail -1 && ! gulo-service sauvegarder immich && [ ! -e /etc/gulos/sauvegarde.cle ]'
   ok test "$(photo "$id1") $(photo "$id2")" = "$s1 $s2"
+  d="phrase reprise d'un instantané, comme le dit le message : la sauvegarde repasse"
+  ok vmx 'cp -p "$(ls -t /.snapshots/*/snapshot/etc/gulos/sauvegarde.cle | head -n 1)" /etc/gulos/ && gulo-service sauvegarder immich > /dev/null 2>&1'
   ;;
 version)
   f=/usr/share/gulos/services/immich/immich-server.container
