@@ -1,6 +1,6 @@
 # Publier et vérifier une ISO, publier une mise à jour
 
-Phase 7 de [PROMPT.md](../PROMPT.md). La préversion 0.1.0, du 23 décembre 2026, est publiée sur GitHub et SourceForge avec ses
+Phase 7 de [PROMPT.md](../PROMPT.md). La préversion 0.1.0, du 23 décembre 2026, est publiée sur GitHub avec ses
 inventaires. Depuis les ISO du 30 décembre 2026, ses sommes de contrôle sont signées, et GulOS se met à jour depuis un dépôt signé.
 
 Empreinte de la clé de GulOS, la même pour les ISO et pour les mises à jour :
@@ -115,5 +115,5 @@ La page de téléchargement doit aussi rappeler les lois d'exportation ([license
 trouver les sources des logiciels libres.
 
 **Sources des outils recompilés de Hunter** (GPL, AGPL) : `tools/gulo-tools/construire` les réunit dans `hunter-sources.tar`, à la version
-exacte des paquets livrés. À envoyer sur SourceForge avec chaque ISO de Hunter et de Master, sous le nom
+exacte des paquets livrés. À joindre à la version de GitHub avec chaque ISO de Hunter et de Master, sous le nom
 `gulos-hunter-<version>-sources.tar` : Kali ne garde pas ses anciennes versions, elles ne se retrouvent plus ensuite.
