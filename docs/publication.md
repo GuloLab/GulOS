@@ -106,7 +106,7 @@ Pour un correctif, sans refaire d'ISO :
 4. Envoyer dans la version `depot` de GitHub les paquets d'abord, puis `Packages.xz`, et `InRelease` en dernier :
    `gh release upload depot <fichiers> --clobber`. Retirer ensuite les paquets remplacés.
 
-La première fois, ce dépôt s'envoie avant les ISO : un système qui le déclare et ne le trouve pas voit `apt update` échouer.
+La première fois, ce dépôt s'envoie avant les ISO : un système qui le déclare et ne le trouve pas voit `apt update` rendre une erreur.
 
 La clé expire au bout de 3 ans : la prolonger (`gpg --quick-set-expire`) et publier un paquet qui la porte bien avant, sinon les
 systèmes installés refusent le dépôt. `tests/depot.sh` éprouve le paquet et le dépôt avec le vrai APT et des clés jetables.

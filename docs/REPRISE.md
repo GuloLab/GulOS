@@ -61,7 +61,7 @@ VM pendant une construction : une installation pilotée à la souris a alors man
 `boot.sh` sur les sept ; installation de Kit, Den, Frenzy et Hunter sous Secure Boot ; Hunter, bloqueur 429 sur 429 en live puis installé, dossiers
 42 sur 42, espaces 41 sur 41 ; Ghost installé chiffré, urgence 58, destruction 3, hôte 44, trousse 19, 0 fuite ; Burrow, garde 41 sur 41 et 22 sur 22,
 données 39 sur 39, page d'accueil 41 sur 41 ; Master, 49 vérifications ; clé, 155 au démarrage, garde 4 sur 4, bloqueur actif dans Hunter seulement.
-Tant que le dépôt des mises à jour répond « introuvable » (404), `apt update` échoue et Brave ne s'installe pas : ne jamais retirer la version `depot`.
+Si le dépôt des mises à jour disparaît, Brave et `gulo update` continuent à partir de la révision 2 du paquet (`0.1.0-2`, [ADR 0012](adr/0012-depot-gulos.md)). Ces ISO portent la révision 1, qui s'arrête : ne jamais retirer la version `depot`.
 `tests/bloqueur.sh` compte désormais la carte SD ; `CHIFFRE=1` lance toute suite de Ghost sur un disque chiffré.
 
 VirtualBox (`tests/virtualbox.ps1`) n'a pas été rejoué sur ces ISO. Sur celles du matin, les sept démarraient en BIOS, UEFI et Secure Boot, avec des blocages intermittents quand la machine était chargée.

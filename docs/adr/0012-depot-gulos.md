@@ -32,7 +32,9 @@ avec les outils recompilés de l'arsenal par un dépôt APT signé. Les mises à
 - Hors du paquet : l'installateur, les images de la marque et ce que produisent les crochets de construction (thème, menu de
   démarrage). Un correctif de cette sorte demande une étape dans `packages/gulos/postinst`, ou une nouvelle ISO.
 - Un nouveau service, ou un paquet Debian de plus, s'ajoute de même (`postinst`, champ `Depends` de `packages/gulos/control`).
-- Pendant la seconde où l'index est remplacé sur GitHub, une recherche de mises à jour peut échouer ; elle recommence le lendemain.
+- Dépôt absent, ou lu pendant la seconde où son index est remplacé : `apt update` rend une erreur, même si Debian a répondu.
+  Brave, `gulo update` (donc la nuit de Burrow) et la logithèque de Kit passent par `/usr/lib/gulos/apt-lire`, qui relit alors les
+  autres dépôts et prévient ; la panne d'un autre dépôt les arrête toujours.
 - Pas de date d'expiration (`Valid-Until`) : elle obligerait à signer de nouveau chaque semaine. Quelqu'un qui contrôle le
   réseau et HTTPS pourrait donc cacher une mise à jour, sans pouvoir en fabriquer une.
 - Clé volée : tous les systèmes installés sont exposés. Clé perdue : plus aucune mise à jour. D'où la copie hors ligne.
