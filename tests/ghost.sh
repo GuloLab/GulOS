@@ -83,7 +83,7 @@ while s:
     except OSError: x = b""
     if x == b"": s.close(); time.sleep(1); s = relie(); s.settimeout(1.5); continue  # arrêt de la VM : on attend le démarrage suivant
     if x: log.write(x); log.flush(); b = (b + x)[-2048:]; continue  # l'invite est redessinée à chaque touche : attendre le calme
-    if re.search(rb"Please unlock disk [^:\n]*:(?!\*)", b):  # invite nouvelle (une invite redessinée est suivie d'étoiles),
+    if re.search("(?:Please unlock disk [^:\n]*|Phrase secrète du disque |Disk passphrase):(?!\\*)".encode(), b):  # invite nouvelle (une invite redessinée est suivie d'étoiles),
         # même si le noyau a écrit après elle
         b = b""; f = d + "/phrases"; l = open(f).read().split() if os.path.exists(f) else []
         if l: w = l.pop(0); open(f, "w").write(" ".join(l))

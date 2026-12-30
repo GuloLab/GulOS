@@ -154,11 +154,9 @@ Limites connues :
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
 - Menu de Plasma, vu dans Hunter : les icônes des catégories (Aide, Développement, Graphisme…) sont gris foncé sur fond sombre, peu lisibles.
-- La demande de phrase secrète est en anglais et affiche l'identifiant technique du disque.
-- « Advanced options for… » et « UEFI Firmware Settings » restent en anglais dans le menu du système installé.
 - Konsole prend le mode courant à son lancement : une fenêtre déjà ouverte garde ses couleurs. La zone de texte des éditeurs GTK 4 garde ses couleurs neutres.
 - Dans l'installateur, la taille des partitions est peu lisible sous leur nom : Calamares l'écrit en gris fixe. Le résumé la répète en clair.
-- « Toggle log » (installateur) et « Open Terminal Here » (Thunar) restent en anglais.
+- « Toggle log » (installateur) reste en anglais. Le menu de démarrage, la demande de phrase secrète et l'action de Thunar sont en français à partir de la révision 3 du paquet (`tests/traductions.sh`) ; les ISO du 30 décembre les ont encore en anglais.
 - `tests/vm.sh install` connaît Xfce et Plasma ; `login` ouvre aussi Den, Frenzy, Hunter et Master. Sous GNOME (Ghost), cliquer avec `act`.
 - Les installations faites avec une ISO antérieure à 20 h 55 ne sont pas corrigées : chargeur de secours refusé par Secure Boot, et panique possible après le retrait du noyau d'origine. Les réinstaller.
 - Mémoire : Kit s'installe et tourne avec 2 Go et un disque de 16 Go (essayé le 27 décembre). Avec 1 Go, le live s'arrête sur une panique du noyau (`Initramfs unpacking failed`) ; l'installateur refuse sous 1,7 Go (`requiredRam` de `welcome.conf`). Les autres éditions n'ont pas été essayées sous 4 Go.
