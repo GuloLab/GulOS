@@ -136,13 +136,11 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 ## À faire, dans l'ordre
 
 1. Matériel réel, depuis une clé USB (et Ventoy), avec la [fiche d'essai](essai-pc.md) : vraie carte graphique (gamescope, Steam et Wine avec un vrai jeu, NVIDIA), Wi-Fi, Bluetooth, empreinte, Thunderbolt, scanner. Mesurer la référence de `gulo-bench` pour Frenzy ([frenzy.md](frenzy.md)).
-2. Den : essai réel d'une sauvegarde et de sa restauration avec Kup, puis Vorta ([den.md](den.md)).
-3. Ghost : essai avec un vrai compte VPN par le responsable du projet, selon la procédure du [prompt 31](prompts/31-ghost-vpn-destruction.md) ([ghost.md](ghost.md)).
-4. À la prochaine reconstruction : dans Hunter et Master, `gulo-arsenal doctor` trouve aussi `john` et `mkfs.ext4` et dit « retiré » pour un outil parti avec son domaine (dans les ISO du 22 décembre, lancer `gulo arsenal doctor`, et lire « ÉCHEC » comme « absent » pour ces outils-là) ; `outil-editeur` annonce maintenant une coupure de réseau pour ce qu'elle est (corrigé dans les sources et dans les ISO de Den, Frenzy, Hunter, Ghost, Master et de la clé ; celles de Kit et Burrow parlent encore d'une somme fausse, sans rien installer). Refuser aussi, dans `tools/gulo-tools/construire`, un index Kali ou Parrot périmé. `gulo-bloodhound` vouvoie alors que le reste de GulOS tutoie.
-5. Metasploit se recompile sans Oracle et marche dans Hunter ([hunter.md](hunter.md)) ; il entre dans l'ISO à la prochaine reconstruction de Hunter. Autres outils de Hunter pas encore proposés : [11-hunter-logiciels.md](prompts/11-hunter-logiciels.md).
-6. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
-7. Démarrage `toram` (système copié en mémoire) : jamais essayé, sur aucune ISO.
-8. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. La clé de signature et le dépôt des mises à jour sont en service depuis le 30 décembre 2026. Restent la construction automatique des ISO et la reconstruction comparée.
+2. Ghost : essai avec un vrai compte VPN par le responsable du projet, selon la procédure du [prompt 31](prompts/31-ghost-vpn-destruction.md) ([ghost.md](ghost.md)).
+3. À la prochaine reconstruction : dans Hunter et Master, `gulo-arsenal doctor` trouve aussi `john` et `mkfs.ext4` et dit « retiré » pour un outil parti avec son domaine (dans les ISO du 22 décembre, lancer `gulo arsenal doctor`, et lire « ÉCHEC » comme « absent » pour ces outils-là) ; `outil-editeur` annonce maintenant une coupure de réseau pour ce qu'elle est (corrigé dans les sources et dans les ISO de Den, Frenzy, Hunter, Ghost, Master et de la clé ; celles de Kit et Burrow parlent encore d'une somme fausse, sans rien installer). Refuser aussi, dans `tools/gulo-tools/construire`, un index Kali ou Parrot périmé. `gulo-bloodhound` vouvoie alors que le reste de GulOS tutoie.
+4. Metasploit se recompile sans Oracle et marche dans Hunter ([hunter.md](hunter.md)) ; il entre dans l'ISO à la prochaine reconstruction de Hunter. Autres outils de Hunter pas encore proposés : [11-hunter-logiciels.md](prompts/11-hunter-logiciels.md).
+5. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
+6. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. La clé de signature et le dépôt des mises à jour sont en service depuis le 30 décembre 2026. Restent la construction automatique des ISO et la reconstruction comparée.
 
 Limites connues :
 

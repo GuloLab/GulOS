@@ -119,9 +119,21 @@ virtuel (Kup), un second disque virtio (Vorta). Fichiers de test dans `/home/tes
   sauvegarde » de Plasma, absent du tableau de bord par défaut (l'essai l'a lancée par D-Bus). Par défaut, le plan attend
   25 heures d'utilisation et demande une confirmation. *Corrigé depuis : chaque jour, sans question (`/etc/xdg/kuprc`).*
 - Sur un disque ext4 formaté en root, la racine n'appartient qu'à root : Kup n'a pas pu y créer son dossier
-  « Sauvegardes » et n'a rien dit. Passé après `chown` du dossier. exFAT et NTFS : non essayés.
+  « Sauvegardes » et n'a rien dit. Passé après `chown` du dossier. exFAT et NTFS : essayés le 31 décembre (plus bas).
 - Un disque externe n'apparaît dans Kup que s'il est branché avant l'ouverture de la fenêtre.
 - Vorta affiche « For simple and secure backup hosting, try BorgBase » (lien commercial) et des titres en anglais
-  (« Add New Repository »). Le dossier du dépôt doit exister avant d'être choisi.
+  (« Add New Repository »). *Lien retiré depuis (`vorta-sans-pub`).* Le dossier du dépôt doit exister avant d'être choisi.
 - LibreOffice affiche à la première ouverture un assistant de bienvenue, puis « Astuce du jour » ; enregistrer en `.docx`
   ou `.xlsx` demande de confirmer le format. *Corrigé depuis (`gulos.xcd`).*
+
+**Sauvegarde sur un disque du commerce (2026-12-31, Den 0.1.0 installé, disques USB virtuels exFAT et NTFS) :**
+
+| Essai | Résultat |
+|---|---|
+| Kup, réglages d'office, disque exFAT | **Échec annoncé** : les fichiers étaient copiés, mais pas les données de réparation que Den demandait (`bup` y passe par des liens symboliques, refusés par exFAT). Réglage retiré de `/etc/xdg/kuprc` : « Sauvegarde réussie » |
+| Déclenchement | Première sauvegarde dès « Appliquer ». Disque débranché, dernière sauvegarde vieille de deux jours, disque rebranché : Kup le monte et sauvegarde seul, sans question |
+| Restauration par la fenêtre de Kup, depuis exFAT | Dossier effacé puis rendu à son emplacement ; 4 empreintes sur 4 identiques, noms accentués, « : » et « ? » dans un nom, lien et droit d'exécution gardés |
+| `bup` sur NTFS | Sauvegarde, données de réparation et contrôle réussis |
+| Borg, moteur de Vorta, chiffré, sur exFAT et NTFS | Deux archives, contrôle, tri, compactage et extraction réussis ; empreintes identiques, rien de lisible dans le dépôt. Sur exFAT, Borg prévient qu'il ne peut pas effacer sûrement son ancien fichier de réglages |
+
+Les données de réparation se cochent dans l'onglet « Avancé » du plan, pour un disque ext4 ou NTFS.

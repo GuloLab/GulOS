@@ -110,7 +110,11 @@ Une clé de 8 Go suffit de peu, car sa taille réelle varie d'un fabricant à l'
 **Rejoué le 27 décembre 2026** sur la clé assemblée ce jour (7 332 Mio, zstd 19) : `master-boot.sh`, les cinq entrées vertes dans les trois
 modes, Ghost compris ; `master-bloqueur.sh` et `master-garde.sh`, même résultat.
 
-**Pas encore essayé :** l'installation de Den, Frenzy, Hunter et Ghost depuis la clé (même mécanisme que Kit) ; `toram`.
+**Pas encore essayé :** l'installation de Den, Frenzy, Hunter et Ghost depuis la clé (même mécanisme que Kit).
+
+**Démarrage `toram`** (31 décembre 2026, ISO publiées une par une, clé retirée après le démarrage) : les sept éditions démarrent, la
+copie est identique et le système entier se relit sans erreur, sans service en échec. Mémoire donnée à la VM : Kit 5 Go, Den et Frenzy
+6, Burrow 4, Hunter et Master 8, Ghost 10. Pas essayé : une mémoire trop petite, et `toram` depuis la clé Master.
 
 ## Master installé
 
