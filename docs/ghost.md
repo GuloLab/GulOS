@@ -159,7 +159,9 @@ Un seul à la fois, pour toute la machine. **Rien ne sort avant le premier choix
 
 - **Les règles passent avant la connexion**, remplacées d'un coup. Au démarrage, le mode gardé s'applique avant le
   réseau. Mode illisible, pont invalide, erreur du pare-feu : hors ligne. Arrêter le service du pare-feu coupe le réseau.
-- **L'état affiché est mesuré** : règles chargées dans le noyau, circuit établi selon Tor.
+- **L'état affiché est mesuré** : règles chargées dans le noyau, circuit établi selon Tor. « En veille » : environ une heure sans
+  aucune demande, Tor ferme de lui-même ses liaisons ; il se réveille à la première, sans rien faire de plus. Choisir un
+  mode de réseau redémarre Tor, donc le réveille aussi.
 - **Ponts obfs4 en IPv4**, dix au plus, lus par root seul. Chaque ligne est contrôlée en entier, car elle finit dans la
   configuration de Tor et du pare-feu. GulOS n'en fournit aucun : à demander sur
   [bridges.torproject.org](https://bridges.torproject.org), depuis un autre appareil ou un autre réseau.
@@ -329,7 +331,8 @@ machine) :
   l'absence d'audit et le renvoi vers Tails (l'installateur les affiche aussi, sur sa deuxième page), puis trois questions : la connexion, l'image à télécharger, armer ou non Détruire, après les limites.
 - **« Protégé » est mesuré** : affiché seulement si `gulo-ghost reseau` trouve les règles du mode chargées dans le noyau
   et un circuit établi selon Tor, sur une connexion encore ouverte à un relais : sans elle, le drapeau de Tor reste
-  levé un moment après un changement de tunnel.
+  levé un moment après un changement de tunnel. Tor en veille compte aussi, si l'ordinateur a un réseau et si le tunnel n'est
+  pas fermé.
 - **Droits étroits.** La fenêtre ne lance que deux programmes, par pkexec : `ghost-etat` (lire l'état et la liste, sans
   mot de passe dans la session active) et `ghost-action` (tout le reste, mot de passe de l'administrateur gardé quelques
   minutes). Chacun n'accepte qu'une liste fermée et ne passe que des noms vérifiés à `gulo-ghost`. Un seul programme
