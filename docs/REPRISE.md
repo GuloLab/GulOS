@@ -153,7 +153,7 @@ Limites connues :
 - Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. Il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
-- Menu de Plasma, vu dans Hunter : les icônes des catégories (Aide, Développement, Graphisme…) sont gris foncé sur fond sombre, peu lisibles.
+- Plasma, en sombre : dans les ISO du 30 décembre, les icônes des catégories du menu et une partie de celles de la barre sont gris foncé, peu lisibles. Corrigé à partir de la révision 3 du paquet.
 - Konsole prend le mode courant à son lancement : une fenêtre déjà ouverte garde ses couleurs. La zone de texte des éditeurs GTK 4 garde ses couleurs neutres.
 - Dans l'installateur, la taille des partitions est peu lisible sous leur nom : Calamares l'écrit en gris fixe. Le résumé la répète en clair.
 - « Toggle log » (installateur) reste en anglais. Le menu de démarrage, la demande de phrase secrète et l'action de Thunar sont en français à partir de la révision 3 du paquet (`tests/traductions.sh`) ; les ISO du 30 décembre les ont encore en anglais.

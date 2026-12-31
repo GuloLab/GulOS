@@ -33,6 +33,13 @@ chmod 644 "$neuf"; mv "$neuf" "$suivi"
 
 cp /usr/share/gulos/os-release /usr/lib/os-release
 case $change in *etc/dconf/*) dconf update ;; esac
+# Thèmes d'icônes, écrits par un crochet de construction. Avant la révision 3, il leur manquait la ligne qui dit à Plasma de donner
+# aux icônes d'une seule couleur celle du texte : les catégories du menu restaient gris foncé sur fond sombre.
+for d in /usr/share/icons/GulOS-*/; do
+	grep -qs '^Inherits=' "$d/index.theme" && ! grep -q '^FollowsColorScheme=' "$d/index.theme" || continue
+	sed -i '/^Inherits=/a FollowsColorScheme=true' "$d/index.theme"
+	gtk-update-icon-cache -q "$d" || true
+done
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload || true
 	udevadm control --reload || true
