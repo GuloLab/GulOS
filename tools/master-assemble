@@ -232,8 +232,6 @@ def installation(w, rel, ed):
         f'# GulOS Master : {NOMS[ed]} s\'installe depuis ses couches, de bas en haut (tools/master-assemble).\n'
         'unpack:\n' + ''.join(f'  - source: "/run/live/medium/live/{n}.squashfs"\n    sourcefs: "squashfs"\n'
                               '    destination: ""\n' for n in empiler(ed)[:-1]) +
-        (f'  - source: "/run/live/medium/live/{WHONIX}"\n    sourcefs: "squashfs"\n'
-         '    destination: "/var/lib/gulos/ghost/images"\n' if os.path.exists(f'{w}/live/{WHONIX}') and ed == 'ghost' else '') +
         f'  - source: "/run/live/medium/live/initrd-{ed}.img"\n    sourcefs: "file"\n'
         f'    destination: "/boot/initrd.img-{version_noyau(rel[ed])}"\n')
     poser_meta(rel[ed][r][9], f'{d}/{r}'); os.utime(f'{d}/{r}')
@@ -442,6 +440,9 @@ def main():
                 run('xorriso', '-osirrox', 'on', '-indev', isos['ghost'], '-extract', f'/live/{WHONIX}', f'{w}/live/{WHONIX}',
                     stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             marquer(w, 'whonix')
+        # Ces images sont copiées par une étape de l'installateur de Ghost, pas par les couches.
+        if os.path.exists(f'{w}/live/{WHONIX}') and 'shellprocess@whonix' not in open(f"{orig['ghost']}/etc/calamares/settings.conf").read():
+            sys.exit('ISO de Ghost trop ancienne : son installateur ne copie pas lui-même les images de Whonix')
         rel, h = indexer(w, orig)
         place_, sortis = repartir(rel, h)
         copier_couches(w, rel, place_)

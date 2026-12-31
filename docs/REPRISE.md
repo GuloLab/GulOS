@@ -40,7 +40,7 @@ Sous QEMU avec KVM :
 |---|---|
 | Contenu des 7 ISO : chaque fichier de paquet comparé à sa somme MD5 | Conforme ; seuls écarts, les fichiers que GulOS remplace exprès |
 | `tests/boot.sh` sur les 7 ISO (BIOS, UEFI, Secure Boot) | Réussi, aucun service en échec |
-| Installation en clair (UEFI et BIOS) et chiffrée (LUKS2) de Kit, Den, Frenzy, Hunter et Master | Réussies, aucun service en échec. Ghost, en UEFI seulement : en clair 13 min, chiffrée 11 min 30, aucun paquet réseau émis |
+| Installation en clair (UEFI et BIOS) et chiffrée (LUKS2) de Kit, Den, Frenzy, Hunter et Master | Réussies, aucun service en échec. Ghost, en UEFI seulement : en clair 13 min, chiffrée 11 min 30, aucun paquet réseau émis. Depuis le 31 décembre, l'installateur saute le vide des images de Whonix : chiffrée, 1 min 41 au lieu de 6 min sur le même PC ; les ISO du 30 décembre ont encore l'ancienne copie |
 | RAM à l'ouverture de session | Installé : Kit 686 Mo (objectif : 700), Den 1 263 à 1 371, Frenzy 1 395 à 1 430, Hunter 1 238 à 1 336 ; en live : Ghost 826 à 838, Burrow 504 à 515 |
 | Affichage minimal au menu de démarrage | Bureau atteint et aucun service en échec sur Kit, Den, Frenzy, Hunter et Master |
 | Burrow : installateur parlé, services (`burrow.sh`), garde et restauration sur une autre machine (`garde.sh`) | Réussis |
@@ -142,8 +142,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 5. Metasploit : le recompiler sans les bibliothèques d'Oracle, puis l'essayer. Autres outils de Hunter pas encore proposés : [11-hunter-logiciels.md](prompts/11-hunter-logiciels.md).
 6. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
 7. Démarrage `toram` (système copié en mémoire) : jamais essayé, sur aucune ISO.
-8. Ghost : raccourcir l'installation, 13 min en VM, longtemps arrêtée à 21 %. Les deux images de Whonix font 100 Go en apparence, presque vides, et l'installateur lit tous ces zéros.
-9. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. La clé de signature et le dépôt des mises à jour sont en service depuis le 30 décembre 2026. Restent la construction automatique des ISO et la reconstruction comparée.
+8. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. La clé de signature et le dépôt des mises à jour sont en service depuis le 30 décembre 2026. Restent la construction automatique des ISO et la reconstruction comparée.
 
 Limites connues :
 
