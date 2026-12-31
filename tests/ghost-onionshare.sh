@@ -46,7 +46,7 @@ commande() { va Workstation "printf 'AUTHENTICATE\r\n$1\r\n' | timeout 20 bash -
 ports() { va Workstation 'nft list chain inet filter input | grep -oE "dport [0-9-]+" || echo aucun'; }
 ferme() { T "créer un service .onion : refusé" '510*' "$(commande 'ADD_ONION NEW:ED25519-V3 Port=80,17650')"; T "poste : aucun port ouvert" aucun "$(ports)"; }
 
-if [[ $suite == jamais ]]; then T "rien n'est transmis au poste" 0 "$(def Workstation | grep -c sysinfo)"; monter; ferme; exit; fi
+if [[ $suite == jamais ]]; then T "OnionShare : rien n'est transmis au poste" 0 "$(def Workstation | sed -n 's/.*tmpfiles\.extra=\([^<]*\).*/\1/p' | base64 -d | grep -c onionshare)"; monter; ferme; exit; fi
 echo oui > g/onionshare; monter
 T "poste : les ports du profil, et eux seuls" 'dport 17600-17659' "$(ports)"
 T "créer un service .onion : permis" '250-ServiceID=*' "$(commande 'ADD_ONION NEW:ED25519-V3 Port=80,17650')"
