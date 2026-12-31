@@ -132,7 +132,7 @@ class Ghost(Gtk.Window):
     # Les deux langues : gulo-ghost répond dans celle que pkexec lui transmet.
     def vu_etat(self, code, dit):
         dit = re.sub("^(Réseau : |Network: )", "", dit) if code == 0 else t("état illisible : ", "unreadable state: ") + dit
-        protege = code == 0 and dit.endswith((", connecté", ", connected"))
+        protege = code == 0 and dit.endswith((", connecté", ", connected", ", en veille", ", asleep"))  # en veille : Tor se réveille à la première demande
         style = self.etat.get_style_context()  # couleurs d'état du thème de Ghost, en clair comme en sombre
         style.remove_class("attention" if protege else "bon")
         style.add_class("bon" if protege else "attention")

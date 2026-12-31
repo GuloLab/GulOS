@@ -136,7 +136,7 @@ regles() {
 
 appliquer() { # mode ; les règles passent toujours avant la connexion
   local r; r=$(regles "$1") && nft -f - <<< "$r" && install -d -m 755 "${torhote%/*}" || return
-  if [[ $1 == hors-ligne ]]; then echo 'DisableNetwork 1' > "$torhote"; else torrc "$1" | install -m 640 -g debian-tor /dev/stdin "$torhote"; fi
+  if [[ $1 == hors-ligne ]]; then echo 'DisableNetwork 1' > "$torhote"; else { echo "DormantCanceledByStartup 1"; torrc "$1"; } | install -m 640 -g debian-tor /dev/stdin "$torhote"; fi
 }
 
 # libvirt nomme chaque VM, donc chaque identité, dans ses journaux, son état et les profils AppArmor des VM : ces dossiers
@@ -179,7 +179,7 @@ changer() { # mode [fichier de ponts ou de VPN]
       nmcli connection down "$profil" > /dev/null 2>&1 || true; fi
   fi
   if [[ $m == hors-ligne ]]; then nmcli networking off; systemctl reload-or-restart tor@default.service
-  else nmcli networking on; systemctl reload-or-restart tor@default.service; fi
+  else nmcli networking on; systemctl restart tor@default.service; fi # relire ses réglages ne réveille pas un Tor endormi (voir etat)
   trap - ERR
   if [[ $m == vpn ]]; then relancer; for i in $(seq 60); do [[ -e /sys/class/net/$tunnel ]] && break; sleep 1; done
     [[ -e /sys/class/net/$tunnel ]] || t "Le VPN ne répond pas encore ; Ghost réessaie seul, et rien ne sort sans lui." "The VPN does not answer yet; Ghost keeps trying, and nothing goes out without it."; fi
@@ -211,22 +211,25 @@ relance_boucle() {
 }
 
 etat() { # mesuré, jamais supposé : règles chargées dans le noyau, et circuit établi selon Tor
-  local n t; n=$(nft list chain inet filter mode 2> /dev/null) || fin "pare-feu absent" "firewall missing"
+  local n t ferme; n=$(nft list chain inet filter mode 2> /dev/null) || fin "pare-feu absent" "firewall missing"
   case $n in
-    *'serveur VPN'*) [[ -e /sys/class/net/$tunnel ]] && n=$(t "VPN puis Tor, tunnel ouvert" "VPN then Tor, tunnel open") || n=$(t "VPN puis Tor, tunnel fermé : rien ne sort" "VPN then Tor, tunnel closed: nothing goes out") ;;
+    *'serveur VPN'*) [[ -e /sys/class/net/$tunnel ]] && n=$(t "VPN puis Tor, tunnel ouvert" "VPN then Tor, tunnel open") ||
+      { ferme=1; n=$(t "VPN puis Tor, tunnel fermé : rien ne sort" "VPN then Tor, tunnel closed: nothing goes out"); } ;;
     *'ip daddr . tcp dport'*) n=$(t "Tor par un pont" "Tor through a bridge") ;; *'l4proto tcp accept'*) n=$(t "Tor en direct" "Tor directly") ;;
     *accept*) n=$(t "règles inconnues" "unknown rules") ;; *) t "Réseau : hors ligne, rien ne sort" "Network: offline, nothing goes out"; return ;;
   esac
   t=$(python3 - 2> /dev/null <<'P'
 import socket
 s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/run/tor/control"); f=s.makefile("rw",newline="\r\n")
-f.write("AUTHENTICATE %s\nGETINFO status/circuit-established orconn-status\nQUIT\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); r=f.read()
+f.write("AUTHENTICATE %s\nGETINFO status/circuit-established orconn-status dormant\nQUIT\n"%open("/run/tor/control.authcookie","rb").read().hex()); f.flush(); r=f.read()
 # le drapeau de Tor reste levé un moment après la perte de ses connexions (tunnel changé, connexions closes) : il faut aussi
-# au moins une connexion à un relais
-print(int("circuit-established=1" in r and " CONNECTED" in r))
+# au moins une connexion à un relais. Une heure sans aucune demande, Tor les ferme de lui-même et se réveille à la suivante.
+print("0" if "circuit-established=1" not in r else "1" if " CONNECTED" in r else "veille" if "dormant=1" in r else "0")
 P
   ) || true
-  [[ $t == 1 ]] && { t "Réseau : $n, connecté" "Network: $n, connected"; return; }; t "Réseau : $n, pas encore connecté" "Network: $n, not connected yet"
+  [[ $t == 1 ]] && { t "Réseau : $n, connecté" "Network: $n, connected"; return; }
+  [[ $t == veille && -z ${ferme:-} && -n $(ip route show default) ]] && { t "Réseau : $n, en veille" "Network: $n, asleep"; return; }
+  t "Réseau : $n, pas encore connecté" "Network: $n, not connected yet"
   # NTP est bloqué : l'heure vient de l'horloge matérielle. Trop fausse, Tor ne se connecte pas ; il le dit, on le répète.
   ! journalctl -u tor@default --since -10min -o cat 2> /dev/null | grep -iE 'our clock is|skewed time' > /dev/null ||
     t "Horloge : Tor la juge fausse (il est $(date '+%H:%M le %d/%m/%Y') ici). La corriger : Paramètres, Système, Date et heure." "Clock: Tor says it is wrong (it is $(date '+%H:%M on %Y-%m-%d') here). To correct it: Settings, System, Date & Time."
