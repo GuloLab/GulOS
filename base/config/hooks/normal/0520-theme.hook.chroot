@@ -196,7 +196,7 @@ def icones(mode, dossiers):
         tailles.append(z)
     sections = ''.join(f'\n[{z}x{z}/places]\nSize={z}\nContext=Places\nType=Fixed\n' for z in tailles)
     parent = 'Papirus-Dark' if mode == 'Sombre' else 'Papirus-Light'
-    (d / 'index.theme').write_text(f'[Icon Theme]\nName=GulOS-{mode}\nInherits={parent},hicolor\nDirectories='
+    (d / 'index.theme').write_text(f'[Icon Theme]\nName=GulOS-{mode}\nInherits={parent},hicolor\nFollowsColorScheme=true\nDirectories='
                                    + ','.join(f'{z}x{z}/places' for z in tailles) + '\n' + sections)
     subprocess.run(['gtk-update-icon-cache', '-q', str(d)], check=True)
 
