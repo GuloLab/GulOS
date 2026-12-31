@@ -9,6 +9,7 @@
 #   hunter/       ce que build.sh met dans Hunter : les outils et leurs dépendances absentes de Debian ;
 #   hunter-sources.tar   les sources exactes de hunter/ (dsc, tar), à garder et à publier avec l'ISO : celles de Kali changent chaque jour ;
 #   rapport.tsv   source, version, origine, état, licences de debian/copyright, paquets livrés, poids.
+# <source>.adapter, à côté de ce fichier : retouche la recette avant la construction (Metasploit : sans Oracle).
 # Règles : un paquet qui remplacerait un paquet de Debian 13 n'est jamais construit (l'outil qui en dépend est
 # « bloqué ») ; la compilation se fait sans réseau, donc rien n'est téléchargé hors des sources vérifiées.
 set -euo pipefail
@@ -84,6 +85,9 @@ construire() { # source [profondeur]
   dsc=$(cd "$S/$s" && ls ./*.dsc); dsc=${dsc#./}
   rm -rf "${C:?}/build/$s"; cp -r "$S/$s" "$C/build/$s"
   dans sh -c "cd /build/$s && dpkg-source -x $dsc src" > "$J/$s.log" 2>&1 || { etat[$s]="bloqué : sources illisibles (journaux/$s.log)"; return 1; }
+  if [[ -e $ici/$s.adapter ]]; then
+    (cd "$C/build/$s/src" && bash "$ici/$s.adapter" "$C" "$S/$s") >> "$J/$s.log" 2>&1 || { etat[$s]="bloqué : recette à adapter (journaux/$s.log)"; return 1; }
+  fi
   licences[$s]=$(sed -n 's/^License: *//p' "$C/build/$s/src/debian/copyright" 2> /dev/null | sort -u | paste -sd ' ')
   licences[$s]=${licences[$s]:-non vérifié}
   if [[ $(cat "$F/$s" 2> /dev/null) == "$ver" ]]; then etat[$s]="construit $ver"; return 0; fi

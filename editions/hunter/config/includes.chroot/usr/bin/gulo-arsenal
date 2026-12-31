@@ -17,10 +17,10 @@ declare -A domaine=(
   [sleuthkit]=disques [mactime]=disques [ewf-tools]=acquisition [foremost]=disques [yara]="logiciels malveillants"
   [binwalk]="logiciels malveillants" [capstone]="logiciels malveillants" [gdb]="logiciels malveillants"
   [john]="mots de passe" [hashcat]="mots de passe" [nmap]="pentest réseau" [scapy-tshark]=réseau [exiftool]=osint
-  [bulk-extractor]=disques [rizin]="logiciels malveillants" [detect-it-easy]="logiciels malveillants"
+  [bulk-extractor]=disques [rizin]="logiciels malveillants" [detect-it-easy]="logiciels malveillants" [metasploit]="pentest réseau"
 )
-declare -A paquet=([mactime]=sleuthkit [capstone]=python3-capstone [scapy-tshark]=tshark [exiftool]=libimage-exiftool-perl) # sinon, le nom de l'essai
-ordre=(ewf-tools sleuthkit mactime foremost bulk-extractor yara binwalk capstone rizin detect-it-easy gdb john hashcat nmap scapy-tshark exiftool)
+declare -A paquet=([mactime]=sleuthkit [capstone]=python3-capstone [scapy-tshark]=tshark [exiftool]=libimage-exiftool-perl [metasploit]=metasploit-framework) # sinon, le nom de l'essai
+ordre=(ewf-tools sleuthkit mactime foremost bulk-extractor yara binwalk capstone rizin detect-it-easy gdb john hashcat nmap metasploit scapy-tshark exiftool)
 
 disque() { # image ext4 de 8 Mo portant preuve.txt, fabriquée sans droits root
   [[ -f $e/disque.img ]] && return
@@ -69,6 +69,9 @@ essai_hashcat() { # OpenCL sur le processeur (pocl) : marche sans carte graphiqu
   grep -q ':secret$' "$e/trouve"
 }
 essai_nmap() { nmap -n -sT -p 1-1024 127.0.0.1 -oG - 2>/dev/null | grep -q 'Host: 127.0.0.1 .*Status: Up'; }
+essai_metasploit() { # une charge inerte (exit), écrite et jamais lancée
+  HOME=$e msfvenom -p linux/x64/exec CMD=exit -f elf -o "$e/charge" > /dev/null 2>&1; file -b "$e/charge" | grep -q '^ELF 64-bit'
+}
 essai_scapy-tshark() {
   python3 -c "from scapy.all import IP, UDP, DNS, DNSQR, wrpcap
 wrpcap('$e/dns.pcap', IP(dst='10.0.0.1')/UDP(dport=53)/DNS(qd=DNSQR(qname='gulos.test')))" 2> /dev/null &&

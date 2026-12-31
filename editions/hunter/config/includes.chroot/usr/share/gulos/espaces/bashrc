@@ -11,5 +11,6 @@ fi
 # Ouvert depuis le menu sur un outil : ce qu'il fait et ses commandes. Rien n'est lancé.
 if [ -n "${1:-}" ] && dpkg-query -W "$1" > /dev/null 2>&1; then
   printf '\e[1m%s\e[0m : %s\n  %s\n' "$1" "$(dpkg-query -W -f '${binary:Summary}' "$1")" \
-    "$(dpkg -L "$1" | sed -nE 's#^(/usr)?/s?bin/##p' | sort -u | paste -sd' ' | fold -s -w 100 | head -n 6)"
+    "$({ update-alternatives --get-selections | awk -v d="/usr/share/$1/" 'index($3, d) == 1 {print $1}' # msfconsole
+        dpkg -L "$1" | sed -nE 's#^(/usr)?/s?bin/##p' | sort -u; } | paste -sd' ' | fold -s -w 100 | head -n 6)"
 fi
