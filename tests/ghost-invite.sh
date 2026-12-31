@@ -601,6 +601,7 @@ gg ouvrir alice > /dev/null 2>&1; T "alice : deuxième ouverture" refus $?
 for v in passerelle-alice poste-alice passerelle-bob poste-bob; do [[ -n ${TEMOIN:-} && $v == *bob ]] && continue; pret $v; c=$?; T "$v démarrée" 0 $c
   ((c == 0)) || { tr -d "\r" < $E/$v.log 2> /dev/null | tail -n 25 | sed "s/^/INFO console $v /"; tail -n 5 /var/log/libvirt/qemu/$v.log 2> /dev/null | sed "s/^/INFO qemu $v /"; virsh qemu-monitor-command $v --hmp "info registers" 2> /dev/null | grep -aE "^(RIP|CR0)" | sed "s/^/INFO registres $v /"; echo "INFO $(virsh domstate $v) $(virsh domstats --cpu-total --vcpu $v | tr -d '\n' | cut -c1-200)"; virsh screenshot $v $E/$v.ppm > /dev/null && gzip -c $E/$v.ppm | base64 | sed "s/^/ECRAN-$v /"; }; done
 for v in alice ${TEMOIN:-bob}; do [[ $v == 1 ]] && continue; r=$(tor_pret $v); T "$v : Tor connecté" 0 "$(dit 'Bootstrapped 100' "$r")" "$r"; done
+r=$(va poste-alice 'sed -n "s/^XKB_DEFAULT_LAYOUT=//p" /etc/xdg/labwc/environment'); T "alice : clavier de l'hôte" 0 "$(. /etc/default/keyboard; [[ -n $r && $r == "$XKBLAYOUT" ]]; echo $?)" "$r"
 va poste-alice "$WEB" 130 > $E/wa & p=$!; b=$(va poste-bob "$WEB" 130); wait $p; a=$(cat $E/wa) # les deux en même temps
 T "alice : sort par Tor" 0 "$(dit '"IsTor":true' "$a")" "$a"
 T "bob : sort par Tor" 0 "$(dit '"IsTor":true' "$b")" "$b"
@@ -726,10 +727,12 @@ r=$(tor_pret alice); T "alice : Tor connecté à la réouverture" 0 "$(dit 'Boot
 for v in passerelle-alice poste-alice; do va $v 'free -m | sed -n 2p' | sed "s/^/INFO $v /"; done; free -m | sed -n '2s/^/INFO hôte /p'
 
 # 8. Espaces. Mémoire : on ouvre des identités jusqu'au refus ; il vient à la première qui ne tient plus (2 Go gardés pour
-# l'hôte, 3 Go par identité), plutôt que de mettre l'hôte à l'étroit.
+# l'hôte, 3 Go demandés par identité), plutôt que de mettre l'hôte à l'étroit. Une identité ouverte en occupe un peu moins :
+# Whonix compte en Go de 1000 Mo. C'est sa taille réelle, donnée par libvirt, qui dit combien tiennent.
 n=2; for c in carol dave erin fanny gaston hugo ines jules; do gg ouvrir $c > $E/o 2>&1 || break; n=$((n + 1)); done
-t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo); echo "INFO mémoire : $n identités tiennent dans $t Mo"
-T "mémoire : $n identités sur $t Mo, la suivante refusée" 0 "$([[ $n == $(((t - 2048) / 3072)) ]] && grep -q 'mémoire insuffisante' $E/o; echo $?)" "$(cat $E/o)"
+t=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo); r=$(for c in passerelle-alice poste-alice; do virsh dominfo $c; done | awk '/^Max memory/ {s += int($3 / 1024)} END {print s}')
+echo "INFO mémoire : $n identités de $r Mo tiennent dans $t Mo"
+T "mémoire : $n identités sur $t Mo, la suivante refusée" 0 "$([[ $n == $(((t - 2048 - 3072) / r + 1)) ]] && grep -q 'mémoire insuffisante' $E/o; echo $?)" "$(cat $E/o)"
 T "identité refusée : rien d'ouvert" 1 "$([[ -e /run/gulos-ghost/$c ]] || virsh list --name | grep -q -- "-$c$"; echo $?)"
 for c in carol dave erin fanny gaston hugo ines jules; do [[ ! -e /run/gulos-ghost/$c ]] || gg fermer $c; done
 # Identité gardée : chiffrée, sa phrase seule l'ouvre, son nom n'est écrit nulle part sur le disque.

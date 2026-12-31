@@ -134,12 +134,15 @@ z = os.path.getsize(v); os.remove(v); code = (0 if n else 1) if att == "present"
 print(f"T|mémoire : {nom}, marque {'trouvée' if att == 'present' else 'absente'} dans le vidage|0|{code}|{n} fois dans {z >> 20} Mo {r.get('error', '')}|{int(time.time())}")
 P
 }
-apres_destruction() { # le disque éteint, lu seulement : plus aucun emplacement de clé (en-tête lu sans cryptsetup, qui ne
-  # tourne pas sur l'hôte), et au démarrage suivant la bonne phrase tapée à l'initramfs n'ouvre rien (l'invite revient)
-  local n x p k r; modprobe nbd max_part=8
+brancher() { # le disque éteint, en lecture seule sur /dev/nbd$n ; p : sa partition LUKS, s'il y en a une
+  local x; modprobe nbd max_part=8
   for n in 9 10 11 12 13 14 15; do [[ $(cat /sys/block/nbd$n/size) == 0 ]] && ! pgrep -f "qemu-nbd.*nbd$n\b" > /dev/null && break; done
   qemu-nbd -r -c /dev/nbd$n "$d/disk.qcow2"; sleep 2; p=''
   for x in /dev/nbd${n}p*; do [[ $(blkid -p -o value -s TYPE "$x" 2> /dev/null) == crypto_LUKS ]] && p=$x; done
+}
+apres_destruction() { # le disque éteint, lu seulement : plus aucun emplacement de clé (en-tête lu sans cryptsetup, qui ne
+  # tourne pas sur l'hôte), et au démarrage suivant la bonne phrase tapée à l'initramfs n'ouvre rien (l'invite revient)
+  local n p k r; brancher
   if [[ -b $p ]]; then
     k=$(python3 - "$p" <<'P'
 import json, struct, sys
@@ -241,9 +244,13 @@ else for p in "$d"/net-*.pcap; do capture "$p" "$d/phases" || # une capture par 
 ! grep -qa -e hote-tres-secret -e gulos "$d"/*.pcap || { echo "FUITE le nom de l'hôte sort sur le réseau"; ko=$((ko + 1)); }
 if [[ -z ${SUITE:-} ]]; then
 # Le disque éteint : la marque écrite en clair par l'hôte doit s'y trouver (la recherche fonctionne) ; aucune autre.
-# alice et doc vivent en mémoire ; bob et coffre sont chiffrés.
-grep -qa TRACE-hote-7f3a91 "$d/disk.qcow2" || { echo "recherche de traces inopérante"; ko=$((ko + 1)); }
-for m in alice bob coffre doc; do ! grep -qa TRACE-$m-7f3a91 "$d/disk.qcow2" || { echo "TRACE de $m lisible sur le disque"; ko=$((ko + 1)); }; done
+# alice et doc vivent en mémoire ; bob et coffre sont chiffrés. Un Ghost chiffré est d'abord ouvert avec sa phrase : on lit alors
+# ce que lirait quelqu'un qui la connaît.
+s=$d/disk.qcow2; if [[ -n ${CHIFFRE:-} ]]; then brancher; s=/dev/mapper/$v; cryptsetup open --readonly "$p" "$v" <<< azqwm1; fi
+m=$(LC_ALL=C grep -aoE 'TRACE-(hote|alice|bob|coffre|doc)-7f3a91' "$s" | sort | uniq -c); echo "marques lues sur le disque : ${m:-aucune}"
+[[ -z ${CHIFFRE:-} ]] || { cryptsetup close "$v"; qemu-nbd -d /dev/nbd$n > /dev/null; }
+grep -q TRACE-hote <<< "$m" || { echo "recherche de traces inopérante"; ko=$((ko + 1)); }
+for x in alice bob coffre doc; do ! grep -q "TRACE-$x-" <<< "$m" || { echo "TRACE de $x lisible sur le disque"; ko=$((ko + 1)); }; done
 fi
 # Relevé : les dix plus longs intervalles entre deux lignes datées (essai ou phase), nommés par la ligne qui les clôt
 tr -d '\r' < "$j" | awk -F'|' '/^T\|/ {t=$NF; n=$2} /^GHOST-PHASE / {split($0,x," "); t=x[3]; n="phase " x[2]} t ~ /^[0-9]+$/ {if(p) printf "%5d s  %s\n", t-p, n; p=t; t=""}' |

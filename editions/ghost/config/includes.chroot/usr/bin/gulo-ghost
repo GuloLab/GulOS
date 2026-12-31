@@ -28,6 +28,7 @@ marque=0x4757                               # wireguard.fwmark : seuls les paque
 armee=/var/lib/gulos/ghost/destruction-armee  # présent : Détruire est armé (gulo-ghost armer)
 nuke=/etc/cryptsetup-nuke-password/password_hash  # empreinte de la phrase de destruction, lue par l'initramfs
 cleusb=/run/gulos-ghost-cle-usb              # série de la clé USB dont le retrait éteint, pour cette session
+clavier=/etc/default/keyboard                # disposition du clavier de l'hôte, reprise dans les postes
 coupe=/run/gulos-ghost-coupe                 # présent : Couper est en cours, jusqu'à « gulo-ghost reprendre »
 # « version », plus haut, est celle que GulOS a contrôlée ; le paquet gulos-ghost l'avance. Les images déjà posées restent en
 # service jusqu'à « telecharger » : ensuite, version est la plus récente des images posées.
@@ -490,6 +491,15 @@ onionshare() { # Gateway|Workstation : lignes tmpfiles.d
   [[ $c == oui ]] && printf 'd %s 0755 root root -\n%s\n' "${f%/*}" "$v" || echo "r $f"
 }
 
+# Whonix laisse ses postes en QWERTY américain. Celui de l'hôte est posé à chaque démarrage là où l'écrit son outil
+# set-system-keymap ; « set-labwc-keymap », lancé dans un poste, passe avant. Valeur inattendue : rien n'est transmis.
+disposition() { # lignes tmpfiles.d
+  local XKBLAYOUT='' XKBVARIANT='' XKBOPTIONS=''; . "$clavier" 2> /dev/null || true
+  [[ $XKBLAYOUT =~ ^[a-z]+(,[a-z]+)*$ && $XKBVARIANT$XKBOPTIONS =~ ^[A-Za-z0-9_:,-]*$ ]] || return 0
+  printf 'd /etc/xdg/labwc 0755 root root -\nf+ /etc/xdg/labwc/environment 0644 root root - %s\n' \
+    "XKB_DEFAULT_LAYOUT=$XKBLAYOUT\\nXKB_DEFAULT_VARIANT=$XKBVARIANT\\nXKB_DEFAULT_OPTIONS=$XKBOPTIONS\\n"
+}
+
 # Écrit la définition d'une VM à partir de celle de Whonix ; seuls l'emplacement, le câble, le compte,
 # la RAM et les cœurs changent : deux au poste, dont le bureau occupe seul celui que Whonix prévoit.
 definir() { # Gateway|Workstation nom disque compte cœurs [secret de chiffrement] [sans-reseau] [socket de l'écran]
@@ -506,6 +516,8 @@ definir() { # Gateway|Workstation nom disque compte cœurs [secret de chiffremen
   # Extinction : kloak (Whonix, rythme de frappe masqué) accapare la touche d'alimentation du poste, que ni logind ni LXQt ne
   # voient. acpid la reçoit du noyau ; sans cette ligne, l'ordre d'arrêt est ignoré et le poste finit coupé de force.
   [[ $role == Gateway ]] || regle="f+ /etc/acpi/events/40_power 0644 root root - event=button/power.*\\naction=/usr/bin/systemctl poweroff\\n"${regle:+$'\n'$regle}
+  # Pas dans la trousse : son disque devient le gabarit de tous les postes, sans rien de cet hôte.
+  [[ $role == Gateway || $2 == poste-trousse ]] || regle+=$'\n'$(disposition)
   if [[ $2 == poste-trousse ]]; then # un service de ce seul démarrage, ni écran de connexion, ni graine aléatoire gardée
     # Un redémarrage en pleine installation l'arrête : reprendre sur un disque abîmé ne donnerait rien de sûr.
     # emerg-shutdown (Whonix) éteint net si le disque de démarrage disparaît, mais aussi s'il prend du retard sur les messages

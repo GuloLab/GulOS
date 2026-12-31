@@ -432,8 +432,11 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités,
   retrouvé le web en 28 s à 2 min 41 s sur huit essais.
 - Ghost lui-même lancé dans une machine virtuelle (VirtualBox, VMware…) n'est pas conseillé : ses postes y tournent en
   imbrication, comme dans nos essais.
-- Le clavier des postes est en QWERTY, réglage de Whonix. Pour un clavier français : `set-labwc-keymap fr` dans un terminal du poste,
-  puis Maj droite et Échap ensemble. À refaire dans chaque poste jetable.
+- À partir de la révision 3 du paquet, un poste prend à son ouverture la disposition de clavier de l'hôte ; Whonix, et les ISO du
+  30 décembre, les laissent en QWERTY. Un poste compromis peut la lire, et en déduire un pays. Un site, non : essayé en français,
+  Tor Browser lui présente les touches d'un clavier américain, mais une lettre comme « é », tapée d'une seule touche, se
+  remarque. Pour revenir au QWERTY : `set-labwc-keymap us` dans un terminal du poste, puis Maj droite et Échap ensemble ; à
+  refaire dans chaque poste jetable. Sans la révision 3, la même commande avec `fr` donne le clavier français.
 - Un poste compromis lit le modèle exact du processeur, commun à toutes les identités de la machine.
 - L'horloge de l'hôte n'est plus corrigée (NTP est bloqué). Trop fausse, elle empêche Tor de se connecter : l'état le dit
   alors, d'après le journal de Tor, et renvoie au réglage de la date. Whonix règle celle des postes par Tor.
