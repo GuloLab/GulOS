@@ -145,8 +145,9 @@ if [[ $edition == ghost && ! $paquet ]]; then
       mksquashfs "$gi" "$gi.neuf" -comp zstd -Xcompression-level "$zstd" -b 256K -no-progress > /dev/null; mv "$gi.neuf" "$gi.$zstd.squashfs"; }
     mkdir -p config/includes.binary/live && cp "$gi.$zstd.squashfs" config/includes.binary/live/whonix.squashfs
     echo filesystem.squashfs > config/includes.binary/live/filesystem.module
-    printf '  - source: "/run/live/medium/live/whonix.squashfs"\n    sourcefs: "squashfs"\n    destination: "/var/lib/gulos/ghost/images"\n' \
-      >> config/includes.chroot/etc/calamares/modules/unpackfs.conf
+    c=config/includes.chroot/etc/calamares/settings.conf
+    sed -i -e 's/^instances:$/&\n  - id: whonix\n    module: shellprocess\n    config: shellprocess-whonix.conf/' -e 's/^      - unpackfs$/&\n      - shellprocess@whonix/' "$c"
+    [[ $(grep -c whonix "$c") == 3 ]]
   else echo "Attention : $gi absent, Ghost sera construit sans les images de Whonix (tools/ghost-images)." >&2; fi
 fi
 
