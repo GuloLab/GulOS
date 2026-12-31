@@ -203,13 +203,20 @@ retirer() {
   oui || exit 1
   apt-get -y remove --autoremove "${bon[@]}"
 }
+actives() { systemctl list-unit-files --state=enabled --no-legend | awk '{ print $1 }' | sort; }
 remettre() {
-  local d=${1:-} p bon=() absents=()
+  local d=${1:-} p r bon=() absents=()
   p=$(paquets "$d") || exit 1
   apt-get update
   for p in $p; do if [[ -n $(apt-cache policy "$p" | sed -n '/Candidate: [^(]/p') ]]; then bon+=("$p"); else absents+=("$p"); fi; done
   ((${#absents[@]} == 0)) || t "Absents des dépôts : ${absents[*]}" "Not in any repository: ${absents[*]}"
-  ((${#bon[@]})) && apt-get -y --no-install-recommends install "${bon[@]}"
+  ((${#bon[@]})) || return 1
+  p=$(actives)
+  apt-get -y --no-install-recommends install "${bon[@]}"; r=$?
+  # Comme dans l'ISO (0570-arsenal.hook.chroot) : aucun service ne démarre seul, et chaque outil a son entrée de menu.
+  comm -13 <(echo "$p") <(actives) | xargs -r systemctl disable --now
+  menu
+  return $r
 }
 
 # --- Menu : Labo, Attaque et Enquête, puis un sous-menu par domaine. Chaque entrée s'ouvre dans son espace (gulo-espace).

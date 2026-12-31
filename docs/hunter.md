@@ -345,7 +345,9 @@ viennent de rubygems.org, à la version et à l'empreinte fixées par `tools/gul
 marche sans base de données ; pour garder hôtes et résultats, `sudo msfdb init` démarre PostgreSQL, qui n'écoute que
 l'ordinateur et ne démarre pas seul (`sudo msfdb start` après un redémarrage). Dans l'espace Attaque, `msfconsole` ne joint
 pas cette base. Essayé le 31 décembre 2026 dans un Hunter live, sur la machine elle-même : console et base avec le compte
-ordinaire, balayage de ports, charge fabriquée par `msfvenom`, session Meterpreter ouverte puis fermée. Pas encore dans l'ISO.
+ordinaire, balayage de ports, charge fabriquée par `msfvenom`, session Meterpreter ouverte puis fermée.
+Pas encore dans l'ISO ; sur un Hunter installé, `gulo update` puis `gulo arsenal remettre pentest` l'installent (révision 4 du dépôt,
+essayée le même jour : 17 outils sur 17, PostgreSQL éteint, entrée ajoutée au menu).
 
 ## Non fait
 
