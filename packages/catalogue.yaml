@@ -170,7 +170,7 @@ packs:
         paquets_gtk: [liferea]
         taille: 33
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les flux auxquels tu t'abonnes, et ceux fournis d'office, relevés dès le premier lancement", en: "the feeds you subscribe to, and the preset ones, fetched from the first start"}
       - id: rssguard
         nom: "RSS Guard"
         besoin: rss
@@ -282,7 +282,7 @@ packs:
         paquets_gtk: [gnome-calendar]
         taille: 36
         licence: "GPL-3.0+, LGPL-2.0+"
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les agendas en ligne que tu ajoutes ; ta position pour la météo, à couper dans son menu", en: "the online calendars you add; your location for the weather, can be turned off in its menu"}
       - id: planify
         nom: Planify
         besoin: agenda
@@ -472,7 +472,7 @@ packs:
         paquets: [org.jitsi.jitsi-meet]
         taille: 124
         licence: Apache-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "le serveur de réunion, meet.jit.si si tu n'en choisis pas un autre ; un dictionnaire pris chez Google au premier lancement", en: "the meeting server, meet.jit.si unless you choose another; a dictionary from Google on first start"}
       - id: zoom
         nom: Zoom
         besoin: visio
@@ -513,7 +513,7 @@ packs:
         paquets: [dev.geopjr.Tuba]
         taille: 9
         licence: GPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "ton serveur Mastodon seulement", en: "your Mastodon server only"}
 
   - id: telechargement
     nom: {fr: "Téléchargement, nuage et partage", en: "Downloads, cloud and sharing"}
@@ -610,7 +610,7 @@ packs:
         paquets: [uget]
         taille: 1
         licence: LGPL-2.1+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les fichiers que tu télécharges ; actualités lues chez FeedBurner (Google) à chaque démarrage, puis toutes les 30 minutes", en: "the files you download; news read from FeedBurner (Google) at every start, then every 30 minutes"}
       - id: parabolic
         nom: Parabolic
         besoin: telechargement
@@ -721,7 +721,7 @@ packs:
         paquets: [filezilla]
         taille: 11
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les serveurs auxquels tu te connectes, rien d'autre", en: "the servers you connect to, nothing else"}
       - id: putty
         nom: PuTTY
         besoin: ftp-ssh
@@ -783,7 +783,7 @@ packs:
         paquets: [com.anydesk.Anydesk]
         taille: 18
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les serveurs d'AnyDesk dès l'ouverture, pour ton identifiant ; cherche aussi les appareils du réseau local", en: "AnyDesk servers as soon as it opens, for your ID; also looks for devices on the local network"}
 
   - id: bureautique
     nom: {fr: Bureautique, en: Office}
@@ -1048,7 +1048,7 @@ packs:
         paquets: [homebank]
         taille: 4
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien, sauf les taux de change quand tu les demandes", en: "nothing, except exchange rates when you ask for them"}
       - id: gnucash
         nom: GnuCash
         besoin: finances
@@ -1289,7 +1289,7 @@ packs:
         paquets_kde: [ghostwriter]
         taille: 5
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: focuswriter
         nom: FocusWriter
         besoin: ecriture
@@ -1299,7 +1299,7 @@ packs:
         paquets: [focuswriter]
         taille: 7
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: apostrophe
         nom: Apostrophe
         besoin: ecriture
@@ -1557,7 +1557,7 @@ packs:
         paquets: [com.boxy_svg.BoxySVG]
         taille: 246
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "un dictionnaire pris chez Google au premier lancement, rien d'autre relevé au démarrage", en: "a dictionary from Google on first start, nothing else seen at startup"}
       - id: fontforge
         nom: FontForge
         besoin: vectoriel
@@ -1759,7 +1759,7 @@ packs:
         paquets: [converseen]
         taille: 12
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: switcheroo
         nom: Switcheroo
         besoin: conversion
@@ -1988,7 +1988,7 @@ packs:
         paquets: [handbrake]
         taille: 8
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: avidemux
         nom: Avidemux
         besoin: conversion-video
@@ -2016,7 +2016,7 @@ packs:
         paquets: [com.makemkv.MakeMKV]
         taille: 69
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recherche de mises à jour, à couper dans ses réglages, et clés de disques au besoin, chez l'éditeur ; un serveur de Google relevé au démarrage", en: "update checks, can be turned off in settings, and disc keys when needed, from the publisher; a Google server seen at startup"}
       - id: devede
         nom: DeVeDe
         besoin: conversion-video
@@ -2112,7 +2112,7 @@ packs:
         paquets_kde: [subtitlecomposer]
         taille: 23
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien, sauf le texte envoyé au service choisi quand tu demandes une traduction", en: "nothing, except the text sent to the chosen service when you ask for a translation"}
       - id: aegisub
         nom: Aegisub
         besoin: sous-titres
@@ -2141,7 +2141,7 @@ packs:
         paquets: [pencil2d]
         taille: 13
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien, mises à jour vérifiées à ta demande", en: "nothing, update check only when you request it"}
       - id: synfig
         nom: "Synfig Studio"
         besoin: animation
@@ -2245,7 +2245,7 @@ packs:
         ecoute: {fr: "télécommande par le réseau, désactivée par défaut", en: "network remote control, off by default"}
         taille: 37
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "cherche les appareils du réseau local ; films et musiques décrits en ligne quand tu analyses une bibliothèque", en: "looks for devices on the local network; film and music details fetched online when you scan a library"}
       - id: jellyfin-player
         nom: "Jellyfin Desktop"
         besoin: mediatheque
@@ -2292,7 +2292,7 @@ packs:
         paquets: [strawberry]
         taille: 7
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage ; pochettes et paroles cherchées en ligne pendant la lecture", en: "nothing at startup; covers and lyrics looked up online during playback"}
       - id: elisa
         nom: Elisa
         besoin: lecteur-audio
@@ -2385,7 +2385,7 @@ packs:
         paquets_gtk: [shortwave]
         taille: 6
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "la liste des radios chez radio-browser.info, et les radios que tu écoutes", en: "the station list from radio-browser.info, and the stations you listen to"}
       - id: spotify
         nom: Spotify
         besoin: en-ligne
@@ -3034,7 +3034,7 @@ packs:
         paquets: [com.valvesoftware.SteamLink]
         taille: 43
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les serveurs de Steam à chaque démarrage, puis le PC que tu relies", en: "Steam servers at every start, then the PC you link"}
       - id: chiaki
         nom: Chiaki-ng
         besoin: jeu-distance
@@ -3156,7 +3156,7 @@ packs:
         paquets: [org.duckstation.DuckStation]
         taille: 93
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recherche de mises à jour sur GitHub au démarrage, à couper dans ses réglages", en: "checks GitHub for updates at startup, can be turned off in settings"}
       - id: cemu
         nom: Cemu
         besoin: emulateur-console
@@ -3238,7 +3238,7 @@ packs:
         paquets: [scummvm]
         taille: 104
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: dosbox-x
         nom: DOSBox-X
         besoin: anciens
@@ -3459,7 +3459,7 @@ packs:
         paquets_gtk: [seahorse]
         taille: 2
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien sans que tu le demandes", en: "nothing unasked"}
       - id: cryptomator
         nom: Cryptomator
         besoin: chiffrement
@@ -3871,7 +3871,7 @@ packs:
         paquets: [io.missioncenter.MissionCenter]
         taille: 15
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
       - id: resources
         nom: {fr: Ressources, en: Resources}
         besoin: etat
@@ -4238,7 +4238,7 @@ packs:
         paquets: [hplip]
         taille: 20
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage ; module fermé téléchargé chez HP si ton imprimante en demande un", en: "nothing at startup; closed plugin downloaded from HP if your printer needs one"}
         niveau: {den: A4}
       - id: escpr
         nom: {fr: "Pilotes Epson", en: "Epson drivers"}
@@ -4395,7 +4395,7 @@ packs:
         paquets: [com.jetbrains.PyCharm-Community]
         taille: 652
         licence: Apache-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "mises à jour du logiciel et des extensions chez JetBrains, réglables ; statistiques seulement si tu les acceptes", en: "app and plugin updates from JetBrains, configurable; statistics only if you accept"}
       - id: intellij
         nom: "IntelliJ IDEA Community"
         besoin: ide
@@ -4496,7 +4496,7 @@ packs:
         paquets: [git]
         taille: 11
         licence: GPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "les dépôts distants que tu utilises, rien d'autre", en: "the remote repositories you use, nothing else"}
       - id: gh
         nom: "GitHub CLI"
         besoin: git
@@ -4701,7 +4701,7 @@ packs:
         paquets: [io.dbeaver.DBeaverCommunity]
         taille: 174
         licence: Apache-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques seulement si tu les acceptes (case déjà cochée au premier lancement) ; pilotes téléchargés à la connexion à une base", en: "statistics only if you accept (box already ticked on first start); drivers downloaded when you connect to a database"}
       - id: sqlitebrowser
         nom: "DB Browser for SQLite"
         besoin: bases
@@ -4738,7 +4738,7 @@ packs:
         paquets: [com.getpostman.Postman]
         taille: 221
         licence: {fr: "propriétaire", en: proprietary}
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "statistiques et rapports dès l'ouverture, même sans compte, chez Postman, Amplitude, LaunchDarkly et Sentry", en: "usage data and reports as soon as it opens, even without an account, to Postman, Amplitude, LaunchDarkly and Sentry"}
       - id: insomnia
         nom: Insomnia
         besoin: bases
@@ -4794,7 +4794,7 @@ packs:
         paquets: [zeal]
         taille: 1
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage ; la liste des documentations chez zealdocs.org quand tu l'ouvres", en: "nothing at startup; the documentation list from zealdocs.org when you open it"}
       - id: imhex
         nom: ImHex
         besoin: analyse-code
@@ -4851,7 +4851,7 @@ packs:
         paquets: [com.jeffser.Alpaca]
         taille: 714
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage ; les modèles que tu télécharges et les services en ligne que tu ajoutes", en: "nothing at startup; the models you download and the online services you add"}
       - id: gpt4all
         nom: GPT4All
         besoin: ia
@@ -4907,7 +4907,7 @@ packs:
         service: {fr: "ajoute un service système (libvirt)", en: "adds a system service (libvirt)"}
         taille: 56
         licence: LGPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage ; la liste des systèmes et leurs images quand tu en télécharges un", en: "nothing at startup; the list of systems and their images when you download one"}
       - id: virt-manager
         nom: {fr: "Gestionnaire de machines virtuelles", en: "Virtual Machine Manager"}
         besoin: machines
@@ -4918,7 +4918,7 @@ packs:
         service: {fr: "ajoute un service système (libvirtd) et le groupe libvirt", en: "adds a system service (libvirtd) and the libvirt group"}
         taille: 27
         licence: GPL-2.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: rien, en: nothing}
         niveau: {hunter: A4}
       - id: quickemu
         nom: Quickemu
@@ -5033,7 +5033,7 @@ packs:
         paquets: [com.prusa3d.PrusaSlicer]
         taille: 127
         licence: AGPL-3.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "dès l'ouverture, une page web de Prusa avec la mesure d'audience de Google et de Seznam ; mises à jour et profils chez Prusa, réglables", en: "as soon as it opens, a Prusa web page with Google and Seznam audience tracking; updates and profiles from Prusa, configurable"}
       - id: orcaslicer
         nom: OrcaSlicer
         besoin: impression-3d
@@ -5259,7 +5259,7 @@ packs:
         paquets: [r-base]
         taille: 52
         licence: LGPL-2.0
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien au démarrage ; les paquets que tu installes, chez cloud.r-project.org", en: "nothing at startup; the packages you install, from cloud.r-project.org"}
       - id: rkward
         nom: RKWard
         besoin: statistiques
@@ -5530,7 +5530,7 @@ packs:
         paquets: [gqrx-sdr]
         taille: 13
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "rien sur internet ; cherche les récepteurs radio du réseau local", en: "nothing over the internet; looks for radio receivers on the local network"}
         niveau: {hunter: A4}
       - id: gnuradio
         nom: "GNU Radio"
@@ -5559,7 +5559,7 @@ packs:
         paquets_gtk: [gnome-recipes]
         taille: 10
         licence: GPL-3.0+
-        donnees: {fr: "non vérifié", en: "not checked"}
+        donnees: {fr: "recettes et images prises chez GNOME (static.gnome.org) à chaque démarrage, sans réglage pour l'empêcher", en: "recipes and pictures fetched from GNOME (static.gnome.org) at every start, no setting to prevent it"}
       - id: safeeyes
         nom: "Safe Eyes"
         besoin: maison

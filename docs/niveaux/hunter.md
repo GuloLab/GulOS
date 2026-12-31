@@ -422,7 +422,7 @@ Preuve : version présente dans l'arbre de construction du 22 décembre. Licence
 ## Outils recompilés (`tools/gulo-tools`)
 
 Taille : Mo installés / Mo de `.deb`, du paquet principal chez Kali, sans ses dépendances.
-État au 22 décembre : 14 construits sur 15. Un outil qui ne se compile pas ne peut pas être dans l'ISO.
+État au 31 décembre : les 15 se construisent. Un outil qui ne se compile pas ne peut pas être dans l'ISO.
 
 | Élément | Live | Installation | Règle | Taille | Licence | Preuve |
 |---|---|---|---|---|---|---|
@@ -438,7 +438,7 @@ Taille : Mo installés / Mo de `.deb`, du paquet principal chez Kali, sans ses d
 | enum4linux-ng | A | A, domaine décochable | 4 | 0 / 0.0 | GPL-3.0+ | construit |
 | bloodhound-ce-python | A | A, domaine décochable | 4 | 0 / 0.1 | Expat | construit |
 | chisel | A | A, domaine décochable | 4 | 12 / 3.6 | Expat | construit |
-| metasploit-framework | A | A, domaine décochable | 4 | 623 / 264.8 | Apache-2.0 Apple Artistic BSD-3-clause BSD-3-clause or Ruby BSD-4-clause GPL-2 GPL-2+ GPL-2+ and Artistic GPL-3+ LGPL-2.1 MIT Public-License Ruby | à recompiler sans les bibliothèques d'Oracle, propriétaires, que demande le paquet de Kali |
+| metasploit-framework | A | A, domaine décochable | 4 | 469 / 141.1 | Apache-2.0 Apple Artistic BSD-3-clause BSD-3-clause or Ruby BSD-4-clause GPL-2 GPL-2+ GPL-2+ and Artistic GPL-3+ LGPL-2.1 MIT Public-License Ruby | construit sans les bibliothèques d'Oracle, propriétaires, que demande le paquet de Kali ; avec ses dépendances (PostgreSQL, MinGW), 1 757 Mo installés |
 | zaproxy | A | A, domaine décochable | 4 | 289 / 228.2 | Apache-2.0 GPL-2+ | construit |
 | proxmark3 | A | A, domaine décochable | 4 | 7 / 2.1 | AGPL-3+ Apache-2.0 BSD-2-clause BSD-3-clause Expat GPL-2 GPL-2+ GPL-3+ LGPL-2.1+ LGPL-3+ Other WTFPL-2 WTFPL-2 or Expat | construit |
 

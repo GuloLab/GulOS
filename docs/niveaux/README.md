@@ -21,8 +21,8 @@ Plafond de l'ISO : 5 Go, à cause des images de Whonix et de la trousse, livrée
   graphique et les périphériques d'entrée. Ces éléments restent dans l'ISO d'ici là.
 - **Pilote NVIDIA :** absent de cette version. Le dépôt officiel de NVIDIA ([ADR 0003](../adr/0003-fraicheur-materielle.md))
   sera essayé sur une vraie carte avant d'être proposé.
-- **Outils recompilés de Hunter :** 14 sur 15 se construisent. Le dernier, Metasploit, reste prévu dans l'ISO : Rapid7 ne garde
-  ses paquets qu'une dizaine de jours, une version figée ne se téléchargerait donc plus. À recompiler sans Oracle ; non essayé.
+- **Outils recompilés de Hunter :** les 15 se construisent. Metasploit, recompilé sans Oracle le 31 décembre 2026, entrera dans
+  la prochaine ISO : Rapid7 ne garde ses paquets qu'une dizaine de jours, une version figée ne se téléchargerait donc plus.
 - **Hunter :** SecLists, WPScan et nikto ne sont pas encore installables par `gulo setup` ; Autopsy, Zeek,
   SpiderFoot, GHunt, Carbon14 et BloodHound attendent un essai.
 - **Zeek et SpiderFoot :** `gulo setup` ne sait pas encore ouvrir un `.deb`. Leurs fichiers iront dans `/opt/gulos/outils`,
