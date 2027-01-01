@@ -403,6 +403,7 @@ Tor, et fouille du disque éteint. `SUITE=modes` éprouve les modes réseau, ave
 | Les 90 mêmes, postes nés du gabarit avec la trousse | 90 conformes sur 90 en deux passes, 0 fuite sur 20 393 puis 18 137 paquets |
 | Construction du gabarit par Tor, 2,5 Go | 34 à 50 min ; dernière passe, 17 essais conformes sur 17, dont deux arrêts provoqués (abandon propre) puis un arrêt suivi d'une reprise réussie ; 0 fuite sur 92 824 paquets ([ADR 0011](adr/0011-ghost-whonix.md)) |
 | Trousse et Tor Browser refaits par Tor, le 29 décembre 2026 | 21 min ; Tor Browser passe de 16.0.3 à 16.0.4 ; 17 essais conformes sur 17, 0 fuite sur 139 195 paquets |
+| Au repos, du 31 décembre 2026 au 1er janvier 2027 : Tor en direct, un poste et son navigateur ouverts | 0 fuite sur 43 392 paquets en 23 h 46 ; le poste répond aux 95 relevés, un tous les quarts d'heure |
 | Empreinte de Tor Browser, gabarit contre image officielle | 120 mesures identiques, page vide et sans réseau |
 
 Le poste compromis a essayé : 1 764 trames forgées (ICMP, UDP, TCP, GRE, ESP, SCTP, IPv6 encapsulé, adresses usurpées),
@@ -416,8 +417,9 @@ RAM relevée : environ 3 Go par identité, 7 Go pour l'hôte et deux identités,
 
 ### Limites
 
-- Virtualisation imbriquée et réseau simulé : aucun vrai PC, Wi-Fi ni portail captif. Capture de quelques minutes, pas les
-  24 heures demandées.
+- Virtualisation imbriquée et réseau simulé : aucun vrai PC, Wi-Fi ni portail captif. Les captures durent quelques
+  minutes, sauf celle au repos. Celle-ci s'est arrêtée 14 minutes avant ses 24 heures, avec le PC d'essai, et ne couvre que
+  Tor en direct : ni pont, ni VPN.
 - Au passage d'un mode à l'autre, la capture est jugée sur ce que permet l'un ou l'autre, pendant deux secondes environ.
   Juste après le témoin, les paquets de ses connexions volontairement ouvertes comptent pour lui : deux en sont sortis
   une fois, au retour hors ligne.
