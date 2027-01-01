@@ -5,7 +5,8 @@ listées ici. Pour chacune : la destination, la raison, et comment la couper.
 
 **D'où viennent ces listes.** De captures faites en machine virtuelle les 23 et 27 décembre 2026, sur la 0.1.0, réseau branché, et
 de la lecture du code. Celle de Firefox a été refaite sur une ISO Kit reconstruite le 27 décembre. Les captures au repos ont duré 4 à 12 minutes, celles des navigateurs 10 minutes. La capture de 24 heures que le projet
-exige avant une version stable **n'est pas faite** : une connexion rare a pu nous échapper.
+exige avant une version stable **n'est faite que sur Ghost** (23 h 46 au repos jusqu'au 1er janvier 2027, aucune fuite) : sur les
+autres éditions, une connexion rare a pu nous échapper.
 
 ## Sans rien demander
 
