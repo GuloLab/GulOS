@@ -1,7 +1,8 @@
 # Publier et vérifier une ISO, publier une mise à jour
 
 Phase 7 de [PROMPT.md](../PROMPT.md). La préversion 0.1.0, du 23 décembre 2026, est publiée sur GitHub avec ses
-inventaires. Depuis les ISO du 30 décembre 2026, ses sommes de contrôle sont signées, et GulOS se met à jour depuis un dépôt signé.
+inventaires. Depuis les ISO du 30 décembre 2026, ses sommes de contrôle sont signées, et GulOS se met à jour depuis un dépôt signé. Ghost, Hunter et la clé Master
+ont été refaites le 2 janvier 2027.
 
 Empreinte de la clé de GulOS, la même pour les ISO et pour les mises à jour :
 

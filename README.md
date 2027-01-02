@@ -6,18 +6,20 @@ Famille de systèmes Linux basés sur Debian 13, démarrables en live et install
 encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données et ne l'installez pas sur votre machine principale.
 
 > [!WARNING]
-> **30 décembre 2026 : toutes les ISO ont été remplacées**, sous le même nom. Si vous en avez téléchargé une avant, reprenez-la.
+> **2 janvier 2027 : les ISO de Ghost, de Hunter et de la clé Master ont été remplacées**, sous le même nom. Les autres n'ont pas changé depuis le 30 décembre.
 >
-> - **Toutes :** GulOS se met désormais à jour seul, depuis un dépôt signé. Jusqu'ici, une faille corrigée dans GulOS restait ouverte sur un système installé.
-> - **Hunter, Master et clé Master :** l'espace Attaque laissait joindre une machine exclue du périmètre, par exemple 10.0.0.5 dans « 10.0.0.0/24 sauf 10.0.0.5 ».
-> - **Burrow :** les sauvegardes s'accumulaient sans fin. Les plus anciennes sont maintenant effacées ([ce qui est gardé](docs/burrow.md#services-gulo-service)).
-> - **ISO d'avant le 28 décembre :** ne les utilisez plus. Selon l'édition et la date, Ghost ne bloquait pas une clé USB branchée pendant la session ; Burrow pouvait effacer des données ; Hunter pouvait changer l'horloge de l'ordinateur examiné ; Master annonçait à tort une protection en écriture ; ouvrir un dossier d'enquête reçu d'un tiers était dangereux.
+> - **Ghost :** l'installation est plus courte (environ 2 minutes au lieu de 6 dans nos essais), et les machines virtuelles où vous naviguez prennent le clavier de l'ordinateur, au lieu d'un clavier américain.
+> - **Hunter :** Metasploit est dans l'ISO, sans les bibliothèques propriétaires d'Oracle.
+> - **Ghost et Hunter :** au démarrage, la phrase secrète est demandée en français.
+> - **Clé Master :** elle contient ces deux versions. Kit, Den et Frenzy n'y changent pas.
+>
+> **Faut-il les reprendre ?** Oui pour une nouvelle installation ou une clé live, qui ne se met pas à jour. Non si GulOS est installé depuis une ISO du 30 décembre : il se met à jour seul. Pour ajouter Metasploit à un Hunter installé : `gulo update`, puis `gulo arsenal remettre pentest`.
+>
+> **ISO d'avant le 30 décembre : ne les utilisez plus.** Un système installé avec elles ne reçoit aucune correction de GulOS. Selon l'édition et la date, l'espace Attaque de Hunter et Master laissait joindre une machine exclue du périmètre ; Ghost ne bloquait pas une clé USB branchée pendant la session ; Burrow pouvait effacer des données ; Hunter pouvait changer l'horloge de l'ordinateur examiné ; Master annonçait à tort une protection en écriture ; ouvrir un dossier d'enquête reçu d'un tiers était dangereux. Le plus sûr est de réinstaller, vos données sauvegardées d'abord ; pour Burrow, hors du serveur ([marche à suivre](docs/burrow.md)). Sinon, [ajoutez-lui le dépôt de GulOS](docs/reparer.md#6-gulos-installé-avant-le-30-décembre-2026) : ses outils sont corrigés, mais pas tout le reste.
 >
 > Master n'a toujours pas de bloqueur d'écriture : n'y branchez aucune preuve sans bloqueur matériel.
 >
-> **Système déjà installé :** ces corrections ne lui arrivent pas seules. Le plus sûr est de le réinstaller, vos données sauvegardées d'abord ; pour Burrow, hors du serveur ([marche à suivre](docs/burrow.md)). Sinon, [ajoutez-lui le dépôt de GulOS](docs/reparer.md#6-gulos-installé-avant-le-30-décembre-2026) : ses outils sont corrigés, mais pas tout le reste.
->
-> Début des sommes SHA-256 : Kit `be07d11c50a5`, Den `7a6784b53926`, Frenzy `a37df9cc5d24`, Hunter `2119bcf3f2ba`, Ghost `9e8b27e4509d`, Master `349d14e608b9`, Burrow `300a44d7cc5d`, clé Master `62d9a84f796b`. Ces ISO correspondent au commit [3324737](https://github.com/GuloLab/GulOS/tree/3324737), et non à l'étiquette v0.1.0.
+> Début des sommes SHA-256 : Kit `be07d11c50a5`, Den `7a6784b53926`, Frenzy `a37df9cc5d24`, Hunter `68f4ee7a7014`, Ghost `803e47621ea4`, Master `349d14e608b9`, Burrow `300a44d7cc5d`, clé Master `bb482b345d7b`. Les trois nouvelles ISO correspondent au commit [0c142bc](https://github.com/GuloLab/GulOS/tree/0c142bc), les autres au commit [3324737](https://github.com/GuloLab/GulOS/tree/3324737), et aucune à l'étiquette v0.1.0.
 
 ## Télécharger
 
@@ -26,11 +28,11 @@ encore été essayée sur un vrai PC** : gardez une sauvegarde de vos données e
 | Kit | Minimaliste | 1,5 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-kit-0.1.0-debian-amd64.iso) |
 | Den | Généraliste | 2,1 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-den-0.1.0-debian-amd64.iso) |
 | Frenzy | Jeu ; carte NVIDIA : [pilote libre seulement](docs/frenzy.md#limites) | 2,1 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-frenzy-0.1.0-debian-amd64.iso) |
-| Hunter | Forensic, pentest, OSINT | 3,5 Go | l'outil ci-dessous, ou morceaux [1](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-hunter-0.1.0-debian-amd64.iso.001) [2](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-hunter-0.1.0-debian-amd64.iso.002) |
+| Hunter | Forensic, pentest, OSINT | 3,9 Go | l'outil ci-dessous, ou morceaux [1](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-hunter-0.1.0-debian-amd64.iso.001) [2](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-hunter-0.1.0-debian-amd64.iso.002) |
 | Ghost | Anonyme ([à lire avant](#ghost)) | 4,1 Go | l'outil ci-dessous, ou morceaux [1](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-ghost-0.1.0-debian-amd64.iso.001) [2](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-ghost-0.1.0-debian-amd64.iso.002) |
 | Master | Den, Frenzy et Hunter réunies, à installer | 3,7 Go | l'outil ci-dessous, ou morceaux [1](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-0.1.0-debian-amd64.iso.001) [2](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-0.1.0-debian-amd64.iso.002) |
 | Burrow | Serveur domestique, sans bureau | 1,3 Go | [ISO](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-burrow-0.1.0-debian-amd64.iso) |
-| Clé Master | Kit, Den, Frenzy, Hunter et Ghost en live sur une seule clé (USB de 16 Go conseillée) | 7,7 Go | l'outil ci-dessous, ou morceaux [1](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.001) [2](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.002) [3](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.003) [4](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.004) |
+| Clé Master | Kit, Den, Frenzy, Hunter et Ghost en live sur une seule clé (USB de 16 Go conseillée) | 8,0 Go | l'outil ci-dessous, ou morceaux [1](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.001) [2](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.002) [3](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.003) [4](https://github.com/GuloLab/GulOS/releases/download/v0.1.0/gulos-master-cle-0.1.0-debian-amd64.iso.004) |
 
 GitHub refuse les fichiers de 2 Gio et plus : les quatre grosses images y sont en morceaux. L'outil les télécharge, reprend après
 une coupure, les réunit et vérifie le résultat. Il marche aussi pour les autres éditions.
@@ -69,7 +71,7 @@ Hunter seule démarre réseau coupé, pour ne rien envoyer depuis le PC examiné
 **Carte NVIDIA.** GulOS n'a que le pilote libre, sans celui de NVIDIA, et aucune carte n'a été essayée. Démarrez d'abord en live et
 vérifiez que vos jeux tournent assez vite.
 
-**Mises à jour.** Sur un système installé, les correctifs de Debian et de GulOS, le noyau, les pilotes graphiques récents, les 49 outils recompilés de
+**Mises à jour.** Sur un système installé, les correctifs de Debian et de GulOS, le noyau, les pilotes graphiques récents, les outils recompilés de
 Hunter et Master et Brave s'installent seuls ; Immich, sur Burrow, la nuit après sa sauvegarde. Les applications Flathub, et les outils que Hunter et
 Master prennent chez leur éditeur, demandent `gulo update`. L'installateur, l'habillage et une partie des réglages restent ceux de l'ISO.
 
