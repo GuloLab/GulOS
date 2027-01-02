@@ -118,6 +118,10 @@ tests/boot.sh out/gulos-kit-0.1.0-debian-amd64.iso     # live en BIOS, UEFI et S
   `tools/ghost-images`. S'il vous en manque une, écrivez à l'adresse ci-dessous.
 - Hunter contient des outils d'intrusion : à n'utiliser que sur des systèmes dont vous avez l'autorisation.
 
+## Assistance
+
+Une question, un problème ? Écrivez à [gulos@gulolab.fr](mailto:gulos@gulolab.fr) ou [ouvrez un ticket](https://github.com/GuloLab/GulOS/issues).
+
 ## Licence
 
 Le code est sous [GPL version 3 ou ultérieure](LICENSE) ; la documentation et les images sont sous
