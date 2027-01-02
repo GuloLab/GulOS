@@ -73,20 +73,21 @@ Le noyau de WSL ne lit pas les squashfs en zstd : l'outil les monte par `squashf
 `tools/setup-build-env.sh`), et overlay les empile. Seules les couches communes sont copiées (environ 5 Go), et il
 s'arrête sous 60 Go libres.
 
-## Tailles de la clé publiée (0.1.0, ISO du 30 décembre 2026)
+## Tailles de la clé publiée (0.1.0, ISO du 2 janvier 2027)
 
 | Couche | Mo |
 |---|---|
-| commun | 1 073 |
+| commun | 1 071 |
 | kde | 538 |
-| den-hunter | 121 |
-| kit, den, frenzy, hunter, ghost | 193, 105, 192, 1 568, 187 |
+| den-hunter | 139 |
+| kit, den, frenzy, hunter, ghost | 194, 88, 193, 1 909, 188 |
 | whonix | 2 586 |
-| initrd des cinq éditions | 1 090 |
-| **ISO de la clé** | **7 690** |
-| Les cinq ISO séparées | 13 306 (**−42 %**) |
+| initrd des cinq éditions | 1 089 |
+| **ISO de la clé** | **8 035** |
+| Les cinq ISO séparées | 13 677 (**−41 %**) |
 
-Une clé de 8 Go suffit de peu, car sa taille réelle varie d'un fabricant à l'autre : 16 Go conseillés.
+Une clé USB de 8 Go ne suffit plus depuis que Hunter contient Metasploit : il en faut une de 16 Go. Kit, Den et Frenzy y sont ceux du
+30 décembre 2026.
 
 ## Résultats (2026-12-21, zstd 3, Ghost de `gi3` provisoire)
 
@@ -110,7 +111,8 @@ Une clé de 8 Go suffit de peu, car sa taille réelle varie d'un fabricant à l'
 **Rejoué le 27 décembre 2026** sur la clé assemblée ce jour (7 332 Mio, zstd 19) : `master-boot.sh`, les cinq entrées vertes dans les trois
 modes, Ghost compris ; `master-bloqueur.sh` et `master-garde.sh`, même résultat.
 
-**Pas encore essayé :** l'installation de Den, Frenzy, Hunter et Ghost depuis la clé (même mécanisme que Kit).
+**Installation depuis la clé** (2 janvier 2027, clé publiée, UEFI et Secure Boot) : Kit, Den, Frenzy et Hunter, puis Ghost chiffré.
+Chacun démarre ensuite sur son disque, à son nom, sans service en échec ; les images de Whonix sont identiques aux originales.
 
 **Démarrage `toram`** (31 décembre 2026, ISO publiées une par une, clé retirée après le démarrage) : les sept éditions démarrent, la
 copie est identique et le système entier se relit sans erreur, sans service en échec. Mémoire donnée à la VM : Kit 5 Go, Den et Frenzy

@@ -1,6 +1,6 @@
 # Reprise du développement
 
-État au 30 décembre 2026 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
+État au 2 janvier 2027 : les sept éditions (Kit, Den, Frenzy, Hunter, Ghost, Master, Burrow) se construisent et passent leurs essais en machine virtuelle ; la clé live de Master réunit Kit, Den, Frenzy, Hunter et Ghost. Rien n'est encore essayé sur du matériel réel. À lire avec [PROMPT.md](../PROMPT.md) et les [décisions](adr/).
 
 ## Préparer un autre PC
 
@@ -40,7 +40,7 @@ Sous QEMU avec KVM :
 |---|---|
 | Contenu des 7 ISO : chaque fichier de paquet comparé à sa somme MD5 | Conforme ; seuls écarts, les fichiers que GulOS remplace exprès |
 | `tests/boot.sh` sur les 7 ISO (BIOS, UEFI, Secure Boot) | Réussi, aucun service en échec |
-| Installation en clair (UEFI et BIOS) et chiffrée (LUKS2) de Kit, Den, Frenzy, Hunter et Master | Réussies, aucun service en échec. Ghost, en UEFI seulement : en clair 13 min, chiffrée 11 min 30, aucun paquet réseau émis. Depuis le 31 décembre, l'installateur saute le vide des images de Whonix : chiffrée, 1 min 41 au lieu de 6 min sur le même PC ; les ISO du 30 décembre ont encore l'ancienne copie |
+| Installation en clair (UEFI et BIOS) et chiffrée (LUKS2) de Kit, Den, Frenzy, Hunter et Master | Réussies, aucun service en échec. Ghost, en UEFI seulement : en clair 13 min, chiffrée 11 min 30, aucun paquet réseau émis. Depuis le 31 décembre, l'installateur saute le vide des images de Whonix : chiffrée, environ 2 min au lieu de 6 sur le même PC ; dans l'ISO depuis le 2 janvier 2027 |
 | RAM à l'ouverture de session | Installé : Kit 686 Mo (objectif : 700), Den 1 263 à 1 371, Frenzy 1 395 à 1 430, Hunter 1 238 à 1 336 ; en live : Ghost 826 à 838, Burrow 504 à 515 |
 | Affichage minimal au menu de démarrage | Bureau atteint et aucun service en échec sur Kit, Den, Frenzy, Hunter et Master |
 | Burrow : installateur parlé, services (`burrow.sh`), garde et restauration sur une autre machine (`garde.sh`) | Réussis |
@@ -56,6 +56,11 @@ reçus dans Hunter, rapport d'enquête de Master). Essais rejoués sur ces ISO, 
 `accueil.sh` (37 sur 37) ; Hunter : bloqueur 423 sur 423 en live, dossier d'enquête 30 sur 30, espaces 9 sur 9, `horloge.sh` ; Master : 47 sur 47 ;
 clé : 789 835 fichiers comparés, démarrage 155 sur 155, garde 4 sur 4, Kit installé, bloqueur actif dans Hunter seulement. Ne pas lancer plus de quatre
 VM pendant une construction : une installation pilotée à la souris a alors manqué un clic.
+
+**Refaites le 2 janvier 2027 : Ghost, Hunter et la clé de Master**, avec la révision 5 du paquet. Les cinq autres ISO restent celles du 30 décembre.
+Aucun échec : Ghost et Hunter démarrés en BIOS, UEFI et Secure Boot ; Ghost installé chiffré, suite principale 93, hôte 44, urgence 58, destruction 3,
+trousse 19, VPN 123, ponts et modes réseau 61, 0 fuite ; Hunter installé sous Secure Boot, bloqueur 429 sur 429 en live puis installé, dossiers 42 sur 42, espaces 41 sur 41,
+Metasploit ; clé, 155 au démarrage, garde 4 sur 4, bloqueur actif dans Hunter seulement, et installation des cinq éditions depuis la clé ([master.md](master.md)).
 
 **Refaites le 30 décembre : les sept ISO et la clé de Master**, publiées, avec la clé de signature et le dépôt des mises à jour. Aucun échec :
 `boot.sh` sur les sept ; installation de Kit, Den, Frenzy et Hunter sous Secure Boot ; Hunter, bloqueur 429 sur 429 en live puis installé, dossiers
@@ -138,7 +143,7 @@ Sous QEMU sans KVM, sur des ISO antérieures :
 1. Matériel réel, depuis une clé USB (et Ventoy), avec la [fiche d'essai](essai-pc.md) : vraie carte graphique (gamescope, Steam et Wine avec un vrai jeu, NVIDIA), Wi-Fi, Bluetooth, empreinte, Thunderbolt, scanner. Mesurer la référence de `gulo-bench` pour Frenzy ([frenzy.md](frenzy.md)).
 2. Ghost : essai avec un vrai compte VPN par le responsable du projet, selon la procédure du [prompt 31](prompts/31-ghost-vpn-destruction.md) ([ghost.md](ghost.md)).
 3. À la prochaine reconstruction : dans Hunter et Master, `gulo-arsenal doctor` trouve aussi `john` et `mkfs.ext4` et dit « retiré » pour un outil parti avec son domaine (dans les ISO du 22 décembre, lancer `gulo arsenal doctor`, et lire « ÉCHEC » comme « absent » pour ces outils-là) ; `outil-editeur` annonce maintenant une coupure de réseau pour ce qu'elle est (corrigé dans les sources et dans les ISO de Den, Frenzy, Hunter, Ghost, Master et de la clé ; celles de Kit et Burrow parlent encore d'une somme fausse, sans rien installer). Refuser aussi, dans `tools/gulo-tools/construire`, un index Kali ou Parrot périmé. `gulo-bloodhound` vouvoie alors que le reste de GulOS tutoie.
-4. Metasploit se recompile sans Oracle et marche dans Hunter ([hunter.md](hunter.md)) ; il entre dans l'ISO à la prochaine reconstruction de Hunter. Autres outils de Hunter pas encore proposés : [11-hunter-logiciels.md](prompts/11-hunter-logiciels.md).
+4. Metasploit se recompile sans Oracle et marche dans Hunter ([hunter.md](hunter.md)) ; il est dans l'ISO depuis le 2 janvier 2027. Autres outils de Hunter pas encore proposés : [11-hunter-logiciels.md](prompts/11-hunter-logiciels.md).
 5. Hunter : rejouer `tests/bloqueur.sh` après tout changement du noyau, d'udev ou du bloqueur ([hunter.md](hunter.md)).
 6. Phase 7, publication ([publication.md](publication.md)) : l'inventaire, les sommes et la signature ont leur outil, et chaque demande de fusion passe des contrôles automatiques. La clé de signature et le dépôt des mises à jour sont en service depuis le 30 décembre 2026. Restent la construction automatique des ISO et la reconstruction comparée.
 
@@ -150,7 +155,7 @@ Limites connues :
 - Ghost réserve 2 Go à l'hôte : 1 identité dans 8 Go de RAM, 4 dans 16 Go, 9 dans 32 Go. Il n'y a pas d'affichage minimal ([ghost.md](ghost.md)).
 - Brave contacte `variations.brave.com` à chaque lancement. C'est voulu : le bloquer retirerait aussi des arrêts d'urgence et des protections ([ADR 0008](adr/0008-navigateur.md)).
 - Sous Secure Boot, GRUB ne charge pas les polices du thème et affiche la sienne.
-- Plasma, en sombre : dans les ISO du 30 décembre, les icônes des catégories du menu et une partie de celles de la barre sont gris foncé, peu lisibles. Corrigé à partir de la révision 3 du paquet.
+- Plasma, en sombre : dans les ISO de Den, de Frenzy et de Master, du 30 décembre, les icônes des catégories du menu et une partie de celles de la barre sont gris foncé, peu lisibles. Corrigé à partir de la révision 3 du paquet.
 - Konsole prend le mode courant à son lancement : une fenêtre déjà ouverte garde ses couleurs. La zone de texte des éditeurs GTK 4 garde ses couleurs neutres.
 - Dans l'installateur, la taille des partitions est peu lisible sous leur nom : Calamares l'écrit en gris fixe. Le résumé la répète en clair.
 - « Toggle log » (installateur) reste en anglais. Le menu de démarrage, la demande de phrase secrète et l'action de Thunar sont en français à partir de la révision 3 du paquet (`tests/traductions.sh`) ; les ISO du 30 décembre les ont encore en anglais.
